@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { createCollectors } from '../providers.js';
+import { createCollectors } from '../mods/agent-usage/providers.js';
 
 const HOME = String.raw`C:\Users\me`;
 const NOW = Date.parse('2026-11-29T20:00:00Z');

@@ -25,8 +25,8 @@ behavior and `mods/agent-usage/README.md` for provider details.
   provider's own usage endpoint; helpers print only usage or tier data.
 - Do not poll Claude's usage endpoint harder; keep the 429 cooldown.
 - Keep `parse.js`, `state.js`, `format.js`, `context.js` and `providers.js`
-  free of Herdr imports so the Node tests can load them. Machine access goes
-  through the `host` object passed to `createCollectors`.
+  free of Herdr imports so the Node tests in `test/` can load them. Machine
+  access goes through the `host` object passed to `createCollectors`.
 
 ## Checks
 

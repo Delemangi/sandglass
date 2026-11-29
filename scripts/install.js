@@ -6,8 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 const NAME = 'agent-usage';
-const SOURCE = path.join('mods', NAME);
-const SKIPPED = new Set(['.error', 'gpui-kit.d.ts', 'jsconfig.json', 'test']);
+const SOURCE = path.join(import.meta.dirname, '..', 'mods', NAME);
+const SKIPPED = new Set(['.error', 'gpui-kit.d.ts', 'jsconfig.json']);
 
 const appHome =
   process.env.HERDR_APP_HOME || path.join(os.homedir(), '.config', 'herdr-app');

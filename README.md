@@ -8,46 +8,46 @@ Copilot, Cursor, OpenCode Go and Antigravity.
 
 ## Install
 
-With Node.js 24 or 26:
+Requires Herdr 0.1.18 or newer. Ask Herdr's agent to add
+`herdr.dev/mods/Delemangi/sandglass`, or copy `mods/agent-usage/` into
+`~/.config/herdr-app/mods/` yourself. From a clone, with Node.js 24 or newer:
 
 ```sh
-npm ci
-npm run install:mod
+node scripts/install.js
 herdr-app check "$HOME/.config/herdr-app/mods/agent-usage"
 ```
 
-`install:mod` copies `mods/agent-usage/` into `$HERDR_APP_HOME/mods/` (default
-`~/.config/herdr-app/mods/`). Copying the folder by hand works too. To dock it as
-a right rail, see [the mod's README](mods/agent-usage/README.md#install), which
-also covers where each number comes from, platform support and caveats.
+The script honors `$HERDR_APP_HOME`. To dock the panel as a right rail, see
+[the mod's README](mods/agent-usage/README.md#install), which also covers where
+each number comes from, platform support and caveats.
+
+## What it touches
+
+- **Reads** the logins the CLIs already store (credential files, the macOS
+  Keychain, Windows Credential Manager, Linux Secret Service).
+- **Calls** each provider's own usage endpoint with that login.
+- **Runs** `agy`, `gh`, `node` and, on Windows, PowerShell, when installed.
+
+Tokens are never written, rendered, logged or refreshed by the mod, and go
+only to the provider they belong to.
 
 ## Development
 
-The mod has no runtime dependencies; `main.js` runs in Herdr's QuickJS runtime,
-and the helper scripts (`opencode-usage.js`, `antigravity-tier.js`, `*.ps1`)
-run as separate processes.
-
 ```sh
-npm run check     # syntax-check the mod's scripts
-npm run lint      # ESLint (eslint-config-imperium)
+npm ci
+npm run validate  # syntax check, ESLint (eslint-config-imperium), tests
 npm run format    # ESLint with --fix
-npm test          # parser, state and collector tests
-npm run validate  # all of the above
 ```
 
-CI runs tests and ESLint through the shared
+- `mods/agent-usage/`: the mod, as installed. No runtime dependencies.
+- `test/`: Node tests for the parsers, state and collectors.
+- `scripts/`: the syntax check and the installer.
+- `RECIPE.md`: the brief Herdr's agent builds the mod from.
+- `AGENTS.md`: runtime limits and rules for coding agents.
+
+CI runs ESLint and the tests through the shared
 [workflows](https://github.com/Delemangi/.github/tree/main/.github/workflows),
 plus a macOS/Windows test matrix.
-
-Layout:
-
-- `mods/agent-usage/`: the mod. `main.js` (view and polling), `state.js`
-  (merging and staleness), `providers.js` (one collector per CLI),
-  `context.js` (machine access, cooldowns), `parse.js` (response parsers),
-  `format.js` (time labels), helper scripts, `mod.json`, tests.
-- `scripts/`: `check.js` and `install.js`.
-- `RECIPE.md`: build brief and behavior notes for sharing the mod.
-- `AGENTS.md`: constraints for coding agents working in this repo.
 
 ## License
 

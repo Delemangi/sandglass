@@ -87,12 +87,13 @@ chip, pace-marked remaining bars and reset countdowns.
 
 ## Done when
 
-```sh
-npm run validate
-npm run install:mod
-herdr-app check "$HOME/.config/herdr-app/mods/agent-usage"
-```
-
-Both pass, the cards are alphabetical, Antigravity shows a plan badge, the
-compact mode appears below 260 px, and the footer reports stale providers
-without hiding their last good values.
+- `herdr-app check mods/agent-usage` passes.
+- With the right-rail block added, the panel docks to the right of the
+  Files/Changes panel, 300 px wide.
+- Every CLI logged in on this machine has a card, in alphabetical order; one
+  without a login has none.
+- Each card shows a plan badge (Antigravity's included), a tightest-limit chip
+  and one bar per limit with a countdown.
+- Below 260 px the cards collapse to one row each.
+- With the network off, the refresh button keeps every card, marked stale, and
+  the header counts them.

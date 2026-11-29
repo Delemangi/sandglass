@@ -23,7 +23,7 @@
     "format": "eslint . --cache --fix",
     "install:mod": "node scripts/install.js",
     "lint": "eslint . --cache",
-    "test": "node --test mods/agent-usage/test/",
+    "test": "node --test test/",
     "validate": "npm run check && npm run lint && npm test"
   },
   "type": "module",
