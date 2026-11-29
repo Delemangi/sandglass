@@ -2,7 +2,7 @@
 # Code Assist backend which paid tier it belongs to. Prints only
 # { tierId, tierName } (or { error }); the access token never leaves this process.
 # Usage: antigravity-tier.ps1 [antigravity-cli-version]
-param([string]$CliVersion = "1.5.19")
+param([string]$CliVersion = "1.5.20")
 $ErrorActionPreference = "Stop"
 
 $source = @'

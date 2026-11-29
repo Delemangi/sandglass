@@ -13,7 +13,7 @@ const TOKEN_FILE = path.join(CLI_DIR, 'antigravity-oauth-token');
 const PROJECT_FILE = path.join(CLI_DIR, 'cache', 'default_project_id.txt');
 const URL =
   'https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist';
-const CLI_VERSION = process.argv[2] || '1.5.19';
+const CLI_VERSION = process.argv[2] || '1.5.20';
 
 const print = (reply) => {
   process.stdout.write(`${JSON.stringify(reply)}\n`);

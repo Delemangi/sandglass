@@ -12,8 +12,10 @@ import {
 } from './parse.js';
 
 const USER_AGENT = 'herdr-sandglass/1';
-// The Code Assist tier lookup identifies itself as this Antigravity CLI build.
-const ANTIGRAVITY_CLI_VERSION = '1.5.19';
+// The Code Assist tier lookup identifies itself as the installed Antigravity
+// CLI; this build is assumed when `agy --version` gives nothing usable.
+const ANTIGRAVITY_FALLBACK_VERSION = '1.5.20';
+const VERSION = /(?<version>\d{1,4}\.\d{1,4}\.\d{1,6})/u;
 const CLAUDE_CACHE_MAX_AGE_MS = 2 * 60 * 60 * 1_000;
 
 const PROVIDERS = {
@@ -357,7 +359,19 @@ const collectOpenCode = async (ctx) => {
     : ctx.report(provider, parsed);
 };
 
+const agyVersion = async (ctx) => {
+  const result = await ctx.runFirst(agyCommands(ctx), ['--version'], {
+    timeout: 10_000,
+  });
+  const version =
+    result?.code === 0
+      ? VERSION.exec(String(result.stdout))?.groups.version
+      : null;
+  return version ?? ANTIGRAVITY_FALLBACK_VERSION;
+};
+
 const antigravityPlan = async (ctx) => {
+  const version = await agyVersion(ctx);
   const result = ctx.isWindows()
     ? await ctx.run(
         'powershell',
@@ -367,13 +381,13 @@ const antigravityPlan = async (ctx) => {
           'Bypass',
           '-File',
           ctx.helper('antigravity-tier.ps1'),
-          ANTIGRAVITY_CLI_VERSION,
+          version,
         ],
         { timeout: 15_000 },
       )
     : await ctx.runFirst(
         nodeCommands(ctx),
-        [ctx.helper('antigravity-tier.js'), ANTIGRAVITY_CLI_VERSION],
+        [ctx.helper('antigravity-tier.js'), version],
         { timeout: 20_000 },
       );
   return result?.code === 0
