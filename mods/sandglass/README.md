@@ -115,7 +115,8 @@ instead of retrying every poll.
 - This is a personal mod, not a Herdr-shipped one. Keep the folder when
   updating Herdr.
 - Provider icons (`icons/*.svg`) and the refresh spinner
-  (`mods/workspace-chrome/spinner.svg`) are Herdr's built-in assets.
+  (`mods/workspace-chrome/spinner.svg`) are Herdr's built-in assets, except
+  Codex: `codex.svg` is Herdr's icon without its white tile, to match the rest.
 - A provider that fails or is missing from a refresh (a login file caught
   mid-write, a CLI that timed out) keeps its last reading, marked stale, for up
   to 30 minutes. A refresh that reads nothing at all keeps every card.
