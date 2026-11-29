@@ -17,6 +17,7 @@ const USER_AGENT = 'herdr-sandglass/1';
 const ANTIGRAVITY_FALLBACK_VERSION = '1.5.20';
 const VERSION = /(?<version>\d{1,4}\.\d{1,4}\.\d{1,6})/u;
 const CLAUDE_CACHE_MAX_AGE_MS = 2 * 60 * 60 * 1_000;
+const PLAN_TTL_MS = 6 * 60 * 60 * 1_000;
 
 const PROVIDERS = {
   antigravity: {
@@ -201,9 +202,18 @@ const collectCodex = async (ctx) => {
   }
 };
 
-// Tokens from the first readable apps.json, then from gh's hosts files.
-const copilotFileTokens = async (ctx) => {
-  const tokens = [];
+const uniqueLogins = (logins) => {
+  const seen = new Set();
+  return logins.filter(({ token }) => {
+    if (seen.has(token)) return false;
+    seen.add(token);
+    return true;
+  });
+};
+
+// Logins from the first readable apps.json, then from gh's hosts files.
+const copilotFileLogins = async (ctx) => {
+  const logins = [];
   const appFiles = [
     ctx.inHome('AppData/Local/github-copilot/apps.json'),
     ctx.inHome('.config/github-copilot/apps.json'),
@@ -213,7 +223,9 @@ const copilotFileTokens = async (ctx) => {
     const apps = await ctx.readJson(file);
     if (!apps || typeof apps !== 'object') continue;
     for (const entry of Object.values(apps)) {
-      if (entry?.oauth_token) tokens.push(String(entry.oauth_token));
+      if (entry?.oauth_token) {
+        logins.push({ source: file, token: String(entry.oauth_token) });
+      }
     }
     break;
   }
@@ -222,17 +234,19 @@ const copilotFileTokens = async (ctx) => {
     ctx.inHome('.config/gh/hosts.yml'),
   ];
   const texts = await Promise.all(hostFiles.map((file) => ctx.readText(file)));
-  for (const text of texts) {
-    if (!text) continue;
-    for (const match of text.matchAll(OAUTH_TOKEN_LINE)) {
-      tokens.push(match.groups.token);
+  for (const [index, text] of texts.entries()) {
+    const matches = text ? text.matchAll(OAUTH_TOKEN_LINE) : [];
+    for (const match of matches) {
+      logins.push({ source: hostFiles[index], token: match.groups.token });
     }
   }
-  return [...new Set(tokens)];
+  return uniqueLogins(logins);
 };
 
 // A standalone Copilot CLI may keep its token in the gh credential store
-// instead of apps.json.
+// instead of apps.json; it is asked only when its turn comes.
+const GH_LOGIN = { source: 'gh auth token', token: null };
+
 const ghToken = async (ctx) => {
   const result = await ctx.runFirst(ghCommands(ctx), ['auth', 'token'], {
     timeout: 10_000,
@@ -243,33 +257,31 @@ const ghToken = async (ctx) => {
 const collectCopilot = async (ctx) => {
   const provider = PROVIDERS.copilot;
   if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
-  let last = null;
+  const logins = ctx.tryOrder(provider.id, [
+    ...(await copilotFileLogins(ctx)),
+    GH_LOGIN,
+  ]);
 
-  const tryToken = async (token) => {
+  let last = null;
+  for (const login of logins) {
+    const token = login.token ?? (await ghToken(ctx));
+    if (!token) continue;
     try {
-      return await ctx.getJson('https://api.github.com/copilot_internal/user', {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
-        'User-Agent': USER_AGENT,
-        'X-GitHub-Api-Version': '2025-05-01',
-      });
+      const body = await ctx.getJson(
+        'https://api.github.com/copilot_internal/user',
+        {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+          'User-Agent': USER_AGENT,
+          'X-GitHub-Api-Version': '2025-05-01',
+        },
+      );
+      ctx.worked(provider.id, login.source);
+      return ctx.report(provider, parseCopilot(body));
     } catch (error) {
       last = error;
-      return null;
+      if (!isRetryableTokenError(error)) break;
     }
-  };
-
-  const fileTokens = await copilotFileTokens(ctx);
-  for (const token of fileTokens) {
-    const body = await tryToken(token);
-    if (body) return ctx.report(provider, parseCopilot(body));
-    if (!isRetryableTokenError(last)) break;
-  }
-
-  if (!last || isRetryableTokenError(last)) {
-    const token = await ghToken(ctx);
-    const body = token ? await tryToken(token) : null;
-    if (body) return ctx.report(provider, parseCopilot(body));
   }
 
   if (!last) return null;
@@ -279,8 +291,7 @@ const collectCopilot = async (ctx) => {
   return ctx.failed(provider, last, 'Sign in to GitHub Copilot');
 };
 
-const cursorTokens = async (ctx) => {
-  const tokens = [];
+const cursorLogins = async (ctx) => {
   const files = [
     ctx.inHome('AppData/Roaming/Cursor/auth.json'),
     ctx.inHome('.config/Cursor/auth.json'),
@@ -289,21 +300,22 @@ const cursorTokens = async (ctx) => {
     ctx.inHome('.cursor/auth.json'),
   ];
   const auths = await Promise.all(files.map((file) => ctx.readJson(file)));
-  for (const auth of auths) {
+  const logins = [];
+  for (const [index, auth] of auths.entries()) {
     const token = auth?.accessToken ?? auth?.access_token;
-    if (token) tokens.push(String(token));
+    if (token) logins.push({ source: files[index], token: String(token) });
   }
-  return [...new Set(tokens)];
+  return uniqueLogins(logins);
 };
 
 const collectCursor = async (ctx) => {
   const provider = PROVIDERS.cursor;
   if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
-  const tokens = await cursorTokens(ctx);
-  if (tokens.length === 0) return null;
+  const logins = ctx.tryOrder(provider.id, await cursorLogins(ctx));
+  if (logins.length === 0) return null;
 
   let last = null;
-  for (const token of tokens) {
+  for (const { source, token } of logins) {
     try {
       const body = await ctx.getJson(
         'https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage',
@@ -315,6 +327,7 @@ const collectCursor = async (ctx) => {
         },
         { body: '{}', method: 'POST' },
       );
+      ctx.worked(provider.id, source);
       const parsed = parseCursor(body);
       return parsed.windows.length === 0
         ? ctx.unavailable(provider, 'No Cursor limits reported')
@@ -370,7 +383,7 @@ const agyVersion = async (ctx) => {
   return version ?? ANTIGRAVITY_FALLBACK_VERSION;
 };
 
-const antigravityPlan = async (ctx) => {
+const lookUpAntigravityPlan = async (ctx) => {
   const version = await agyVersion(ctx);
   const result = ctx.isWindows()
     ? await ctx.run(
@@ -394,6 +407,12 @@ const antigravityPlan = async (ctx) => {
     ? antigravityTier(parseJsonReply(result.stdout))
     : null;
 };
+
+// The plan and CLI version rarely change; look them up every few hours.
+const antigravityPlan = (ctx) =>
+  ctx.remember('antigravity-plan', PLAN_TTL_MS, () =>
+    lookUpAntigravityPlan(ctx),
+  );
 
 const collectAntigravity = async (ctx) => {
   const provider = PROVIDERS.antigravity;

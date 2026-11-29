@@ -39,6 +39,10 @@ export { isAuthError };
 
 export const createContext = (host) => {
   const cooling = new Map();
+  // Per provider, where the last accepted login came from (a file path or a
+  // command), never the token itself.
+  const sources = new Map();
+  const remembered = new Map();
   const now = () => host.now();
   const isWindows = () => host.platform() === 'windows';
   const inHome = (...parts) =>
@@ -141,7 +145,18 @@ export const createContext = (host) => {
     },
 
     readText,
+    // A slow answer kept for `ttlMs`; failures (null) are not kept.
+    remember: async (key, ttlMs, load) => {
+      const kept = remembered.get(key);
+      if (kept && now() < kept.until) return kept.value;
+      const value = await load();
+      if (value === null || value === undefined) remembered.delete(key);
+      else remembered.set(key, { until: now() + ttlMs, value });
+      return value ?? null;
+    },
+
     report,
+
     run,
 
     runFirst: async (commands, args, options) => {
@@ -152,6 +167,16 @@ export const createContext = (host) => {
       return null;
     },
 
+    // Logins to try in order: the source that last worked first.
+    tryOrder: (id, logins) => {
+      const source = sources.get(id);
+      return logins.toSorted(
+        (a, b) => Number(b.source === source) - Number(a.source === source),
+      );
+    },
+
     unavailable,
+
+    worked: (id, source) => sources.set(id, source),
   };
 };
