@@ -59,7 +59,8 @@ chip, pace-marked remaining bars and reset countdowns.
   `format.js` (countdowns and stamps), `layout.js` (names the mod's block),
   `opencode-usage.js` (Node SQLite helper), `antigravity-tier.ps1` (Windows
   Credential Manager + Code Assist tier), `antigravity-tier.js` (macOS
-  Keychain/Linux Secret Service + Code Assist tier), `mod.json`, `refresh.svg`.
+  Keychain/Linux Secret Service + Code Assist tier), `mod.json`, `refresh.svg`,
+  `codex.svg` (Herdr's Codex icon without its white tile).
 - Herdr: `View`, `div`/`h_flex`/`v_flex`, `theme()`, `window()`,
   `cx.timer.every`, `cx.spawn`, `checking()`, `knownAgents()`, `layout()`,
   `run('layout.set')`, `readTextFile`, `exec` (also to open usage pages),

@@ -33,7 +33,7 @@ const PROVIDERS = {
     usageUrl: 'https://claude.ai/settings/usage',
   },
   codex: {
-    icon: 'icons/codex.svg',
+    icon: 'mods/sandglass/codex.svg',
     id: 'codex',
     name: 'Codex',
     program: 'codex',
