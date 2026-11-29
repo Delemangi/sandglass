@@ -1,6 +1,8 @@
 # Reads the Antigravity CLI login from Windows Credential Manager and asks the
-# Code Assist backend which paid tier it belongs to. Prints only the tier label;
-# the access token never leaves this process.
+# Code Assist backend which paid tier it belongs to. Prints only
+# { tierId, tierName } (or { error }); the access token never leaves this process.
+# Usage: antigravity-tier.ps1 [antigravity-cli-version]
+param([string]$CliVersion = "1.5.19")
 $ErrorActionPreference = "Stop"
 
 $source = @'
@@ -34,9 +36,7 @@ public class HerdrAntigravityCredential
 }
 '@
 
-function Write-Result($plan, $errorText) {
-    $result = [ordered]@{ plan = $plan }
-    if ($errorText) { $result.error = $errorText }
+function Write-Result($result) {
     $result | ConvertTo-Json -Compress
 }
 
@@ -74,7 +74,7 @@ try {
 
     $token = $document.token.access_token
     if (-not $token) {
-        Write-Result $null "no Antigravity login"
+        Write-Result @{ error = "no Antigravity login" }
         return
     }
 
@@ -92,7 +92,7 @@ try {
     $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
     if (-not $curl) { $curl = Get-Command curl -ErrorAction SilentlyContinue }
     if (-not $curl) {
-        Write-Result $null "curl is not available"
+        Write-Result @{ error = "curl is not available" }
         return
     }
 
@@ -102,7 +102,7 @@ try {
     try {
         Set-Content -Path $bodyFile -Value $body -Encoding ASCII -NoNewline
         $response = $headers | & $curl.Source -sS --max-time 20 --config - `
-            -A "antigravity/cli/1.5.19" --data-binary "@$bodyFile" `
+            -A "antigravity/cli/$CliVersion" --data-binary "@$bodyFile" `
             "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist" 2>$null
     }
     finally {
@@ -112,7 +112,7 @@ try {
 
     $start = $response.IndexOf("{")
     if ($start -lt 0) {
-        Write-Result $null "no reply from Code Assist"
+        Write-Result @{ error = "no reply from Code Assist" }
         return
     }
 
@@ -120,23 +120,12 @@ try {
     $tier = $json.paidTier
     if (-not $tier) { $tier = $json.currentTier }
     if (-not $tier) {
-        Write-Result $null "no tier reported"
+        Write-Result @{ error = "no tier reported" }
         return
     }
 
-    $id = [string]$tier.id
-    $name = [string]$tier.name
-    $plan = switch ($id) {
-        "free-tier" { "Free" }
-        "standard-tier" { "Standard" }
-        "g1-pro-tier" { "Pro" }
-        "g1-ultra-tier" { "Ultra" }
-        default {
-            if ($name) { $name -replace "^Google AI\s+", "" } else { $null }
-        }
-    }
-    Write-Result $plan $null
+    Write-Result ([ordered]@{ tierId = [string]$tier.id; tierName = [string]$tier.name })
 }
 catch {
-    Write-Result $null "tier unavailable"
+    Write-Result @{ error = "tier unavailable" }
 }

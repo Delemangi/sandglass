@@ -28,12 +28,14 @@ chip, pace-marked remaining bars and reset countdowns.
 
 - Polls every 5 minutes while the window is visible; Antigravity’s CLI and tier
   lookup run every 10 minutes.
-- The refresh button reads every provider immediately and bypasses rate-limit
-  pauses.
+- The refresh button reads every provider immediately, but still respects
+  rate-limit pauses.
 - A provider that answers 429 keeps its last good values, is marked stale, and
   is not asked again for five minutes.
 - A provider with no local login is omitted; an expired login stays visible
-  with a sign-in notice.
+  with a sign-in notice. A provider that fails or is missing from a refresh
+  keeps its last reading, marked stale, for up to 30 minutes. A refresh that
+  reads nothing at all (offline) keeps every card.
 - `stale` appears under the provider name; the header counts stale providers.
 - Hovering a bar/percentage gives the full label, absolute reset, and pace; the
   footer explains that values come from local logins.
@@ -43,12 +45,13 @@ chip, pace-marked remaining bars and reset countdowns.
 - A personal `main-panels` layout: a 300 px `usage` block (min 250, max 420) as
   the last child of `work-body`, after the Files/Changes panel. It can also be
   opened with `mod.open`, as a dialog, or as a pane.
-- `mods/agent-usage/`: `main.js` (view and polling), `providers.js` (credential
-  lookup and HTTP), `parse.js` (pure response parsers), `format.js` (countdowns
-  and stamps), `opencode-usage.mjs` (Node SQLite helper), `antigravity-tier.ps1`
-  (Windows Credential Manager + Code Assist tier), `antigravity-tier.mjs`
-  (macOS Keychain/Linux Secret Service + Code Assist tier), `mod.json`,
-  `refresh.svg`.
+- `mods/agent-usage/`: `main.js` (view and polling), `state.js` (merging,
+  staleness, ordering), `providers.js` (one collector per CLI), `context.js`
+  (machine access, 429 cooldowns), `parse.js` (pure response parsers),
+  `format.js` (countdowns and stamps), `opencode-usage.js` (Node SQLite
+  helper), `antigravity-tier.ps1` (Windows Credential Manager + Code Assist
+  tier), `antigravity-tier.js` (macOS Keychain/Linux Secret Service + Code
+  Assist tier), `mod.json`, `refresh.svg`.
 - Herdr: `View`, `div`/`h_flex`/`v_flex`, `theme()`, `window()`,
   `cx.timer.every`, `cx.spawn`, `checking()`, `readTextFile`, `exec`, `fetch`.
 - Claude Code: `~/.claude/.credentials.json` or the macOS Keychain +
@@ -72,7 +75,10 @@ chip, pace-marked remaining bars and reset countdowns.
   Node; without it, usage still renders without a tier.
 - OpenCode Go needs Node with `node:sqlite`; it falls back to `auth.json`.
 - Tokens are never persisted in the panel cache; keep it that way.
-- The layout block is a personal layout edit. Shipped layouts do not dock mods.
+- The tier helpers print the raw tier id and name; `parse.js` maps them to
+  Free/Standard/Pro/Ultra, so add new tiers there.
+- `mod.json` asks for `"place": "right"` and `"size": 300`, which Herdr
+  applies once, on a personal layout. Shipped layouts do not dock mods.
 - Built for Herdr 0.1.18; the generated `herdr.d.ts` is authoritative and older
   versions may lack `window`, `fetch` or `checking`.
 - Only this computer's default provider config directories are read; remote
@@ -82,11 +88,13 @@ chip, pace-marked remaining bars and reset countdowns.
 
 ## Done when
 
-```sh
-npm run validate
-herdr-app check "$HOME/.config/herdr-app/mods/agent-usage"
-```
-
-Both pass, the cards are alphabetical, Antigravity shows a plan badge, the
-compact mode appears below 260 px, and the footer reports stale providers
-without hiding their last good values.
+- `herdr-app check mods/agent-usage` passes.
+- With the right-rail block added, the panel docks to the right of the
+  Files/Changes panel, 300 px wide.
+- Every CLI logged in on this machine has a card, in alphabetical order; one
+  without a login has none.
+- Each card shows a plan badge (Antigravity's included), a tightest-limit chip
+  and one bar per limit with a countdown.
+- Below 260 px the cards collapse to one row each.
+- With the network off, the refresh button keeps every card, marked stale, and
+  the header counts them.

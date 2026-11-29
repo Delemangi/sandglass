@@ -1,0 +1,17 @@
+name: Linter
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  eslint:
+    uses: Delemangi/.github/.github/workflows/eslint.yaml@main
+    secrets: inherit
+

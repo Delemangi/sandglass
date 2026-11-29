@@ -1,5 +1,6 @@
 {
-  "place": "none",
+  "place": "right",
+  "size": 300,
   "title": "Agent Usage",
   "palette": [
     {

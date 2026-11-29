@@ -12,7 +12,9 @@ written to disk by the mod, rendered, or logged.
 
 ## Install
 
-Copy this folder into `~/.config/herdr-app/mods/agent-usage/`, then:
+From the repository, run `npm run install:mod`, or copy this folder into
+`~/.config/herdr-app/mods/agent-usage/` (the folder name must stay
+`agent-usage`: the mod finds its helper scripts and icon there). Then:
 
 ```sh
 herdr-app check ~/.config/herdr-app/mods/agent-usage
@@ -22,8 +24,10 @@ Built for Herdr 0.1.18. The `herdr.d.ts` beside the app's guide is the
 authoritative API for the installed version; older versions may lack some
 calls.
 
-To show it as a right rail, add this block to the `work-body` row of your
-layout (after the existing `panel` block, so it stays on the far right):
+On a personal layout, Herdr docks the panel on the right, 300 px wide, the
+first time it sees the folder. Shipped layouts never dock mods; to place it
+yourself, add this block to the `work-body` row of your layout (after the
+existing `panel` block, so it stays on the far right):
 
 ```json
 {
@@ -103,6 +107,11 @@ instead of retrying every poll.
   without a tier.
 - This is a personal mod, not a Herdr-shipped one. Keep the folder when
   updating Herdr.
+- Provider icons (`icons/*.svg`) and the refresh spinner
+  (`mods/workspace-chrome/spinner.svg`) are Herdr's built-in assets.
+- A provider that fails or is missing from a refresh (a login file caught
+  mid-write, a CLI that timed out) keeps its last reading, marked stale, for up
+  to 30 minutes. A refresh that reads nothing at all keeps every card.
 - Only this computer's CLI logins are read; remote Herdr spaces/machines are
   not included yet.
 - Only the default config directory per provider is read. `CLAUDE_CONFIG_DIR`,

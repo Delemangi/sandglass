@@ -1,359 +1,449 @@
-// Pure parsers for the providers' usage responses. No Herdr or network imports,
-// so they can be tested with plain Node.
-
-const PLAN_NAMES = {
-  pro: "Pro",
-  max: "Max",
-  max20x: "Max 20x",
-  prolite: "Pro Lite",
-  plus: "Plus",
-  free: "Free",
-  team: "Team",
-  business: "Business",
-  enterprise: "Enterprise",
-  individual: "Individual",
-  ultra: "Ultra",
-};
-
-export function clampPercent(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return null;
-  return Math.max(0, Math.min(100, n));
-}
-
-/** Epoch milliseconds from an ISO timestamp or epoch seconds/milliseconds. */
-export function epochMs(value) {
-  if (value == null || value === "") return null;
-  if (typeof value === "number") {
-    if (!Number.isFinite(value) || value <= 0) return null;
-    return value < 1e12 ? value * 1000 : value;
-  }
-  const text = String(value);
-  if (/^\d+$/.test(text)) {
-    const n = Number(text);
-    return n < 1e12 ? n * 1000 : n;
-  }
-  const t = Date.parse(text);
-  return Number.isFinite(t) ? t : null;
-}
-
-export function prettyPlan(plan) {
-  if (plan == null || plan === "") return null;
-  const key = String(plan).toLowerCase().replace(/[\s_-]+/g, "");
-  if (PLAN_NAMES[key]) return PLAN_NAMES[key];
-  return String(plan)
-    .replace(/[_-]+/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function title(text) {
-  return String(text ?? "")
-    .replace(/[_-]+/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function makeWindow({ id, label, short, used, remaining, resetsAt, durationSec, note }) {
-  let left = clampPercent(remaining);
-  if (left == null) {
-    const u = clampPercent(used);
-    if (u == null) return null;
-    left = 100 - u;
-  }
-  return {
-    id,
-    label,
-    short: short ?? null,
-    remaining: left,
-    resetsAt: epochMs(resetsAt),
-    durationSec: Number.isFinite(Number(durationSec)) && Number(durationSec) > 0 ? Number(durationSec) : null,
-    note: note ?? null,
-  };
-}
-
-const HOUR = 3600;
+const HOUR = 3_600;
 const WEEK = 7 * 24 * HOUR;
 const MONTH = 30 * 24 * HOUR;
 
-export function parseClaude(body, meta = {}) {
+const PLAN_NAMES = {
+  business: 'Business',
+  enterprise: 'Enterprise',
+  free: 'Free',
+  individual: 'Individual',
+  max: 'Max',
+  max20x: 'Max 20x',
+  plus: 'Plus',
+  pro: 'Pro',
+  prolite: 'Pro Lite',
+  team: 'Team',
+  ultra: 'Ultra',
+};
+
+const ANTIGRAVITY_TIERS = new Map([
+  ['free-tier', 'Free'],
+  ['g1-pro-tier', 'Pro'],
+  ['g1-ultra-tier', 'Ultra'],
+  ['standard-tier', 'Standard'],
+]);
+
+const PLAN_SEPARATORS = /[\s_-]+/gu;
+const WORD_SEPARATORS = /[_-]+/gu;
+const WORD_STARTS = /\b\w/gu;
+const DIGITS_ONLY = /^\d+$/u;
+const GOOGLE_AI_PREFIX = /^Google AI\s+/u;
+const GEMINI_GROUP = /^gemini/iu;
+const CLAUDE_GPT_GROUP = /claude.*gpt/iu;
+
+const isMissing = (value) => value === null || value === undefined;
+
+const asText = (value, fallback = '') =>
+  isMissing(value) ? fallback : String(value);
+
+const title = (text) =>
+  asText(text)
+    .replaceAll(WORD_SEPARATORS, ' ')
+    .replaceAll(WORD_STARTS, (c) => c.toUpperCase());
+
+const clampPercent = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : null;
+};
+
+// Epoch milliseconds from an ISO timestamp or epoch seconds/milliseconds.
+export const epochMs = (value) => {
+  if (value === '' || isMissing(value)) return null;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value <= 0) return null;
+    return value < 1e12 ? value * 1_000 : value;
+  }
+  const text = String(value);
+  if (DIGITS_ONLY.test(text)) {
+    const n = Number(text);
+    return n < 1e12 ? n * 1_000 : n;
+  }
+  const t = Date.parse(text);
+  return Number.isFinite(t) ? t : null;
+};
+
+export const prettyPlan = (plan) => {
+  if (plan === '' || isMissing(plan)) return null;
+  const key = String(plan).toLowerCase().replaceAll(PLAN_SEPARATORS, '');
+  return PLAN_NAMES[key] ?? title(plan);
+};
+
+const makeWindow = ({
+  durationSec,
+  id,
+  label,
+  note = null,
+  remaining,
+  resetsAt,
+  short = null,
+  used,
+}) => {
+  let left = clampPercent(remaining);
+  if (left === null) {
+    const u = clampPercent(used);
+    if (u === null) return null;
+    left = 100 - u;
+  }
+  const duration = Number(durationSec);
+  return {
+    durationSec: Number.isFinite(duration) && duration > 0 ? duration : null,
+    id,
+    label,
+    note,
+    remaining: left,
+    resetsAt: epochMs(resetsAt),
+    short,
+  };
+};
+
+const claudeLabel = (kind, scope) => {
+  switch (kind) {
+    case 'session':
+      return { durationSec: 5 * HOUR, label: '5-hour' };
+    case 'weekly_all':
+      return { durationSec: WEEK, label: 'Weekly' };
+    case 'weekly_scoped':
+      return {
+        durationSec: WEEK,
+        label: scope ? `Weekly · ${scope}` : 'Weekly (scoped)',
+        short: scope ? `Wk · ${scope}` : null,
+      };
+    default:
+      return {
+        durationSec: null,
+        label: scope ? `${title(kind)} · ${scope}` : title(kind),
+      };
+  }
+};
+
+const CLAUDE_LEGACY = [
+  ['five_hour', '5-hour', 5 * HOUR],
+  ['seven_day', 'Weekly', WEEK],
+  ['seven_day_opus', 'Weekly · Opus', WEEK],
+  ['seven_day_sonnet', 'Weekly · Sonnet', WEEK],
+];
+
+// Older responses had no limits array, only these flat fields.
+const claudeLegacyWindows = (body) => {
+  const windows = [];
+  for (const [key, label, durationSec] of CLAUDE_LEGACY) {
+    const raw = body?.[key];
+    if (typeof raw?.utilization !== 'number') continue;
+    const window = makeWindow({
+      durationSec,
+      id: `claude:${key}`,
+      label,
+      resetsAt: raw.resets_at,
+      used: raw.utilization,
+    });
+    if (window) windows.push(window);
+  }
+  return windows;
+};
+
+export const parseClaude = (body, meta = {}) => {
   const windows = [];
   const seen = new Set();
   const limits = Array.isArray(body?.limits) ? body.limits : [];
 
-  for (let i = 0; i < limits.length; i++) {
-    const limit = limits[i];
-    if (!limit || typeof limit.percent !== "number") continue;
-    const kind = String(limit.kind ?? "limit");
-    const scope = limit.scope?.model?.display_name ?? limit.scope?.surface ?? null;
-    let label;
-    let durationSec = null;
-    if (kind === "session") {
-      label = "5-hour";
-      durationSec = 5 * HOUR;
-    } else if (kind === "weekly_all") {
-      label = "Weekly";
-      durationSec = WEEK;
-    } else if (kind === "weekly_scoped") {
-      label = scope ? `Weekly · ${scope}` : "Weekly (scoped)";
-      durationSec = WEEK;
-    } else {
-      label = scope ? `${title(kind)} · ${scope}` : title(kind);
-    }
-    const id = `claude:${kind}:${scope ?? i}`;
+  for (const [index, limit] of limits.entries()) {
+    if (typeof limit?.percent !== 'number') continue;
+    const kind = String(limit.kind ?? 'limit');
+    const scope =
+      limit.scope?.model?.display_name ?? limit.scope?.surface ?? null;
+    const id = `claude:${kind}:${scope ?? index}`;
     if (seen.has(id)) continue;
     seen.add(id);
     const window = makeWindow({
+      ...claudeLabel(kind, scope),
       id,
-      label,
-      short: kind === "weekly_scoped" && scope ? `Wk · ${scope}` : null,
-      used: limit.percent,
       resetsAt: limit.resets_at,
-      durationSec,
+      used: limit.percent,
     });
     if (window) windows.push(window);
   }
 
-  // Older responses had no limits array: fall back to the flat fields.
-  if (!windows.length) {
-    const legacy = [
-      ["five_hour", "5-hour", 5 * HOUR],
-      ["seven_day", "Weekly", WEEK],
-      ["seven_day_opus", "Weekly · Opus", WEEK],
-      ["seven_day_sonnet", "Weekly · Sonnet", WEEK],
-    ];
-    for (const [key, label, durationSec] of legacy) {
-      const raw = body?.[key];
-      if (!raw || typeof raw.utilization !== "number") continue;
-      const window = makeWindow({
-        id: `claude:${key}`,
-        label,
-        used: raw.utilization,
-        resetsAt: raw.resets_at,
-        durationSec,
-      });
-      if (window) windows.push(window);
-    }
-  }
-
   return {
-    windows,
-    plan: prettyPlan(body?.subscription_type ?? meta.plan),
     note: null,
+    plan: prettyPlan(body?.subscription_type ?? meta.plan),
+    windows: windows.length > 0 ? windows : claudeLegacyWindows(body),
   };
-}
+};
 
-function codexLabel(seconds, slot) {
-  const s = Number(seconds);
-  if (s === 5 * HOUR) return "5-hour";
-  if (s === WEEK) return "Weekly";
-  if (s === MONTH) return "Monthly";
-  if (Number.isFinite(s) && s > 0) return `${Math.round(s / HOUR)}-hour`;
-  return slot === "primary" ? "Primary" : "Secondary";
-}
+const CODEX_LENGTHS = new Map([
+  [5 * HOUR, '5-hour'],
+  [MONTH, 'Monthly'],
+  [WEEK, 'Weekly'],
+]);
 
-export function parseCodex(body) {
+const CODEX_SHORT = { '5-hour': '5h', Weekly: 'wk' };
+
+const codexLabel = (seconds, slot) => {
+  const known = CODEX_LENGTHS.get(seconds);
+  if (known) return known;
+  if (Number.isFinite(seconds) && seconds > 0) {
+    return `${Math.round(seconds / HOUR)}-hour`;
+  }
+  return slot === 'primary' ? 'Primary' : 'Secondary';
+};
+
+const codexNote = (body) => {
+  if (body?.rate_limit?.limit_reached) return 'Limit reached';
+  const resetCredits =
+    Number(body?.rate_limit_reset_credits?.available_count) || 0;
+  if (resetCredits > 0) {
+    return `${resetCredits} reset credit${resetCredits === 1 ? '' : 's'} available`;
+  }
+  if (body?.credits?.has_credits && Number(body.credits.balance) > 0) {
+    return `$${body.credits.balance} credits`;
+  }
+  return null;
+};
+
+export const parseCodex = (body) => {
   const windows = [];
   const seen = new Set();
 
   const add = (slot, raw, prefix = null) => {
-    if (!raw || raw.used_percent == null) return;
+    if (isMissing(raw?.used_percent)) return;
     const used = Number(raw.used_percent);
     if (!Number.isFinite(used)) return;
     const seconds = Number(raw.limit_window_seconds) || null;
     const base = codexLabel(seconds, slot);
-    const label = prefix ? `${prefix} · ${base}` : base;
-    const id = `codex:${prefix ?? "codex"}:${slot}`;
+    const id = `codex:${prefix ?? 'codex'}:${slot}`;
     if (seen.has(id)) return;
     seen.add(id);
     const window = makeWindow({
-      id,
-      label,
-      short: prefix ? `${prefix} ${base === "Weekly" ? "wk" : base === "5-hour" ? "5h" : base}` : null,
-      used,
-      resetsAt: raw.reset_at,
       durationSec: seconds,
+      id,
+      label: prefix ? `${prefix} · ${base}` : base,
+      resetsAt: raw.reset_at,
+      short: prefix ? `${prefix} ${CODEX_SHORT[base] ?? base}` : null,
+      used,
     });
     if (window) windows.push(window);
   };
 
   const rate = body?.rate_limit ?? {};
-  add("primary", rate.primary_window);
-  add("secondary", rate.secondary_window);
+  add('primary', rate.primary_window);
+  add('secondary', rate.secondary_window);
 
-  const extra = Array.isArray(body?.additional_rate_limits) ? body.additional_rate_limits : [];
+  const extra = Array.isArray(body?.additional_rate_limits)
+    ? body.additional_rate_limits
+    : [];
   for (const entry of extra) {
     const limit = entry?.rate_limit ?? entry;
-    const name = entry?.limit_name ?? entry?.metered_feature ?? "Extra";
-    add("primary", limit?.primary_window, name);
-    add("secondary", limit?.secondary_window, name);
+    const name = entry?.limit_name ?? entry?.metered_feature ?? 'Extra';
+    add('primary', limit?.primary_window, name);
+    add('secondary', limit?.secondary_window, name);
   }
 
-  let note = null;
-  const resetCredits = Number(body?.rate_limit_reset_credits?.available_count) || 0;
-  if (resetCredits > 0) note = `${resetCredits} reset credit${resetCredits === 1 ? "" : "s"} available`;
-  else if (body?.credits?.has_credits && Number(body.credits.balance) > 0) note = `$${body.credits.balance} credits`;
-  if (rate.limit_reached) note = "Limit reached";
-
-  return {
-    windows,
-    plan: prettyPlan(body?.plan_type),
-    note,
-  };
-}
+  return { note: codexNote(body), plan: prettyPlan(body?.plan_type), windows };
+};
 
 const COPILOT_LABELS = {
-  premium_interactions: "Premium requests",
-  chat: "Chat",
-  completions: "Completions",
+  chat: 'Chat',
+  completions: 'Completions',
+  premium_interactions: 'Premium requests',
 };
 
 const COPILOT_SHORT = {
-  premium_interactions: "Premium",
-  chat: "Chat",
-  completions: "Completions",
+  chat: 'Chat',
+  completions: 'Completions',
+  premium_interactions: 'Premium',
 };
 
-export function parseCopilot(body) {
+const copilotPercent = (quota) => {
+  const percent = isMissing(quota.percent_remaining)
+    ? NaN
+    : Number(quota.percent_remaining);
+  if (Number.isFinite(percent)) return percent;
+  const entitlement = Number(quota.entitlement);
+  const remaining = Number(quota.remaining);
+  return entitlement > 0 && Number.isFinite(remaining)
+    ? (remaining / entitlement) * 100
+    : null;
+};
+
+const copilotNote = (over, windows) => {
+  if (over > 0) return `Over quota by ${over}`;
+  return windows.length > 0 ? null : 'Unlimited';
+};
+
+export const parseCopilot = (body) => {
   const windows = [];
   let over = 0;
   const snapshots = body?.quota_snapshots ?? {};
-  for (const [key, q] of Object.entries(snapshots)) {
-    if (!q || q.unlimited) continue;
-    const entitlement = Number(q.entitlement);
-    const remaining = Number(q.remaining);
-    let percent = Number(q.percent_remaining);
-    if (!Number.isFinite(percent)) {
-      percent = Number.isFinite(entitlement) && entitlement > 0 && Number.isFinite(remaining)
-        ? (remaining / entitlement) * 100
-        : null;
-    }
-    if (percent == null || !Number.isFinite(percent)) continue;
-    if (Number.isFinite(remaining) && remaining < 0) over = Math.max(over, -remaining);
+  for (const [key, quota] of Object.entries(snapshots)) {
+    if (!quota || quota.unlimited) continue;
+    const percent = copilotPercent(quota);
+    if (percent === null) continue;
+    const remaining = Number(quota.remaining);
+    if (remaining < 0) over = Math.max(over, -remaining);
     const window = makeWindow({
+      durationSec: MONTH,
       id: `copilot:${key}`,
       label: COPILOT_LABELS[key] ?? title(key),
-      short: COPILOT_SHORT[key] ?? null,
       remaining: percent,
       resetsAt: body?.quota_reset_date_utc,
-      durationSec: MONTH,
+      short: COPILOT_SHORT[key] ?? null,
     });
     if (window) windows.push(window);
   }
   return {
-    windows,
+    note: copilotNote(over, windows),
     plan: prettyPlan(body?.copilot_plan),
-    note: over > 0 ? `Over quota by ${over}` : windows.length ? null : "Unlimited",
+    windows,
   };
-}
+};
 
 const OPENCODE_LIMITS = [
-  ["rolling", "5-hour", 5 * HOUR],
-  ["weekly", "Weekly", WEEK],
-  ["monthly", "Monthly", MONTH],
+  ['rolling', '5-hour', 5 * HOUR],
+  ['weekly', 'Weekly', WEEK],
+  ['monthly', 'Monthly', MONTH],
 ];
 
-export function parseOpenCode(body) {
+export const parseOpenCode = (body) => {
   const usage = body?.usage ?? body ?? {};
   const windows = [];
   let note = null;
   for (const [key, label, durationSec] of OPENCODE_LIMITS) {
     const meter = usage?.[key];
-    if (!meter || typeof meter.percent !== "number") continue;
-    if (meter.status && meter.status !== "ok") {
-      note = meter.status === "rate-limited" ? "Rate limited" : String(meter.status);
+    if (typeof meter?.percent !== 'number') continue;
+    if (meter.status && meter.status !== 'ok') {
+      note =
+        meter.status === 'rate-limited' ? 'Rate limited' : String(meter.status);
     }
     const window = makeWindow({
+      durationSec,
       id: `opencode:${key}`,
       label,
-      used: meter.percent,
       resetsAt: meter.resetsAt,
-      durationSec,
+      used: meter.percent,
     });
     if (window) windows.push(window);
   }
-  return { windows, plan: "Go", note };
-}
+  return { note, plan: 'Go', windows };
+};
 
-export function parseCursor(body) {
-  const usage = body?.planUsage ?? body?.plan_usage ?? body?.usage ?? body ?? {};
+export const parseCursor = (body) => {
+  const usage =
+    body?.planUsage ?? body?.plan_usage ?? body?.usage ?? body ?? {};
   const windows = [];
   const add = (id, label, used) => {
     const n = Number(used);
     if (!Number.isFinite(n)) return;
     const window = makeWindow({
+      durationSec: MONTH,
       id: `cursor:${id}`,
       label,
+      resetsAt: body?.billingCycleEnd ?? body?.billing_cycle_end,
       short: label,
       used: n,
-      resetsAt: body?.billingCycleEnd ?? body?.billing_cycle_end,
-      durationSec: MONTH,
     });
     if (window) windows.push(window);
   };
 
-  add("total", "Included", usage.totalPercentUsed ?? usage.total_percent_used);
+  add('total', 'Included', usage.totalPercentUsed ?? usage.total_percent_used);
   const auto = Number(usage.autoPercentUsed ?? usage.auto_percent_used);
   const api = Number(usage.apiPercentUsed ?? usage.api_percent_used);
-  if (Number.isFinite(auto) && (auto > 0 || !windows.length)) add("auto", "Auto", auto);
-  if (Number.isFinite(api) && (api > 0 || !windows.length)) add("api", "API", api);
+  if (auto > 0 || windows.length === 0) add('auto', 'Auto', auto);
+  if (api > 0 || windows.length === 0) add('api', 'API', api);
 
-  const plan = body?.planInfo?.planName ?? body?.planInfo?.name ?? body?.planName ?? body?.plan?.name ?? null;
-  return { windows, plan: prettyPlan(plan), note: null };
-}
+  const plan =
+    body?.planInfo?.planName ??
+    body?.planInfo?.name ??
+    body?.planName ??
+    body?.plan?.name ??
+    null;
+  return { note: null, plan: prettyPlan(plan), windows };
+};
 
-function groupLabel(name) {
-  const text = String(name ?? "Antigravity");
-  if (/^gemini/i.test(text)) return "Gemini";
-  if (/claude.*gpt/i.test(text)) return "Claude/GPT";
+const groupLabel = (name) => {
+  const text = asText(name, 'Antigravity');
+  if (GEMINI_GROUP.test(text)) return 'Gemini';
+  if (CLAUDE_GPT_GROUP.test(text)) return 'Claude/GPT';
   return text;
-}
+};
 
-function isDeadReset(value) {
+const GROUP_SHORT = { 'Claude/GPT': 'C/GPT' };
+
+const BUCKET_WINDOWS = {
+  '5h': { durationSec: 5 * HOUR, label: '5-hour', short: '5h' },
+  weekly: { durationSec: WEEK, label: 'Weekly', short: 'wk' },
+};
+
+const isDeadReset = (value) => {
   if (!value) return true;
   const text = String(value);
-  return text.startsWith("1970-01-01") || text.startsWith("1970-01-02");
-}
+  return text.startsWith('1970-01-01') || text.startsWith('1970-01-02');
+};
 
-export function parseAntigravity(stdout) {
-  const text = String(stdout ?? "");
-  const start = text.indexOf("{");
-  if (start < 0) return { windows: [], plan: null, note: null, error: "No usage reply" };
-
-  let data;
+// The JSON object a CLI or helper printed, skipping any banner before it.
+export const parseJsonReply = (stdout) => {
+  const text = asText(stdout);
+  const start = text.indexOf('{');
+  if (start === -1) return null;
   try {
-    data = JSON.parse(text.slice(start));
+    return JSON.parse(text.slice(start));
   } catch {
-    return { windows: [], plan: null, note: null, error: "Invalid usage reply" };
+    return null;
   }
-  if (data?.status && data.status !== "SUCCESS") {
-    return { windows: [], plan: null, note: null, error: String(data.status) };
+};
+
+const antigravityWindow = (group, bucket) => {
+  const fraction = Number(bucket?.remaining_fraction);
+  if (!Number.isFinite(fraction)) return null;
+  const known = BUCKET_WINDOWS[bucket.window];
+  const windowName = known?.label ?? title(bucket.name ?? 'Limit');
+  const groupName = groupLabel(group?.name);
+  const label = `${groupName} · ${windowName}`;
+  return makeWindow({
+    durationSec: known?.durationSec ?? null,
+    id: `agy:${group?.name ?? 'group'}:${bucket?.id ?? label}`,
+    label,
+    remaining: fraction * 100,
+    resetsAt: isDeadReset(bucket?.reset_time) ? null : bucket.reset_time,
+    short: `${GROUP_SHORT[groupName] ?? groupName} ${known?.short ?? windowName}`,
+  });
+};
+
+export const parseAntigravity = (stdout) => {
+  const text = asText(stdout);
+  if (!text.includes('{')) {
+    return { error: 'No usage reply', note: null, plan: null, windows: [] };
+  }
+  const data = parseJsonReply(text);
+  if (!data) {
+    return {
+      error: 'Invalid usage reply',
+      note: null,
+      plan: null,
+      windows: [],
+    };
+  }
+  if (data.status && data.status !== 'SUCCESS') {
+    return { error: String(data.status), note: null, plan: null, windows: [] };
   }
 
-  const groups = data?.command?.data?.groups ?? data?.data?.groups ?? [];
+  const groups = data.command?.data?.groups ?? data.data?.groups ?? [];
   const windows = [];
   for (const group of groups) {
-    for (const bucket of group?.buckets ?? []) {
-      const fraction = Number(bucket?.remaining_fraction);
-      if (!Number.isFinite(fraction)) continue;
-      const windowName = bucket.window === "weekly"
-        ? "Weekly"
-        : bucket.window === "5h"
-          ? "5-hour"
-          : title(bucket.name ?? "Limit");
-      const groupName = groupLabel(group?.name);
-      const label = `${groupName} · ${windowName}`;
-      const short = `${groupName === "Claude/GPT" ? "C/GPT" : groupName} ${bucket.window === "weekly" ? "wk" : bucket.window === "5h" ? "5h" : windowName}`;
-      const window = makeWindow({
-        id: `agy:${group?.name ?? "group"}:${bucket?.id ?? label}`,
-        label,
-        short,
-        remaining: fraction * 100,
-        resetsAt: isDeadReset(bucket?.reset_time) ? null : bucket.reset_time,
-        durationSec: bucket.window === "weekly" ? WEEK : bucket.window === "5h" ? 5 * HOUR : null,
-      });
+    const buckets = group?.buckets ?? [];
+    for (const bucket of buckets) {
+      const window = antigravityWindow(group, bucket);
       if (window) windows.push(window);
     }
   }
 
-  const allFull = windows.length > 0 && windows.every((w) => w.remaining >= 99.9);
-  return { windows, plan: null, note: allFull ? "All limits full" : null };
-}
+  const allFull =
+    windows.length > 0 && windows.every((w) => w.remaining >= 99.9);
+  return { note: allFull ? 'All limits full' : null, plan: null, windows };
+};
+
+export const antigravityTier = (reply) => {
+  const known = ANTIGRAVITY_TIERS.get(asText(reply?.tierId));
+  if (known) return known;
+  const name = asText(reply?.tierName).replace(GOOGLE_AI_PREFIX, '');
+  return name || null;
+};
