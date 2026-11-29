@@ -32,10 +32,12 @@ chip, pace-marked remaining bars and reset countdowns.
   rate-limit pauses.
 - A provider that answers 429 keeps its last good values, is marked stale, and
   is not asked again for five minutes.
-- A provider with no local login is omitted; an expired login stays visible
-  with a sign-in notice. A provider that fails or is missing from a refresh
-  keeps its last reading, marked stale, for up to 30 minutes. A refresh that
-  reads nothing at all (offline) keeps every card.
+- A provider whose CLI Herdr reports as not installed (`knownAgents()`) is
+  neither asked nor shown, and its card goes at once. One with no local login
+  is omitted; an expired login stays visible with a sign-in notice.
+- A provider that fails or is missing from a refresh keeps its last reading,
+  marked stale, for up to 30 minutes. A refresh that reads nothing at all
+  (offline) keeps every card.
 - `stale` appears under the provider name; the header counts stale providers.
 - Hovering a bar/percentage gives the full label, absolute reset, and pace; the
   footer explains that values come from local logins.
@@ -53,7 +55,8 @@ chip, pace-marked remaining bars and reset countdowns.
   tier), `antigravity-tier.js` (macOS Keychain/Linux Secret Service + Code
   Assist tier), `mod.json`, `refresh.svg`.
 - Herdr: `View`, `div`/`h_flex`/`v_flex`, `theme()`, `window()`,
-  `cx.timer.every`, `cx.spawn`, `checking()`, `readTextFile`, `exec`, `fetch`.
+  `cx.timer.every`, `cx.spawn`, `checking()`, `knownAgents()`, `readTextFile`,
+  `exec`, `fetch`.
 - Claude Code: `~/.claude/.credentials.json` or the macOS Keychain +
   `/api/oauth/usage`, with the `.claude.json` cache as an expired-token
   fallback.
