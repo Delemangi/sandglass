@@ -5,7 +5,7 @@ import path from 'node:path';
 
 const MOD_DIR = path.join(import.meta.dirname, '..', 'mods', 'sandglass');
 
-const files = readdirSync(MOD_DIR)
+const files = readdirSync(MOD_DIR, { recursive: true })
   .filter((name) => name.endsWith('.js'))
   .map((name) => path.join(MOD_DIR, name));
 
