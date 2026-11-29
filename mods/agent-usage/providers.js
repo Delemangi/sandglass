@@ -1,302 +1,241 @@
 // Collects remaining plan usage from the agent CLIs' own local logins.
-// Tokens stay in this process and are only sent to the provider's usage endpoint.
-import { readTextFile, exec, home, appHome, window } from "herdr";
+// Tokens stay in this process and are only sent to the provider's usage
+// endpoint. Machine access goes through the context (see context.js).
+import { createContext, isAuthError } from './context.js';
 import {
+  antigravityTier,
   parseAntigravity,
   parseClaude,
   parseCodex,
   parseCopilot,
   parseCursor,
+  parseJsonReply,
   parseOpenCode,
-} from "./parse.js";
+} from './parse.js';
 
-const USER_AGENT = "herdr-agent-usage/1";
-const COOLDOWN_MS = 5 * 60 * 1000;
+const USER_AGENT = 'herdr-agent-usage/1';
+// The Code Assist tier lookup identifies itself as this Antigravity CLI build.
+const ANTIGRAVITY_CLI_VERSION = '1.5.19';
+const CLAUDE_CACHE_MAX_AGE_MS = 2 * 60 * 60 * 1_000;
 
-const cooling = new Map();
+const PROVIDERS = {
+  antigravity: {
+    icon: 'icons/antigravity.svg',
+    id: 'antigravity',
+    name: 'Antigravity',
+    tint: false,
+  },
+  claude: {
+    icon: 'icons/claude.svg',
+    id: 'claude',
+    name: 'Claude',
+    tint: false,
+  },
+  codex: { icon: 'icons/codex.svg', id: 'codex', name: 'Codex', tint: false },
+  copilot: {
+    icon: 'icons/copilot.svg',
+    id: 'copilot',
+    name: 'Copilot',
+    tint: true,
+  },
+  cursor: {
+    icon: 'icons/cursor.svg',
+    id: 'cursor',
+    name: 'Cursor',
+    tint: true,
+  },
+  opencode: {
+    icon: 'icons/opencode.svg',
+    id: 'opencode-go',
+    name: 'OpenCode Go',
+    tint: true,
+  },
+};
 
-function isCooling(id) {
-  const until = cooling.get(id) ?? 0;
-  if (Date.now() < until) return true;
-  cooling.delete(id);
-  return false;
-}
+const OAUTH_TOKEN_LINE = /oauth_token:\s*(?<token>[^\s#]+)/gu;
 
-function cool(id) {
-  cooling.set(id, Date.now() + COOLDOWN_MS);
-}
+const isRetryableTokenError = (error) =>
+  isAuthError(error) || error?.status === 404;
 
-const H = () => String(home()).replace(/\\/g, "/").replace(/\/+$/, "");
-const path = (...parts) => parts.filter(Boolean).join("/").replace(/\/{2,}/g, "/");
+const nodeCommands = (ctx) =>
+  ctx.isWindows()
+    ? [
+        'node',
+        'C:/Program Files/nodejs/node.exe',
+        'C:/Program Files (x86)/nodejs/node.exe',
+      ]
+    : [
+        'node',
+        ctx.inHome('.local/bin/node'),
+        '/opt/homebrew/bin/node',
+        '/usr/local/bin/node',
+        '/usr/bin/node',
+      ];
 
-async function readText(file) {
-  try {
-    return await readTextFile(file);
-  } catch {
-    return null;
-  }
-}
+const agyCommands = (ctx) =>
+  ctx.isWindows()
+    ? ['agy', ctx.inHome('AppData/Local/agy/bin/agy.exe')]
+    : [
+        'agy',
+        ctx.inHome('.local/bin/agy'),
+        '/opt/homebrew/bin/agy',
+        '/usr/local/bin/agy',
+      ];
 
-async function readJson(file) {
-  const text = await readText(file);
-  if (!text) return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-}
-
-async function readJsonAny(files) {
-  for (const file of files) {
-    const value = await readJson(file);
-    if (value) return value;
-  }
-  return null;
-}
-
-async function getJson(url, headers, options = {}) {
-  const response = await fetch(url, { ...options, headers });
-  let body = null;
-  try {
-    body = await response.json();
-  } catch {
-    body = null;
-  }
-  if (!response.ok) {
-    const error = new Error(`HTTP ${response.status}`);
-    error.status = response.status;
-    error.body = body;
-    throw error;
-  }
-  return body;
-}
-
-async function run(command, args, options) {
-  try {
-    return await exec(command, args, options);
-  } catch {
-    return null;
-  }
-}
-
-function nodeCommands() {
-  if (window()?.platform === "windows") {
-    return [
-      "node",
-      "C:/Program Files/nodejs/node.exe",
-      "C:/Program Files (x86)/nodejs/node.exe",
-    ];
-  }
-  return [
-    "node",
-    path(H(), ".local/bin/node"),
-    "/opt/homebrew/bin/node",
-    "/usr/local/bin/node",
-    "/usr/bin/node",
-  ];
-}
-
-function agyCommands() {
-  if (window()?.platform === "windows") {
-    return ["agy", path(H(), "AppData/Local/agy/bin/agy.exe")];
-  }
-  return [
-    "agy",
-    path(H(), ".local/bin/agy"),
-    "/opt/homebrew/bin/agy",
-    "/usr/local/bin/agy",
-  ];
-}
-
-function ghCommands() {
-  if (window()?.platform === "windows") {
-    return ["gh", "C:/Program Files/GitHub CLI/gh.exe"];
-  }
-  return [
-    "gh",
-    "/opt/homebrew/bin/gh",
-    "/usr/local/bin/gh",
-    path(H(), ".local/bin/gh"),
-  ];
-}
-
-function report(id, name, icon, tint, parsed) {
-  return {
-    id,
-    name,
-    icon,
-    tint,
-    status: "ok",
-    plan: parsed?.plan ?? null,
-    windows: parsed?.windows ?? [],
-    note: parsed?.note ?? null,
-    message: null,
-    stale: false,
-    updatedAt: Date.now(),
-  };
-}
-
-function unavailable(id, name, icon, tint, message) {
-  return {
-    id,
-    name,
-    icon,
-    tint,
-    status: "unavailable",
-    plan: null,
-    windows: [],
-    note: null,
-    message,
-    stale: false,
-    updatedAt: Date.now(),
-  };
-}
-
-function rateLimited(id, name, icon, tint) {
-  return unavailable(id, name, icon, tint, "Rate limited; retrying shortly");
-}
-
-function reason(error) {
-  return error?.status ? `HTTP ${error.status}` : "network error";
-}
+const ghCommands = (ctx) =>
+  ctx.isWindows()
+    ? ['gh', 'C:/Program Files/GitHub CLI/gh.exe']
+    : [
+        'gh',
+        '/opt/homebrew/bin/gh',
+        '/usr/local/bin/gh',
+        ctx.inHome('.local/bin/gh'),
+      ];
 
 // Claude Code keeps the OAuth login; the usage endpoint is the same one its
 // /usage command uses. Never refresh or rewrite the rotating credentials.
-// macOS stores the same JSON in Keychain instead of ~/.claude/.credentials.json.
-async function claudeOauth() {
-  const fromFile = (await readJson(path(H(), ".claude/.credentials.json")))?.claudeAiOauth;
-  if (fromFile?.accessToken) return fromFile;
-  if (window()?.platform !== "macos") return null;
+// macOS stores the same JSON in Keychain instead of .credentials.json.
+const claudeOauth = async (ctx) => {
+  const file = await ctx.readJson(ctx.inHome('.claude/.credentials.json'));
+  if (file?.claudeAiOauth?.accessToken) return file.claudeAiOauth;
+  if (ctx.platform() !== 'macos') return null;
 
-  const result = await run(
-    "/usr/bin/security",
-    ["find-generic-password", "-s", "Claude Code-credentials", "-w"],
-    { timeout: 10000 },
+  const result = await ctx.run(
+    '/usr/bin/security',
+    ['find-generic-password', '-s', 'Claude Code-credentials', '-w'],
+    { timeout: 10_000 },
   );
-  if (!result || result.code !== 0) return null;
-  try {
-    const document = JSON.parse(String(result.stdout).trim());
-    return document?.claudeAiOauth ?? null;
-  } catch {
+  return result?.code === 0
+    ? (parseJsonReply(result.stdout)?.claudeAiOauth ?? null)
+    : null;
+};
+
+const claudeCache = async (ctx, plan) => {
+  const document = await ctx.readJson(ctx.inHome('.claude.json'));
+  const cached = document?.cachedUsageUtilization;
+  if (!cached?.utilization || !cached.fetchedAtMs) return null;
+  const at = Number(cached.fetchedAtMs);
+  if (!Number.isFinite(at) || ctx.now() - at > CLAUDE_CACHE_MAX_AGE_MS) {
     return null;
   }
-}
-
-async function claudeCache(plan, maxAgeMs) {
-  const doc = await readJson(path(H(), ".claude.json"));
-  const cached = doc?.cachedUsageUtilization;
-  if (!cached?.utilization || !cached?.fetchedAtMs) return null;
-  const at = Number(cached.fetchedAtMs);
-  if (!Number.isFinite(at) || Date.now() - at > maxAgeMs) return null;
   const parsed = parseClaude(cached.utilization, { plan });
-  if (!parsed.windows.length) return null;
-  const result = report("claude", "Claude", "icons/claude.svg", false, parsed);
-  result.updatedAt = at;
-  result.note = "Cached by Claude Code";
-  return result;
-}
+  if (parsed.windows.length === 0) return null;
+  return {
+    ...ctx.report(PROVIDERS.claude, parsed),
+    note: 'Cached by Claude Code',
+    updatedAt: at,
+  };
+};
 
-export async function collectClaude(force = false) {
-  if (!force && isCooling("claude")) return rateLimited("claude", "Claude", "icons/claude.svg", false);
-  const oauth = await claudeOauth();
-  if (!oauth?.accessToken) return claudeCache(null, 2 * 60 * 60 * 1000);
+export const collectClaude = async (ctx, force = false) => {
+  const provider = PROVIDERS.claude;
+  if (!force && ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
+  const oauth = await claudeOauth(ctx);
+  if (!oauth?.accessToken) return claudeCache(ctx, null);
   const plan = oauth.subscriptionType ?? null;
   const expiresAt = Number(oauth.expiresAt);
-  if (Number.isFinite(expiresAt) && expiresAt <= Date.now() + 30000) {
-    return (await claudeCache(plan, 2 * 60 * 60 * 1000))
-      ?? unavailable("claude", "Claude", "icons/claude.svg", false, "Run Claude Code to refresh the login");
+  if (Number.isFinite(expiresAt) && expiresAt <= ctx.now() + 30_000) {
+    return (
+      (await claudeCache(ctx, plan)) ??
+      ctx.unavailable(provider, 'Run Claude Code to refresh the login')
+    );
   }
 
   try {
-    const body = await getJson("https://api.anthropic.com/api/oauth/usage", {
-      Authorization: `Bearer ${oauth.accessToken}`,
-      "anthropic-beta": "oauth-2025-04-20",
-      Accept: "application/json",
-      "User-Agent": USER_AGENT,
-    });
-    return report("claude", "Claude", "icons/claude.svg", false, parseClaude(body, { plan }));
+    const body = await ctx.getJson(
+      'https://api.anthropic.com/api/oauth/usage',
+      {
+        Accept: 'application/json',
+        'anthropic-beta': 'oauth-2025-04-20',
+        Authorization: `Bearer ${oauth.accessToken}`,
+        'User-Agent': USER_AGENT,
+      },
+    );
+    return ctx.report(provider, parseClaude(body, { plan }));
   } catch (error) {
-    if (error?.status === 401 || error?.status === 403) {
-      return (await claudeCache(plan, 2 * 60 * 60 * 1000))
-        ?? unavailable("claude", "Claude", "icons/claude.svg", false, "Run Claude Code to sign in");
-    }
-    if (error?.status === 429) {
-      cool("claude");
-      return rateLimited("claude", "Claude", "icons/claude.svg", false);
-    }
-    return unavailable("claude", "Claude", "icons/claude.svg", false, `Usage unavailable (${reason(error)})`);
+    const cached = isAuthError(error) ? await claudeCache(ctx, plan) : null;
+    return cached ?? ctx.failed(provider, error, 'Run Claude Code to sign in');
   }
-}
+};
 
-export async function collectCodex(force = false) {
-  if (!force && isCooling("codex")) return rateLimited("codex", "Codex", "icons/codex.svg", false);
-  const auth = await readJson(path(H(), ".codex/auth.json"));
+export const collectCodex = async (ctx, force = false) => {
+  const provider = PROVIDERS.codex;
+  if (!force && ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
+  const auth = await ctx.readJson(ctx.inHome('.codex/auth.json'));
   const tokens = auth?.tokens;
   if (!tokens?.access_token) return null;
 
   const headers = {
+    Accept: 'application/json',
     Authorization: `Bearer ${tokens.access_token}`,
-    Accept: "application/json",
-    "User-Agent": USER_AGENT,
+    'User-Agent': USER_AGENT,
   };
-  if (tokens.account_id) headers["ChatGPT-Account-Id"] = String(tokens.account_id);
+  if (tokens.account_id) {
+    headers['ChatGPT-Account-Id'] = String(tokens.account_id);
+  }
 
   try {
-    const body = await getJson("https://chatgpt.com/backend-api/wham/usage", headers);
-    return report("codex", "Codex", "icons/codex.svg", false, parseCodex(body));
+    const body = await ctx.getJson(
+      'https://chatgpt.com/backend-api/wham/usage',
+      headers,
+    );
+    return ctx.report(provider, parseCodex(body));
   } catch (error) {
-    if (error?.status === 401 || error?.status === 403) {
-      return unavailable("codex", "Codex", "icons/codex.svg", false, "Run codex login");
-    }
-    if (error?.status === 429) {
-      cool("codex");
-      return rateLimited("codex", "Codex", "icons/codex.svg", false);
-    }
-    return unavailable("codex", "Codex", "icons/codex.svg", false, `Usage unavailable (${reason(error)})`);
+    return ctx.failed(provider, error, 'Run codex login');
   }
-}
+};
 
-function copilotFiles() {
-  return [
-    path(H(), "AppData/Local/github-copilot/apps.json"),
-    path(H(), ".config/github-copilot/apps.json"),
-    path(H(), "Library/Application Support/github-copilot/apps.json"),
-  ];
-}
-
-function ghHostsFiles() {
-  return [
-    path(H(), "AppData/Roaming/GitHub CLI/hosts.yml"),
-    path(H(), ".config/gh/hosts.yml"),
-  ];
-}
-
-export async function collectCopilot(force = false) {
-  if (!force && isCooling("copilot")) return rateLimited("copilot", "Copilot", "icons/copilot.svg", true);
+// Tokens from the first readable apps.json, then from gh's hosts files.
+const copilotFileTokens = async (ctx) => {
   const tokens = [];
-  const apps = await readJsonAny(copilotFiles());
-  if (apps && typeof apps === "object") {
+  const appFiles = [
+    ctx.inHome('AppData/Local/github-copilot/apps.json'),
+    ctx.inHome('.config/github-copilot/apps.json'),
+    ctx.inHome('Library/Application Support/github-copilot/apps.json'),
+  ];
+  for (const file of appFiles) {
+    const apps = await ctx.readJson(file);
+    if (!apps || typeof apps !== 'object') continue;
     for (const entry of Object.values(apps)) {
       if (entry?.oauth_token) tokens.push(String(entry.oauth_token));
     }
+    break;
   }
-  for (const file of ghHostsFiles()) {
-    const text = await readText(file);
+  const hostFiles = [
+    ctx.inHome('AppData/Roaming/GitHub CLI/hosts.yml'),
+    ctx.inHome('.config/gh/hosts.yml'),
+  ];
+  for (const file of hostFiles) {
+    const text = await ctx.readText(file);
     if (!text) continue;
-    for (const match of text.matchAll(/oauth_token:\s*([^\s#]+)/g)) tokens.push(match[1]);
+    for (const match of text.matchAll(OAUTH_TOKEN_LINE)) {
+      tokens.push(match.groups.token);
+    }
   }
+  return [...new Set(tokens)];
+};
 
-  const unique = [...new Set(tokens)];
+// A standalone Copilot CLI may keep its token in the gh credential store
+// instead of apps.json.
+const ghToken = async (ctx) => {
+  const result = await ctx.runFirst(ghCommands(ctx), ['auth', 'token'], {
+    timeout: 10_000,
+  });
+  return result?.code === 0 ? String(result.stdout).trim() || null : null;
+};
+
+export const collectCopilot = async (ctx, force = false) => {
+  const provider = PROVIDERS.copilot;
+  if (!force && ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
   let last = null;
 
   const tryToken = async (token) => {
     try {
-      return await getJson("https://api.github.com/copilot_internal/user", {
+      return await ctx.getJson('https://api.github.com/copilot_internal/user', {
+        Accept: 'application/json',
         Authorization: `Bearer ${token}`,
-        Accept: "application/json",
-        "X-GitHub-Api-Version": "2025-05-01",
-        "User-Agent": USER_AGENT,
+        'User-Agent': USER_AGENT,
+        'X-GitHub-Api-Version': '2025-05-01',
       });
     } catch (error) {
       last = error;
@@ -304,191 +243,189 @@ export async function collectCopilot(force = false) {
     }
   };
 
-  for (const token of unique) {
+  const fileTokens = await copilotFileTokens(ctx);
+  for (const token of fileTokens) {
     const body = await tryToken(token);
-    if (body) return report("copilot", "Copilot", "icons/copilot.svg", true, parseCopilot(body));
-    if (last?.status !== 401 && last?.status !== 403 && last?.status !== 404) break;
+    if (body) return ctx.report(provider, parseCopilot(body));
+    if (!isRetryableTokenError(last)) break;
   }
 
-  // A standalone Copilot CLI may keep its token in the gh credential store
-  // instead of apps.json. Only ask gh when the file tokens were absent or stale.
-  if (!last || last.status === 401 || last.status === 403 || last.status === 404) {
-    let gh = null;
-    for (const command of ghCommands()) {
-      gh = await run(command, ["auth", "token"], { timeout: 10000 });
-      if (gh) break;
-    }
-    if (gh?.code === 0) {
-      const token = String(gh.stdout).trim();
-      if (token) {
-        const body = await tryToken(token);
-        if (body) return report("copilot", "Copilot", "icons/copilot.svg", true, parseCopilot(body));
-      }
-    }
+  // Only ask gh when the file tokens were absent or rejected.
+  if (!last || isRetryableTokenError(last)) {
+    const token = await ghToken(ctx);
+    const body = token ? await tryToken(token) : null;
+    if (body) return ctx.report(provider, parseCopilot(body));
   }
 
   if (!last) return null;
   if (last.status === 404) {
-    return unavailable("copilot", "Copilot", "icons/copilot.svg", true, "No Copilot plan found");
+    return ctx.unavailable(provider, 'No Copilot plan found');
   }
-  if (last.status === 401 || last.status === 403) {
-    return unavailable("copilot", "Copilot", "icons/copilot.svg", true, "Sign in to GitHub Copilot");
-  }
-  if (last.status === 429) {
-    cool("copilot");
-    return rateLimited("copilot", "Copilot", "icons/copilot.svg", true);
-  }
-  return unavailable("copilot", "Copilot", "icons/copilot.svg", true, `Usage unavailable (${reason(last)})`);
-}
+  return ctx.failed(provider, last, 'Sign in to GitHub Copilot');
+};
 
-function cursorFiles() {
-  return [
-    path(H(), "AppData/Roaming/Cursor/auth.json"),
-    path(H(), ".config/Cursor/auth.json"),
-    path(H(), ".config/cursor/auth.json"),
-    path(H(), "Library/Application Support/Cursor/auth.json"),
-    path(H(), ".cursor/auth.json"),
-  ];
-}
-
-export async function collectCursor(force = false) {
-  if (!force && isCooling("cursor")) return rateLimited("cursor", "Cursor", "icons/cursor.svg", true);
+const cursorTokens = async (ctx) => {
   const tokens = [];
-  for (const file of cursorFiles()) {
-    const auth = await readJson(file);
+  const files = [
+    ctx.inHome('AppData/Roaming/Cursor/auth.json'),
+    ctx.inHome('.config/Cursor/auth.json'),
+    ctx.inHome('.config/cursor/auth.json'),
+    ctx.inHome('Library/Application Support/Cursor/auth.json'),
+    ctx.inHome('.cursor/auth.json'),
+  ];
+  for (const file of files) {
+    const auth = await ctx.readJson(file);
     const token = auth?.accessToken ?? auth?.access_token;
     if (token) tokens.push(String(token));
   }
-  const unique = [...new Set(tokens)];
-  if (!unique.length) return null;
+  return [...new Set(tokens)];
+};
+
+export const collectCursor = async (ctx, force = false) => {
+  const provider = PROVIDERS.cursor;
+  if (!force && ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
+  const tokens = await cursorTokens(ctx);
+  if (tokens.length === 0) return null;
 
   let last = null;
-  for (const token of unique) {
+  for (const token of tokens) {
     try {
-      const body = await getJson(
-        "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage",
+      const body = await ctx.getJson(
+        'https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage',
         {
+          Accept: 'application/json',
           Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          "User-Agent": USER_AGENT,
+          'Content-Type': 'application/json',
+          'User-Agent': USER_AGENT,
         },
-        { method: "POST", body: "{}" },
+        { body: '{}', method: 'POST' },
       );
       const parsed = parseCursor(body);
-      if (!parsed.windows.length) {
-        return unavailable("cursor", "Cursor", "icons/cursor.svg", true, "No Cursor limits reported");
-      }
-      return report("cursor", "Cursor", "icons/cursor.svg", true, parsed);
+      return parsed.windows.length === 0
+        ? ctx.unavailable(provider, 'No Cursor limits reported')
+        : ctx.report(provider, parsed);
     } catch (error) {
       last = error;
-      if (error?.status !== 401 && error?.status !== 403) break;
+      if (!isAuthError(error)) break;
     }
   }
-  if (last?.status === 404) {
-    return unavailable("cursor", "Cursor", "icons/cursor.svg", true, "No Cursor plan found");
-  }
-  if (last?.status === 401 || last?.status === 403) {
-    return unavailable("cursor", "Cursor", "icons/cursor.svg", true, "Sign in to Cursor");
-  }
-  if (last?.status === 429) {
-    cool("cursor");
-    return rateLimited("cursor", "Cursor", "icons/cursor.svg", true);
-  }
-  return unavailable("cursor", "Cursor", "icons/cursor.svg", true, `Usage unavailable (${reason(last)})`);
-}
+  return last?.status === 404
+    ? ctx.unavailable(provider, 'No Cursor plan found')
+    : ctx.failed(provider, last, 'Sign in to Cursor');
+};
 
-export async function collectOpenCode(force = false) {
-  if (!force && isCooling("opencode-go")) {
-    return rateLimited("opencode-go", "OpenCode Go", "icons/opencode.svg", true);
-  }
-  const helper = path(appHome(), "mods/agent-usage/opencode-usage.mjs");
-  let result = null;
-  for (const command of nodeCommands()) {
-    result = await run(command, [helper], { timeout: 30000 });
-    if (result) break;
-  }
-  if (!result) return null;
-  if (result.code === 2) return null;
+export const collectOpenCode = async (ctx, force = false) => {
+  const provider = PROVIDERS.opencode;
+  if (!force && ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
+  const result = await ctx.runFirst(
+    nodeCommands(ctx),
+    [ctx.helper('opencode-usage.mjs')],
+    { timeout: 30_000 },
+  );
+  // Exit code 2: no OpenCode login on this machine.
+  if (!result || result.code === 2) return null;
   if (result.code !== 0) {
-    return unavailable("opencode-go", "OpenCode Go", "icons/opencode.svg", true, "OpenCode usage unavailable");
+    return ctx.unavailable(provider, 'OpenCode usage unavailable');
   }
-  let body;
-  try {
-    body = JSON.parse(String(result.stdout).trim());
-  } catch {
-    return unavailable("opencode-go", "OpenCode Go", "icons/opencode.svg", true, "OpenCode returned invalid usage");
+  const body = parseJsonReply(result.stdout);
+  if (!body) {
+    return ctx.unavailable(provider, 'OpenCode returned invalid usage');
   }
-  if (body?.error) {
-    if (String(body.error).includes("429")) {
-      cool("opencode-go");
-      return rateLimited("opencode-go", "OpenCode Go", "icons/opencode.svg", true);
+  if (body.error) {
+    if (String(body.error).includes('429')) {
+      ctx.cool(provider.id);
+      return ctx.rateLimited(provider);
     }
-    return unavailable("opencode-go", "OpenCode Go", "icons/opencode.svg", true, String(body.error).slice(0, 120));
+    return ctx.unavailable(provider, String(body.error).slice(0, 120));
   }
   const parsed = parseOpenCode(body);
-  if (!parsed.windows.length) {
-    return unavailable("opencode-go", "OpenCode Go", "icons/opencode.svg", true, "No OpenCode Go limits reported");
-  }
-  return report("opencode-go", "OpenCode Go", "icons/opencode.svg", true, parsed);
-}
+  return parsed.windows.length === 0
+    ? ctx.unavailable(provider, 'No OpenCode Go limits reported')
+    : ctx.report(provider, parsed);
+};
 
-function parsePlan(result) {
-  if (!result || result.code !== 0) return null;
-  const text = String(result.stdout ?? "");
-  const start = text.indexOf("{");
-  if (start < 0) return null;
+const antigravityPlan = async (ctx) => {
+  const result = ctx.isWindows()
+    ? await ctx.run(
+        'powershell',
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          ctx.helper('antigravity-tier.ps1'),
+          ANTIGRAVITY_CLI_VERSION,
+        ],
+        { timeout: 15_000 },
+      )
+    : await ctx.runFirst(
+        nodeCommands(ctx),
+        [ctx.helper('antigravity-tier.mjs'), ANTIGRAVITY_CLI_VERSION],
+        { timeout: 20_000 },
+      );
+  return result?.code === 0
+    ? antigravityTier(parseJsonReply(result.stdout))
+    : null;
+};
+
+export const collectAntigravity = async (ctx) => {
+  const provider = PROVIDERS.antigravity;
+  const [result, plan] = await Promise.all([
+    ctx.runFirst(
+      agyCommands(ctx),
+      ['-p', '/usage', '--output-format', 'json'],
+      {
+        timeout: 30_000,
+      },
+    ),
+    antigravityPlan(ctx),
+  ]);
+  if (!result) return null;
+  if (result.code !== 0) {
+    return ctx.unavailable(
+      provider,
+      `Antigravity CLI failed (exit ${result.code})`,
+    );
+  }
+  const parsed = parseAntigravity(result.stdout);
+  if (parsed.error) {
+    return ctx.unavailable(provider, `Usage unavailable (${parsed.error})`);
+  }
+  if (parsed.windows.length === 0) return null;
+  return ctx.report(provider, { ...parsed, plan });
+};
+
+const QUICK = [
+  collectClaude,
+  collectCodex,
+  collectCopilot,
+  collectCursor,
+  collectOpenCode,
+];
+
+// A collector that throws is treated like one with nothing to show.
+const settle = async (job) => {
   try {
-    return JSON.parse(text.slice(start))?.plan ?? null;
+    return await job();
   } catch {
     return null;
   }
-}
+};
 
-async function antigravityPlan() {
-  if (window()?.platform === "windows") {
-    const helper = path(appHome(), "mods/agent-usage/antigravity-tier.ps1");
-    const result = await run(
-      "powershell",
-      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", helper],
-      { timeout: 15000 },
-    );
-    return parsePlan(result);
-  }
-
-  const helper = path(appHome(), "mods/agent-usage/antigravity-tier.mjs");
-  let result = null;
-  for (const command of nodeCommands()) {
-    result = await run(command, [helper], { timeout: 20000 });
-    if (result) break;
-  }
-  return parsePlan(result);
-}
-
-export async function collectAntigravity() {
-  const [result, plan] = await Promise.all([
-    (async () => {
-      for (const command of agyCommands()) {
-        const found = await run(command, ["-p", "/usage", "--output-format", "json"], { timeout: 30000 });
-        if (found) return found;
-      }
-      return null;
-    })(),
-    antigravityPlan(),
-  ]);
-  if (!result || result.code !== 0) return null;
-  const parsed = parseAntigravity(result.stdout);
-  if (parsed.error) {
-    return unavailable("antigravity", "Antigravity", "icons/antigravity.svg", false, `Usage unavailable (${parsed.error})`);
-  }
-  if (!parsed.windows.length) return null;
-  return report("antigravity", "Antigravity", "icons/antigravity.svg", false, { ...parsed, plan });
-}
-
-const QUICK = [collectClaude, collectCodex, collectCopilot, collectCursor, collectOpenCode];
-
-export async function collectAll({ slow = true, force = false } = {}) {
-  const jobs = QUICK.map((collect) => collect(force).catch(() => null));
-  if (slow) jobs.push(collectAntigravity().catch(() => null));
-  return (await Promise.all(jobs)).filter(Boolean);
-}
+export const createCollectors = (host) => {
+  const ctx = createContext(host);
+  return {
+    collectAll: async ({ force = false, slow = true } = {}) => {
+      const jobs = QUICK.map((collect) => settle(() => collect(ctx, force)));
+      if (slow) jobs.push(settle(() => collectAntigravity(ctx)));
+      const results = await Promise.all(jobs);
+      return results.filter(Boolean);
+    },
+    collectAntigravity: () => collectAntigravity(ctx),
+    collectClaude: (force) => collectClaude(ctx, force),
+    collectCodex: (force) => collectCodex(ctx, force),
+    collectCopilot: (force) => collectCopilot(ctx, force),
+    collectCursor: (force) => collectCursor(ctx, force),
+    collectOpenCode: (force) => collectOpenCode(ctx, force),
+  };
+};
