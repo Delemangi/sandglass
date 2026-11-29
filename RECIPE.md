@@ -1,0 +1,92 @@
+# Agent Usage
+
+A native right-side Herdr panel with the remaining plan usage of Claude Code,
+Codex, GitHub Copilot, Cursor, OpenCode Go and Antigravity. Each provider gets
+an alphabetically ordered card with an icon tile, plan badge, tightest-limit
+chip, pace-marked remaining bars and reset countdowns.
+
+![Agent Usage](preview.png)
+
+## What you see
+
+- A 42 px header: “Usage”, the last-refresh label or “N stale”, and a refresh
+  button.
+- A scrollable stack of cards, sorted by provider name: Antigravity, Claude,
+  Codex, Copilot, Cursor, OpenCode Go.
+- Each card header: a 24 px rounded icon tile, provider name, uppercase plan
+  badge (Pro, Pro Lite, Individual, Go, Free/Pro/Ultra), and a tightest-limit
+  chip. The chip is green above 45%, amber to 20%, and red-outlined at 20% or
+  below.
+- Each limit row: short label, 5 px bar, pace tick, `N% left`, and a reset
+  countdown. Hovering the bar or percentage shows the absolute reset time and
+  how much of the window has elapsed.
+- A pinned 26 px footer: status dot and “Local logins · refresh 5m”.
+- Below 260 px the cards collapse to one row each: icon tile, provider name and
+  the tightest percentage chip.
+
+## How it behaves
+
+- Polls every 5 minutes while the window is visible; Antigravity’s CLI and tier
+  lookup run every 10 minutes.
+- The refresh button reads every provider immediately and bypasses rate-limit
+  pauses.
+- A provider that answers 429 keeps its last good values, is marked stale, and
+  is not asked again for five minutes.
+- A provider with no local login is omitted; an expired login stays visible
+  with a sign-in notice.
+- `stale` appears under the provider name; the header counts stale providers.
+- Hovering a bar/percentage gives the full label, absolute reset, and pace; the
+  footer explains that values come from local logins.
+
+## Built from
+
+- A personal `main-panels` layout: a 300 px `usage` block (min 250, max 420) as
+  the last child of `work-body`, after the Files/Changes panel. It can also be
+  opened with `mod.open`, as a dialog, or as a pane.
+- `mods/agent-usage/`: `main.js` (view and polling), `providers.js` (credential
+  lookup and HTTP), `parse.js` (pure response parsers), `format.js` (countdowns
+  and stamps), `opencode-usage.mjs` (Node SQLite helper), `antigravity-tier.ps1`
+  (Windows Credential Manager + Code Assist tier), `antigravity-tier.mjs`
+  (macOS Keychain/Linux Secret Service + Code Assist tier), `mod.json`,
+  `refresh.svg`.
+- Herdr: `View`, `div`/`h_flex`/`v_flex`, `theme()`, `window()`,
+  `cx.timer.every`, `cx.spawn`, `checking()`, `readTextFile`, `exec`, `fetch`.
+- Claude Code: `~/.claude/.credentials.json` or the macOS Keychain +
+  `/api/oauth/usage`, with the `.claude.json` cache as an expired-token
+  fallback.
+- Codex: `~/.codex/auth.json` + `chatgpt.com/backend-api/wham/usage`.
+- Copilot: `github-copilot/apps.json`/gh hosts + `copilot_internal/user`.
+- Cursor: `Cursor/auth.json` + `GetCurrentPeriodUsage`.
+- OpenCode Go: `opencode.db` credential or `auth.json` + `zen/go/v1/usage`.
+- Antigravity: `agy -p /usage --output-format json`; tier from
+  `loadCodeAssist`.
+
+## Watch out
+
+- Claude’s usage endpoint can answer 429; the five-minute cooldown and last-known
+  values are deliberate. Do not poll it harder.
+- Cursor’s token expires independently of the mod; sign in to Cursor or run
+  `agent login` to restore its card.
+- Antigravity’s tier label uses Credential Manager on Windows, Keychain on
+  macOS, and Secret Service/token file on Linux. The non-Windows helper needs
+  Node; without it, usage still renders without a tier.
+- OpenCode Go needs Node with `node:sqlite`; it falls back to `auth.json`.
+- Tokens are never persisted in the panel cache; keep it that way.
+- The layout block is a personal layout edit. Shipped layouts do not dock mods.
+- Built for Herdr 0.1.18; the generated `herdr.d.ts` is authoritative and older
+  versions may lack `window`, `fetch` or `checking`.
+- Only this computer's default provider config directories are read; remote
+  spaces and custom profile dirs are not enumerated.
+- At 300 px the label column is 56 px and long labels truncate; use the short
+  labels and tooltips.
+
+## Done when
+
+```sh
+npm run validate
+herdr-app check "$HOME/.config/herdr-app/mods/agent-usage"
+```
+
+Both pass, the cards are alphabetical, Antigravity shows a plan badge, the
+compact mode appears below 260 px, and the footer reports stale providers
+without hiding their last good values.

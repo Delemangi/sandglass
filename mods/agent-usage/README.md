@@ -1,0 +1,113 @@
+# Agent Usage for Herdr
+
+A right-side panel that shows how much of each agent plan is left: Claude Code,
+Codex, GitHub Copilot, Cursor, OpenCode Go and Antigravity. Percentages are
+**remaining**, with each limit's reset countdown and a pace mark showing where
+an even burn would be. Providers are sorted by name; each card has an icon
+tile, plan badge, tightest-limit chip and a status footer.
+
+It reads the logins those CLIs already store, asks each provider's usage
+endpoint, and renders the answer with Herdr's own theme. Tokens are never
+written to disk by the mod, rendered, or logged.
+
+## Install
+
+Copy this folder into `~/.config/herdr-app/mods/agent-usage/`, then:
+
+```sh
+herdr-app check ~/.config/herdr-app/mods/agent-usage
+```
+
+Built for Herdr 0.1.18. The `herdr.d.ts` beside the app's guide is the
+authoritative API for the installed version; older versions may lack some
+calls.
+
+To show it as a right rail, add this block to the `work-body` row of your
+layout (after the existing `panel` block, so it stays on the far right):
+
+```json
+{
+  "id": "usage",
+  "type": "block",
+  "size": { "px": 300 },
+  "min": 250,
+  "max": 420,
+  "background": "chrome",
+  "radius": 10,
+  "border": { "width": 1, "color": "border" },
+  "content": { "mod": "agent-usage" }
+}
+```
+
+It can also be opened from the command palette ("Agent usage"), as a dialog,
+or as a pane with `pane.split { "direction": "right", "mod": "agent-usage" }`.
+The panel switches to a compact icon-and-percentage list below 260 px.
+
+## Where the numbers come from
+
+| Provider | Login read | Usage request |
+|---|---|---|
+| Claude Code | `~/.claude/.credentials.json`, macOS Keychain `Claude Code-credentials`, or cached `~/.claude.json` | `GET https://api.anthropic.com/api/oauth/usage` |
+| Codex | `~/.codex/auth.json` | `GET https://chatgpt.com/backend-api/wham/usage` |
+| GitHub Copilot | `github-copilot/apps.json` (`%LOCALAPPDATA%`, `~/Library/Application Support`, `~/.config`), `gh` hosts, or `gh auth token` | `GET https://api.github.com/copilot_internal/user` |
+| Cursor | `Cursor/auth.json` (`%APPDATA%`, `~/Library/Application Support`, `~/.config`) or `~/.cursor/auth.json` | `POST https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage` |
+| OpenCode Go | `opencode.db` credential table or `auth.json` in XDG, `%LOCALAPPDATA%`, `~/Library/Application Support`, or `~/.config` | `GET https://opencode.ai/zen/go/v1/usage` |
+| Antigravity | its own `agy` login; tier from Code Assist `loadCodeAssist` on Windows, macOS and Linux | `agy -p /usage --output-format json` |
+
+## Platforms
+
+- **Windows**: all providers; Antigravity tier via Credential Manager and the
+  bundled PowerShell helper.
+- **macOS**: Claude via Keychain; Antigravity tier via Keychain and the bundled
+  Node helper; Copilot/Cursor use their Application Support files.
+- **Linux**: Claude from its credentials file; Antigravity tier via Secret
+  Service or its token file and the Node helper.
+- `agy`, `node` and `gh` are looked up on `PATH` with common install-path
+  fallbacks. OpenCode Go and the non-Windows Antigravity tier need Node.js.
+
+The mod never refreshes or rewrites a login. If a token has expired, it says
+so; run the matching CLI once (`claude`, `codex`, `opencode`, `agy`) and the
+next refresh picks up the new login. It keeps the last good reading and marks
+it stale instead of showing zero after a network failure.
+
+OpenCode Go needs Node.js (the same runtime OpenCode itself uses) with the
+built-in `node:sqlite` module; newer Node releases enable it by default. If the
+database cannot be opened, the helper falls back to OpenCode's `auth.json`.
+Antigravity needs `agy`; the mod checks `PATH` and common install folders.
+Providers with no local login are left out; one whose login has expired stays
+visible with a sign-in message.
+
+Usage is refreshed every 5 minutes while the window is visible; Antigravity's
+CLI is asked every 10 minutes. Click the refresh icon in the panel header to
+read all of them now. A provider that answers 429 pauses for five minutes
+instead of retrying every poll.
+
+## Notes
+
+- Copilot reports `premium_interactions`; unlimited chat/completion lanes are
+  hidden. A negative remaining count is shown as "Over quota".
+- Cursor shows the included-request percentage, plus the Auto and API windows
+  when they have been used. If its local token has expired, sign in to Cursor
+  (or run `agent login` if the CLI is installed); the panel shows "Sign in to
+  Cursor" until then.
+- Claude shows every window the endpoint reports, including model-scoped
+  weekly limits.
+- Codex shows the 5-hour/weekly windows (and any additional rate limits) plus
+  available reset credits.
+- OpenCode Go shows its rolling 5-hour, weekly and monthly meters.
+- Antigravity shows the Gemini and Claude/GPT groups separately. Its plan tier
+  (Free, Pro or Ultra) comes from the Antigravity login in Windows Credential
+  Manager, the macOS Keychain, or the Linux Secret Service/token file; the
+  bundled helpers ask Code Assist's `loadCodeAssist` and print only the tier
+  label. The non-Windows helper needs Node.js; without it, usage still renders
+  without a tier.
+- This is a personal mod, not a Herdr-shipped one. Keep the folder when
+  updating Herdr.
+- Only this computer's CLI logins are read; remote Herdr spaces/machines are
+  not included yet.
+- Only the default config directory per provider is read. `CLAUDE_CONFIG_DIR`,
+  `CODEX_HOME`, and multiple Claude accounts are not enumerated yet.
+- A Copilot CLI token stored only in the OS keyring is not read directly; the
+  mod uses VS Code's `apps.json`, gh's hosts file, or `gh auth token`.
+- Tokens are not refreshed by the mod; run the owning CLI after a sign-in
+  expires.

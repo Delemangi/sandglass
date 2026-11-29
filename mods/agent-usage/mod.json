@@ -1,0 +1,13 @@
+{
+  "place": "none",
+  "title": "Agent Usage",
+  "palette": [
+    {
+      "title": "Agent usage",
+      "command": "mod.open",
+      "args": { "name": "agent-usage" },
+      "words": "quota limits remaining claude codex copilot opencode antigravity"
+    }
+  ],
+  "overlay": { "kind": "dialog", "width": 380, "height": 640 }
+}
