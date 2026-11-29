@@ -247,7 +247,7 @@ test('OpenCode Go meters become remaining windows', () => {
       },
     },
   });
-  assert.equal(parsed.plan, 'Go');
+  assert.equal(parsed.plan, null);
   assert.equal(parsed.note, 'Rate limited');
   assert.deepEqual(
     parsed.windows.map((w) => [w.label, Math.round(w.remaining)]),

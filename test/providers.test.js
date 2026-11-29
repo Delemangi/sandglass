@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { createCollectors } from '../mods/sandglass/providers.js';
+import { createCollectors, usageUrlOf } from '../mods/sandglass/providers.js';
 
 const HOME = String.raw`C:\Users\me`;
 const NOW = Date.parse('2026-11-29T20:00:00Z');
@@ -462,4 +462,11 @@ describe('collectAll and installed CLIs', () => {
     });
     assert.deepEqual(uninstalled, []);
   });
+});
+
+test('usageUrlOf links every provider with a usage page', () => {
+  assert.equal(usageUrlOf('claude'), 'https://claude.ai/settings/usage');
+  assert.equal(usageUrlOf('opencode-go'), 'https://opencode.ai/auth');
+  assert.equal(usageUrlOf('antigravity'), null);
+  assert.equal(usageUrlOf('unknown'), null);
 });

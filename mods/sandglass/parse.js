@@ -323,7 +323,7 @@ export const parseOpenCode = (body) => {
     });
     if (window) windows.push(window);
   }
-  return { note, plan: 'Go', windows };
+  return { note, plan: null, windows };
 };
 
 export const parseCursor = (body) => {

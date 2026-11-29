@@ -31,7 +31,7 @@ existing `panel` block, so it stays on the far right):
 
 ```json
 {
-  "id": "usage",
+  "id": "sandglass",
   "type": "block",
   "size": { "px": 300 },
   "min": 250,
@@ -43,8 +43,12 @@ existing `panel` block, so it stays on the far right):
 }
 ```
 
-It can also be opened from the command palette ("Sandglass"), as a dialog,
-or as a pane with `pane.split { "direction": "right", "mod": "sandglass" }`.
+"Toggle Sandglass" in the command palette shows or hides the panel
+(`layout.toggle { "id": "sandglass" }`, which you can also bind to a key). The
+mod gives its block that id the first time it runs. "Sandglass" in the palette
+opens it as a dialog instead, and `pane.split { "direction": "right", "mod":
+"sandglass" }` opens it as a pane. Clicking a card opens that provider's usage
+page in the browser (all but Antigravity, which has none).
 The panel switches to a compact icon-and-percentage list below 260 px.
 
 ## Where the numbers come from
