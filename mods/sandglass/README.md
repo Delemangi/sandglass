@@ -105,9 +105,6 @@ instead of retrying every poll.
   bundled helpers ask Code Assist's `loadCodeAssist` and print only the tier
   label. The non-Windows helper needs Node.js; without it, usage still renders
   without a tier.
-- The mod was called `agent-usage` before. `npm run install:mod` moves an old
-  install over and points your layouts at `sandglass`; by hand, change
-  `"mod": "agent-usage"` in your layout first, then delete the old folder.
 - This is a personal mod, not a Herdr-shipped one. Keep the folder when
   updating Herdr.
 - Provider icons (`icons/*.svg`) and the refresh spinner
