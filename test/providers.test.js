@@ -251,6 +251,31 @@ describe('Copilot', () => {
     );
   });
 
+  test('the next refresh starts with the login that worked', async () => {
+    const host = fakeHost({
+      files: {
+        '.config/gh/hosts.yml': 'github.com:\n    oauth_token: second\n',
+        'AppData/Local/github-copilot/apps.json': {
+          'github.com:app': { oauth_token: 'first' },
+        },
+      },
+      replies: {
+        [COPILOT_URL]: [
+          json(401, {}),
+          json(200, copilotBody),
+          json(200, copilotBody),
+        ],
+      },
+    });
+    const collectors = createCollectors(host);
+    await collectors.collectCopilot();
+    await collectors.collectCopilot();
+    assert.deepEqual(
+      host.calls.fetch.map((c) => c.options.headers.Authorization),
+      ['Bearer first', 'Bearer second', 'Bearer second'],
+    );
+  });
+
   test('falls back to gh auth token when no file has one', async () => {
     const host = fakeHost({
       commands: { gh: { code: 0, stdout: 'gh-token\n' } },
@@ -370,6 +395,25 @@ describe('Antigravity', () => {
       ([command]) => command === 'powershell',
     );
     assert.equal(tierCall.at(-1), '1.6.2');
+  });
+
+  test('the plan is looked up again only after six hours', async () => {
+    const host = fakeHost({
+      commands: {
+        agy: { code: 0, stdout: usage },
+        powershell: { code: 0, stdout: '{"tierId":"g1-pro-tier"}' },
+      },
+    });
+    const collectors = createCollectors(host);
+    const tierCalls = () =>
+      host.calls.exec.filter(([command]) => command === 'powershell').length;
+    await collectors.collectAntigravity();
+    await collectors.collectAntigravity();
+    assert.equal(tierCalls(), 1);
+    host.advance(6 * 60 * 60 * 1_000 + 1);
+    const result = await collectors.collectAntigravity();
+    assert.equal(tierCalls(), 2);
+    assert.equal(result.plan, 'Pro');
   });
 
   test('the tier lookup falls back to a known CLI version', async () => {

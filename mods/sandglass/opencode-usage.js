@@ -6,10 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 const HOME = os.homedir();
-const URLS = [
-  'https://opencode.ai/zen/go/v1/usage',
-  'https://opencode.ai/inference/go/v1/usage',
-];
+// The documented Go usage endpoint (opencode.ai/docs/console/go).
+const URL = 'https://opencode.ai/inference/go/v1/usage';
 const MAX_TOKENS = 8;
 
 const loadSqlite = async () => {
@@ -100,10 +98,6 @@ const readAuthFile = (file) => {
   }
 };
 
-const RETRYABLE_STATUSES = new Set([401, 403, 404]);
-
-const isRetryable = (status) => RETRYABLE_STATUSES.has(status);
-
 const readBody = async (response) => {
   try {
     return await response.json();
@@ -112,39 +106,34 @@ const readBody = async (response) => {
   }
 };
 
-// Tries one token on each URL: a reply body, or the last HTTP status
-// (0: offline). A status other than 401/403/404 means another URL will not
-// help, so the caller moves on to the next token.
+// A reply body, or the HTTP status (0: offline).
 const tryToken = async (token) => {
-  let lastStatus = null;
-  for (const url of URLS) {
-    let response;
-    try {
-      response = await fetch(url, {
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
-          'User-Agent': 'herdr-sandglass/1',
-        },
-        signal: AbortSignal.timeout(15_000),
-      });
-    } catch {
-      lastStatus = 0;
-      continue;
-    }
-    if (response.ok) return { body: (await readBody(response)) ?? {} };
-    lastStatus = response.status;
-    if (!isRetryable(response.status)) break;
+  try {
+    const response = await fetch(URL, {
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+        'User-Agent': 'herdr-sandglass/1',
+      },
+      signal: AbortSignal.timeout(15_000),
+    });
+    return response.ok
+      ? { body: (await readBody(response)) ?? {} }
+      : { lastStatus: response.status };
+  } catch {
+    return { lastStatus: 0 };
   }
-  return { lastStatus };
 };
 
+// The first usage reply any token gets, or the last HTTP status.
 const fetchUsage = async () => {
   let lastStatus = null;
   for (const token of [...tokens].slice(0, MAX_TOKENS)) {
     const result = await tryToken(token);
     if (result.body) return result;
     lastStatus = result.lastStatus;
+    // Rate limits and outages are not about the key; the next one would fail too.
+    if (lastStatus === 429 || lastStatus >= 500) break;
   }
   return { lastStatus };
 };

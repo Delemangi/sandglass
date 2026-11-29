@@ -27,8 +27,10 @@ chip, pace-marked remaining bars and reset countdowns.
 
 ## How it behaves
 
-- Polls every 5 minutes while the window is visible; Antigravity’s CLI and tier
-  lookup run every 10 minutes.
+- Polls every 5 minutes while the window is visible; Antigravity’s CLI runs
+  every 10 minutes and its tier lookup every 6 hours.
+- Copilot and Cursor try the login source that worked last time first, so a
+  stale token is not sent on every refresh. OpenCode stops at a 429 or 5xx.
 - The refresh button reads every provider immediately, but still respects
   rate-limit pauses.
 - Clicking a card opens the provider's usage page in the browser (Claude,
@@ -71,7 +73,7 @@ chip, pace-marked remaining bars and reset countdowns.
 - Codex: `~/.codex/auth.json` + `chatgpt.com/backend-api/wham/usage`.
 - Copilot: `github-copilot/apps.json`/gh hosts + `copilot_internal/user`.
 - Cursor: `Cursor/auth.json` + `GetCurrentPeriodUsage`.
-- OpenCode Go: `opencode.db` credential or `auth.json` + `zen/go/v1/usage`.
+- OpenCode Go: `opencode.db` credential or `auth.json` + `inference/go/v1/usage`.
 - Antigravity: `agy -p /usage --output-format json`; tier from
   `loadCodeAssist`.
 
