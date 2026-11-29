@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
 
-const MOD_DIR = path.join('mods', 'agent-usage');
+const MOD_DIR = path.join('mods', 'sandglass');
 const SCRIPT = /\.js$/u;
 
 const files = readdirSync(MOD_DIR)

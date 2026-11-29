@@ -1,0 +1,14 @@
+{
+  "place": "right",
+  "size": 300,
+  "title": "Sandglass",
+  "palette": [
+    {
+      "title": "Sandglass",
+      "command": "mod.open",
+      "args": { "name": "sandglass" },
+      "words": "agent usage quota limits remaining claude codex copilot opencode antigravity"
+    }
+  ],
+  "overlay": { "kind": "dialog", "width": 380, "height": 640 }
+}

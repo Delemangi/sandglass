@@ -1,7 +1,7 @@
 # Agent notes
 
-Sandglass is one Herdr mod, `mods/agent-usage/`. Read `RECIPE.md` for its
-behavior and `mods/agent-usage/README.md` for provider details.
+Sandglass is one Herdr mod, `mods/sandglass/`. Read `RECIPE.md` for its
+behavior and `mods/sandglass/README.md` for provider details.
 
 ## Runtimes
 
@@ -14,9 +14,9 @@ behavior and `mods/agent-usage/README.md` for provider details.
   authoritative API is the `herdr.d.ts` shipped with the installed app.
 - `opencode-usage.js` and `antigravity-tier.js` run under Node 24+;
   `antigravity-tier.ps1` runs under Windows PowerShell 5.1.
-- `mods/agent-usage/package.json` marks the helpers as ES modules once the
+- `mods/sandglass/package.json` marks the helpers as ES modules once the
   mod is copied out of this repo; keep it.
-- The mod must be installed as `mods/agent-usage`: helper and icon paths are
+- The mod must be installed as `mods/sandglass`: helper and icon paths are
   built from that name.
 
 ## Rules
@@ -32,7 +32,7 @@ behavior and `mods/agent-usage/README.md` for provider details.
 
 ```sh
 npm run validate                    # syntax check, ESLint, tests
-herdr-app check mods/agent-usage    # loads the mod in Herdr
+herdr-app check mods/sandglass    # loads the mod in Herdr
 ```
 
 `herdr-app check` does not render the view, so verify UI changes in Herdr.

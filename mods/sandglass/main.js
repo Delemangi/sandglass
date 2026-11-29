@@ -23,13 +23,13 @@ import {
   tightest,
 } from './state.js';
 
-const CACHE_KEY = 'agent-usage.cache.v1';
+const CACHE_KEY = 'sandglass.cache.v1';
 const POLL_MS = 5 * 60 * 1_000;
 const SLOW_EVERY_MS = 10 * 60 * 1_000;
 const COMPACT_WIDTH = 260;
 // Herdr's built-in spinner, shared by its own mods.
 const SPINNER_ICON = 'mods/workspace-chrome/spinner.svg';
-const REFRESH_ICON = 'mods/agent-usage/refresh.svg';
+const REFRESH_ICON = 'mods/sandglass/refresh.svg';
 
 const collectors = createCollectors({
   appHome,
@@ -530,7 +530,7 @@ export default class AgentUsage extends View {
     const narrow = width < COMPACT_WIDTH;
     const barWidth = Math.max(38, Math.min(220, width - 218));
     return vFlex()
-      .id('agent-usage-root')
+      .id('sandglass-root')
       .size_full()
       .min_h(0)
       .bg(t.chrome)

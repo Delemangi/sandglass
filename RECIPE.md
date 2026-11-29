@@ -1,11 +1,11 @@
-# Agent Usage
+# Sandglass
 
 A native right-side Herdr panel with the remaining plan usage of Claude Code,
 Codex, GitHub Copilot, Cursor, OpenCode Go and Antigravity. Each provider gets
 an alphabetically ordered card with an icon tile, plan badge, tightest-limit
 chip, pace-marked remaining bars and reset countdowns.
 
-![Agent Usage](preview.png)
+![Sandglass](preview.png)
 
 ## What you see
 
@@ -45,7 +45,7 @@ chip, pace-marked remaining bars and reset countdowns.
 - A personal `main-panels` layout: a 300 px `usage` block (min 250, max 420) as
   the last child of `work-body`, after the Files/Changes panel. It can also be
   opened with `mod.open`, as a dialog, or as a pane.
-- `mods/agent-usage/`: `main.js` (view and polling), `state.js` (merging,
+- `mods/sandglass/`: `main.js` (view and polling), `state.js` (merging,
   staleness, ordering), `providers.js` (one collector per CLI), `context.js`
   (machine access, 429 cooldowns), `parse.js` (pure response parsers),
   `format.js` (countdowns and stamps), `opencode-usage.js` (Node SQLite
@@ -88,7 +88,7 @@ chip, pace-marked remaining bars and reset countdowns.
 
 ## Done when
 
-- `herdr-app check mods/agent-usage` passes.
+- `herdr-app check mods/sandglass` passes.
 - With the right-rail block added, the panel docks to the right of the
   Files/Changes panel, 300 px wide.
 - Every CLI logged in on this machine has a card, in alphabetical order; one

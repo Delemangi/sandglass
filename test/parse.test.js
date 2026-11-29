@@ -12,7 +12,7 @@ import {
   parseJsonReply,
   parseOpenCode,
   prettyPlan,
-} from '../mods/agent-usage/parse.js';
+} from '../mods/sandglass/parse.js';
 
 test('epochMs accepts ISO, epoch seconds and epoch milliseconds', () => {
   assert.equal(

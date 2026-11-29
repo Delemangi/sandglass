@@ -5,7 +5,7 @@ import { cpSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const NAME = 'agent-usage';
+const NAME = 'sandglass';
 const SOURCE = path.join(import.meta.dirname, '..', 'mods', NAME);
 const SKIPPED = new Set(['.error', 'gpui-kit.d.ts', 'jsconfig.json']);
 

@@ -4,7 +4,7 @@ import { base, node, perfectionist, prettier } from 'eslint-config-imperium';
 const HERDR_MODULES = ['^herdr$', '^gpui-kit$', '^gpui-base$'];
 
 const config = [
-  { ignores: ['mods/agent-usage/gpui-kit.d.ts'] },
+  { ignores: ['mods/sandglass/gpui-kit.d.ts'] },
   ...base,
   node,
   prettier,
@@ -25,7 +25,7 @@ const config = [
     rules: { 'sonarjs/no-empty-test-file': ['off'] },
   },
   {
-    files: ['mods/agent-usage/main.js'],
+    files: ['mods/sandglass/main.js'],
     languageOptions: { globals: { localStorage: 'readonly' } },
   },
 ];

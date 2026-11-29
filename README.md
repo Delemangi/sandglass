@@ -9,16 +9,16 @@ Copilot, Cursor, OpenCode Go and Antigravity.
 ## Install
 
 Requires Herdr 0.1.18 or newer. Ask Herdr's agent to add
-`herdr.dev/mods/Delemangi/sandglass`, or copy `mods/agent-usage/` into
+`herdr.dev/mods/Delemangi/sandglass`, or copy `mods/sandglass/` into
 `~/.config/herdr-app/mods/` yourself. From a clone, with Node.js 24 or newer:
 
 ```sh
 node scripts/install.js
-herdr-app check "$HOME/.config/herdr-app/mods/agent-usage"
+herdr-app check "$HOME/.config/herdr-app/mods/sandglass"
 ```
 
 The script honors `$HERDR_APP_HOME`. To dock the panel as a right rail, see
-[the mod's README](mods/agent-usage/README.md#install), which also covers where
+[the mod's README](mods/sandglass/README.md#install), which also covers where
 each number comes from, platform support and caveats.
 
 ## What it touches
@@ -39,7 +39,7 @@ npm run validate  # syntax check, ESLint (eslint-config-imperium), tests
 npm run format    # ESLint with --fix
 ```
 
-- `mods/agent-usage/`: the mod, as installed. No runtime dependencies.
+- `mods/sandglass/`: the mod, as installed. No runtime dependencies.
 - `test/`: Node tests for the parsers, state and collectors.
 - `scripts/`: the syntax check and the installer.
 - `RECIPE.md`: the brief Herdr's agent builds the mod from.

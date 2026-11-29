@@ -124,7 +124,7 @@ const tryToken = async (token) => {
         headers: {
           Accept: 'application/json',
           Authorization: `Bearer ${token}`,
-          'User-Agent': 'herdr-agent-usage/1',
+          'User-Agent': 'herdr-sandglass/1',
         },
         signal: AbortSignal.timeout(15_000),
       });

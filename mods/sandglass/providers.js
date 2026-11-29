@@ -11,7 +11,7 @@ import {
   parseOpenCode,
 } from './parse.js';
 
-const USER_AGENT = 'herdr-agent-usage/1';
+const USER_AGENT = 'herdr-sandglass/1';
 // The Code Assist tier lookup identifies itself as this Antigravity CLI build.
 const ANTIGRAVITY_CLI_VERSION = '1.5.19';
 const CLAUDE_CACHE_MAX_AGE_MS = 2 * 60 * 60 * 1_000;

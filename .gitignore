@@ -16,9 +16,9 @@ Thumbs.db
 *~
 
 # Herdr-generated files
-mods/agent-usage/gpui-kit.d.ts
-mods/agent-usage/jsconfig.json
-mods/agent-usage/.error
+mods/sandglass/gpui-kit.d.ts
+mods/sandglass/jsconfig.json
+mods/sandglass/.error
 herdr-shot.png
 
 # Local agent tooling
