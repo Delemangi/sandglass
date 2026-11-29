@@ -18,7 +18,14 @@
   "scripts": {
     "build": "npm run check",
     "check": "node --check mods/agent-usage/main.js && node --check mods/agent-usage/parse.js && node --check mods/agent-usage/providers.js && node --check mods/agent-usage/format.js && node --check mods/agent-usage/opencode-usage.mjs && node --check mods/agent-usage/antigravity-tier.mjs",
+    "commitlint": "commitlint --edit",
+    "prepare": "husky",
     "test": "node --test mods/agent-usage/test/",
     "validate": "npm run check && npm test"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "husky": "^9.1.7"
   }
 }

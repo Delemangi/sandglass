@@ -69,6 +69,7 @@ herdr-shot.png
 .sisyphus/
 .slim/
 .playwright-mcp/
+.husky/_/
 
 # Credentials and local data
 auth.json

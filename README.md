@@ -91,6 +91,8 @@ npm run validate
 
 CI calls the shared [`test-build.yaml`](https://github.com/Delemangi/.github/blob/main/.github/workflows/test-build.yaml)
 workflow on Ubuntu and a small macOS/Windows matrix for the same checks.
+Commits follow [Conventional Commits](https://www.conventionalcommits.org/) and
+are checked by the `commit-msg` hook.
 
 Layout:
 
