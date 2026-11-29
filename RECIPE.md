@@ -33,7 +33,8 @@ chip, pace-marked remaining bars and reset countdowns.
 - A provider that answers 429 keeps its last good values, is marked stale, and
   is not asked again for five minutes.
 - A provider with no local login is omitted; an expired login stays visible
-  with a sign-in notice.
+  with a sign-in notice. A provider missing from one refresh keeps its last
+  reading, marked stale, for up to 30 minutes.
 - `stale` appears under the provider name; the header counts stale providers.
 - Hovering a bar/percentage gives the full label, absolute reset, and pace; the
   footer explains that values come from local logins.
@@ -43,12 +44,13 @@ chip, pace-marked remaining bars and reset countdowns.
 - A personal `main-panels` layout: a 300 px `usage` block (min 250, max 420) as
   the last child of `work-body`, after the Files/Changes panel. It can also be
   opened with `mod.open`, as a dialog, or as a pane.
-- `mods/agent-usage/`: `main.js` (view and polling), `providers.js` (credential
-  lookup and HTTP), `parse.js` (pure response parsers), `format.js` (countdowns
-  and stamps), `opencode-usage.mjs` (Node SQLite helper), `antigravity-tier.ps1`
-  (Windows Credential Manager + Code Assist tier), `antigravity-tier.mjs`
-  (macOS Keychain/Linux Secret Service + Code Assist tier), `mod.json`,
-  `refresh.svg`.
+- `mods/agent-usage/`: `main.js` (view and polling), `state.js` (merging,
+  staleness, ordering), `providers.js` (one collector per CLI), `context.js`
+  (machine access, 429 cooldowns), `parse.js` (pure response parsers),
+  `format.js` (countdowns and stamps), `opencode-usage.mjs` (Node SQLite
+  helper), `antigravity-tier.ps1` (Windows Credential Manager + Code Assist
+  tier), `antigravity-tier.mjs` (macOS Keychain/Linux Secret Service + Code
+  Assist tier), `mod.json`, `refresh.svg`.
 - Herdr: `View`, `div`/`h_flex`/`v_flex`, `theme()`, `window()`,
   `cx.timer.every`, `cx.spawn`, `checking()`, `readTextFile`, `exec`, `fetch`.
 - Claude Code: `~/.claude/.credentials.json` or the macOS Keychain +
@@ -72,6 +74,8 @@ chip, pace-marked remaining bars and reset countdowns.
   Node; without it, usage still renders without a tier.
 - OpenCode Go needs Node with `node:sqlite`; it falls back to `auth.json`.
 - Tokens are never persisted in the panel cache; keep it that way.
+- The tier helpers print the raw tier id and name; `parse.js` maps them to
+  Free/Standard/Pro/Ultra, so add new tiers there.
 - The layout block is a personal layout edit. Shipped layouts do not dock mods.
 - Built for Herdr 0.1.18; the generated `herdr.d.ts` is authoritative and older
   versions may lack `window`, `fetch` or `checking`.
@@ -84,6 +88,7 @@ chip, pace-marked remaining bars and reset countdowns.
 
 ```sh
 npm run validate
+npm run install:mod
 herdr-app check "$HOME/.config/herdr-app/mods/agent-usage"
 ```
 

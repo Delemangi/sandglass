@@ -12,7 +12,9 @@ written to disk by the mod, rendered, or logged.
 
 ## Install
 
-Copy this folder into `~/.config/herdr-app/mods/agent-usage/`, then:
+From the repository, run `npm run install:mod`, or copy this folder into
+`~/.config/herdr-app/mods/agent-usage/` (the folder name must stay
+`agent-usage`: the mod finds its helper scripts and icon there). Then:
 
 ```sh
 herdr-app check ~/.config/herdr-app/mods/agent-usage
@@ -103,6 +105,11 @@ instead of retrying every poll.
   without a tier.
 - This is a personal mod, not a Herdr-shipped one. Keep the folder when
   updating Herdr.
+- Provider icons (`icons/*.svg`) and the refresh spinner
+  (`mods/workspace-chrome/spinner.svg`) are Herdr's built-in assets.
+- A provider that is missing from one refresh (a login file caught mid-write,
+  a CLI that timed out) keeps its last reading, marked stale, for up to 30
+  minutes.
 - Only this computer's CLI logins are read; remote Herdr spaces/machines are
   not included yet.
 - Only the default config directory per provider is read. `CLAUDE_CONFIG_DIR`,
