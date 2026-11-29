@@ -31,8 +31,8 @@ behavior and `mods/sandglass/README.md` for provider details.
 ## Checks
 
 ```sh
-npm run validate                    # syntax check, ESLint, tests
-herdr-app check mods/sandglass    # loads the mod in Herdr
+npm run validate                # syntax check, ESLint, tests
+herdr-app check mods/sandglass  # loads the mod in Herdr
 ```
 
 `herdr-app check` does not render the view, so verify UI changes in Herdr.
