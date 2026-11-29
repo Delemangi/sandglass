@@ -48,9 +48,9 @@ chip, pace-marked remaining bars and reset countdowns.
 - `mods/agent-usage/`: `main.js` (view and polling), `state.js` (merging,
   staleness, ordering), `providers.js` (one collector per CLI), `context.js`
   (machine access, 429 cooldowns), `parse.js` (pure response parsers),
-  `format.js` (countdowns and stamps), `opencode-usage.mjs` (Node SQLite
+  `format.js` (countdowns and stamps), `opencode-usage.js` (Node SQLite
   helper), `antigravity-tier.ps1` (Windows Credential Manager + Code Assist
-  tier), `antigravity-tier.mjs` (macOS Keychain/Linux Secret Service + Code
+  tier), `antigravity-tier.js` (macOS Keychain/Linux Secret Service + Code
   Assist tier), `mod.json`, `refresh.svg`.
 - Herdr: `View`, `div`/`h_flex`/`v_flex`, `theme()`, `window()`,
   `cx.timer.every`, `cx.spawn`, `checking()`, `readTextFile`, `exec`, `fetch`.

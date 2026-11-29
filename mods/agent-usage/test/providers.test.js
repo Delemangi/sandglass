@@ -304,7 +304,7 @@ describe('OpenCode Go', () => {
     assert.equal(await createCollectors(host).collectOpenCode(), null);
     assert.deepEqual(host.calls.exec[0], [
       'node',
-      '/app/mods/agent-usage/opencode-usage.mjs',
+      '/app/mods/agent-usage/opencode-usage.js',
     ]);
   });
 

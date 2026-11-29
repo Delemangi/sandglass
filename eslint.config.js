@@ -20,7 +20,7 @@ const config = [
   },
   {
     // eslint-plugin-sonarjs 4.2.3 applies this rule to every file, not only tests.
-    files: ['**/*.{js,mjs}'],
+    files: ['**/*.js'],
     ignores: ['**/test/**'],
     rules: { 'sonarjs/no-empty-test-file': ['off'] },
   },

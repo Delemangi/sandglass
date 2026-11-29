@@ -12,8 +12,10 @@ behavior and `mods/agent-usage/README.md` for provider details.
   and `localStorage` are available.
 - `herdr`, `gpui-kit` and `gpui-base` are provided by Herdr at runtime. The
   authoritative API is the `herdr.d.ts` shipped with the installed app.
-- `opencode-usage.mjs` and `antigravity-tier.mjs` run under Node 24+;
+- `opencode-usage.js` and `antigravity-tier.js` run under Node 24+;
   `antigravity-tier.ps1` runs under Windows PowerShell 5.1.
+- `mods/agent-usage/package.json` marks the helpers as ES modules once the
+  mod is copied out of this repo; keep it.
 - The mod must be installed as `mods/agent-usage`: helper and icon paths are
   built from that name.
 

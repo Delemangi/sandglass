@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs';
 import path from 'node:path';
 
 const MOD_DIR = path.join('mods', 'agent-usage');
-const SCRIPT = /\.m?js$/u;
+const SCRIPT = /\.js$/u;
 
 const files = readdirSync(MOD_DIR)
   .filter((name) => SCRIPT.test(name))

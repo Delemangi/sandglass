@@ -1,7 +1,7 @@
 // Reads the Antigravity CLI login from the macOS Keychain or Linux Secret
 // Service and asks Code Assist which paid tier it belongs to. Prints only
 // { tierId, tierName } (or { error }); the access token never leaves this
-// process. Usage: node antigravity-tier.mjs [antigravity-cli-version]
+// process. Usage: node antigravity-tier.js [antigravity-cli-version]
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';

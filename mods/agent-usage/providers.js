@@ -320,7 +320,7 @@ export const collectOpenCode = async (ctx) => {
   if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
   const result = await ctx.runFirst(
     nodeCommands(ctx),
-    [ctx.helper('opencode-usage.mjs')],
+    [ctx.helper('opencode-usage.js')],
     { timeout: 30_000 },
   );
   // Exit code 2: no OpenCode login on this machine.
@@ -361,7 +361,7 @@ const antigravityPlan = async (ctx) => {
       )
     : await ctx.runFirst(
         nodeCommands(ctx),
-        [ctx.helper('antigravity-tier.mjs'), ANTIGRAVITY_CLI_VERSION],
+        [ctx.helper('antigravity-tier.js'), ANTIGRAVITY_CLI_VERSION],
         { timeout: 20_000 },
       );
   return result?.code === 0

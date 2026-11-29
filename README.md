@@ -24,7 +24,8 @@ also covers where each number comes from, platform support and caveats.
 ## Development
 
 The mod has no runtime dependencies; `main.js` runs in Herdr's QuickJS runtime,
-and the helper scripts (`*.mjs`, `*.ps1`) run as separate processes.
+and the helper scripts (`opencode-usage.js`, `antigravity-tier.js`, `*.ps1`)
+run as separate processes.
 
 ```sh
 npm run check     # syntax-check the mod's scripts
