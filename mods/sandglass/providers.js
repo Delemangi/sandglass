@@ -11,7 +11,7 @@ import {
   parseOpenCode,
 } from './parse.js';
 
-const USER_AGENT = 'herdr-agent-usage/1';
+const USER_AGENT = 'herdr-sandglass/1';
 // The Code Assist tier lookup identifies itself as this Antigravity CLI build.
 const ANTIGRAVITY_CLI_VERSION = '1.5.19';
 const CLAUDE_CACHE_MAX_AGE_MS = 2 * 60 * 60 * 1_000;
@@ -203,8 +203,8 @@ const copilotFileTokens = async (ctx) => {
     ctx.inHome('AppData/Roaming/GitHub CLI/hosts.yml'),
     ctx.inHome('.config/gh/hosts.yml'),
   ];
-  for (const file of hostFiles) {
-    const text = await ctx.readText(file);
+  const texts = await Promise.all(hostFiles.map((file) => ctx.readText(file)));
+  for (const text of texts) {
     if (!text) continue;
     for (const match of text.matchAll(OAUTH_TOKEN_LINE)) {
       tokens.push(match.groups.token);
@@ -270,8 +270,8 @@ const cursorTokens = async (ctx) => {
     ctx.inHome('Library/Application Support/Cursor/auth.json'),
     ctx.inHome('.cursor/auth.json'),
   ];
-  for (const file of files) {
-    const auth = await ctx.readJson(file);
+  const auths = await Promise.all(files.map((file) => ctx.readJson(file)));
+  for (const auth of auths) {
     const token = auth?.accessToken ?? auth?.access_token;
     if (token) tokens.push(String(token));
   }

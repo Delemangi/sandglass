@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { ago, resetIn } from '../mods/agent-usage/format.js';
+import { ago, resetIn } from '../mods/sandglass/format.js';
 
 test('ago never shows 0m', () => {
   const now = Date.parse('2026-11-29T20:00:00Z');

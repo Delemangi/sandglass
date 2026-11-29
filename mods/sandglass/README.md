@@ -1,4 +1,4 @@
-# Agent Usage for Herdr
+# Sandglass
 
 A right-side panel that shows how much of each agent plan is left: Claude Code,
 Codex, GitHub Copilot, Cursor, OpenCode Go and Antigravity. Percentages are
@@ -13,11 +13,11 @@ written to disk by the mod, rendered, or logged.
 ## Install
 
 From the repository, run `npm run install:mod`, or copy this folder into
-`~/.config/herdr-app/mods/agent-usage/` (the folder name must stay
-`agent-usage`: the mod finds its helper scripts and icon there). Then:
+`~/.config/herdr-app/mods/sandglass/` (the folder name must stay
+`sandglass`: the mod finds its helper scripts and icon there). Then:
 
 ```sh
-herdr-app check ~/.config/herdr-app/mods/agent-usage
+herdr-app check ~/.config/herdr-app/mods/sandglass
 ```
 
 Built for Herdr 0.1.18. The `herdr.d.ts` beside the app's guide is the
@@ -39,12 +39,12 @@ existing `panel` block, so it stays on the far right):
   "background": "chrome",
   "radius": 10,
   "border": { "width": 1, "color": "border" },
-  "content": { "mod": "agent-usage" }
+  "content": { "mod": "sandglass" }
 }
 ```
 
-It can also be opened from the command palette ("Agent usage"), as a dialog,
-or as a pane with `pane.split { "direction": "right", "mod": "agent-usage" }`.
+It can also be opened from the command palette ("Sandglass"), as a dialog,
+or as a pane with `pane.split { "direction": "right", "mod": "sandglass" }`.
 The panel switches to a compact icon-and-percentage list below 260 px.
 
 ## Where the numbers come from

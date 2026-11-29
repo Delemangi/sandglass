@@ -5,7 +5,7 @@ import { cpSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const NAME = 'agent-usage';
+const NAME = 'sandglass';
 const SOURCE = path.join(import.meta.dirname, '..', 'mods', NAME);
 const SKIPPED = new Set(['.error', 'gpui-kit.d.ts', 'jsconfig.json']);
 
@@ -16,7 +16,7 @@ const target = path.join(appHome, 'mods', NAME);
 const shipped = readdirSync(SOURCE).filter((entry) => !SKIPPED.has(entry));
 
 mkdirSync(target, { recursive: true });
-// Files an older version shipped (renamed helpers, the old test folder) go too.
+// The installed copy mirrors the mod: files it no longer ships are removed.
 for (const entry of readdirSync(target)) {
   if (!SKIPPED.has(entry) && !shipped.includes(entry)) {
     rmSync(path.join(target, entry), { force: true, recursive: true });

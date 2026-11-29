@@ -1,5 +1,5 @@
 // host = { appHome, exec, fetch, home, now, platform, readTextFile }
-const MOD_DIR = 'mods/agent-usage';
+const MOD_DIR = 'mods/sandglass';
 const COOLDOWN_MS = 5 * 60 * 1_000;
 
 const REPEATED_SLASHES = /\/{2,}/gu;

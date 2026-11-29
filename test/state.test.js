@@ -11,7 +11,7 @@ import {
   sortProviders,
   staleCount,
   tightest,
-} from '../mods/agent-usage/state.js';
+} from '../mods/sandglass/state.js';
 
 const NOW = Date.parse('2026-11-29T20:00:00Z');
 
