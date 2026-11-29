@@ -1,0 +1,183 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+import {
+  cachedProviders,
+  isStale,
+  KEEP_MISSING_MS,
+  levelOf,
+  mergeProviders,
+  pace,
+  sortProviders,
+  staleCount,
+  tightest,
+} from '../state.js';
+
+const NOW = Date.parse('2026-11-29T20:00:00Z');
+
+const provider = (id, overrides = {}) => ({
+  id,
+  message: null,
+  name: id,
+  stale: false,
+  status: 'ok',
+  updatedAt: NOW - 60_000,
+  windows: [{ id: `${id}:w`, remaining: 50, resetsAt: null }],
+  ...overrides,
+});
+
+describe('mergeProviders', () => {
+  test('a fresh reading replaces the previous one', () => {
+    const fresh = provider('claude', { updatedAt: NOW });
+    const merged = mergeProviders([provider('claude')], [fresh], {
+      now: NOW,
+      slow: true,
+    });
+    assert.deepEqual(merged, [fresh]);
+  });
+
+  test('an unavailable provider keeps its last readings, marked stale', () => {
+    const old = provider('codex');
+    const merged = mergeProviders(
+      [old],
+      [
+        provider('codex', {
+          message: 'Rate limited; retrying shortly',
+          status: 'unavailable',
+          windows: [],
+        }),
+      ],
+      { now: NOW, slow: true },
+    );
+    assert.equal(merged.length, 1);
+    assert.equal(merged[0].stale, true);
+    assert.deepEqual(merged[0].windows, old.windows);
+    assert.equal(merged[0].message, 'Rate limited; showing last known values');
+  });
+
+  test('an unavailable provider with no readings shows its message', () => {
+    const failed = provider('cursor', {
+      message: 'Sign in to Cursor',
+      status: 'unavailable',
+      windows: [],
+    });
+    assert.deepEqual(mergeProviders([], [failed], { now: NOW, slow: true }), [
+      failed,
+    ]);
+  });
+
+  test('other failures name the reason and keep the readings', () => {
+    const merged = mergeProviders(
+      [provider('copilot')],
+      [
+        provider('copilot', {
+          message: 'Usage unavailable (HTTP 500)',
+          status: 'unavailable',
+          windows: [],
+        }),
+      ],
+      { now: NOW, slow: true },
+    );
+    assert.equal(
+      merged[0].message,
+      'Usage unavailable (HTTP 500) · last known',
+    );
+  });
+
+  test('a provider missing from one refresh is kept as stale', () => {
+    const merged = mergeProviders(
+      [provider('claude'), provider('codex')],
+      [provider('claude')],
+      {
+        now: NOW,
+        slow: true,
+      },
+    );
+    assert.deepEqual(
+      merged.map((p) => [p.id, p.stale]),
+      [
+        ['claude', false],
+        ['codex', true],
+      ],
+    );
+  });
+
+  test('a provider missing for too long is dropped', () => {
+    const old = provider('codex', { updatedAt: NOW - KEEP_MISSING_MS - 1 });
+    assert.deepEqual(mergeProviders([old], [], { now: NOW, slow: true }), []);
+  });
+
+  test('a missing provider without readings is dropped', () => {
+    const old = provider('cursor', { status: 'unavailable', windows: [] });
+    assert.deepEqual(mergeProviders([old], [], { now: NOW, slow: true }), []);
+  });
+
+  test('quick refreshes keep Antigravity as it was', () => {
+    const old = provider('antigravity', {
+      updatedAt: NOW - KEEP_MISSING_MS * 2,
+    });
+    assert.deepEqual(mergeProviders([old], [], { now: NOW, slow: false }), [
+      old,
+    ]);
+  });
+});
+
+test('isStale after ten minutes without a reading', () => {
+  assert.equal(isStale(0, NOW), false);
+  assert.equal(isStale(NOW - 60_000, NOW), false);
+  assert.equal(isStale(NOW - 11 * 60_000, NOW), true);
+});
+
+test('staleCount counts stale providers', () => {
+  assert.equal(staleCount([provider('a', { stale: true }), provider('b')]), 1);
+});
+
+test('levelOf thresholds', () => {
+  assert.equal(levelOf(10), 'low');
+  assert.equal(levelOf(20), 'low');
+  assert.equal(levelOf(30), 'mid');
+  assert.equal(levelOf(45), 'mid');
+  assert.equal(levelOf(46), 'ok');
+});
+
+test('tightest ignores windows that already reset', () => {
+  const p = provider('claude', {
+    windows: [
+      { remaining: 5, resetsAt: NOW - 1_000 },
+      { remaining: 40, resetsAt: NOW + 1_000 },
+      { remaining: 70, resetsAt: null },
+    ],
+  });
+  assert.equal(tightest(p, NOW), 40);
+  assert.equal(tightest(provider('x', { windows: [] }), NOW), null);
+});
+
+test('pace places the even-burn mark', () => {
+  const w = { durationSec: 100, resetsAt: NOW + 25_000 };
+  assert.equal(pace(w, NOW), 25);
+  assert.equal(pace({ durationSec: 100, resetsAt: NOW + 99_500 }, NOW), null);
+  assert.equal(pace({ durationSec: null, resetsAt: NOW }, NOW), null);
+});
+
+test('sortProviders orders by name, case-insensitively, without mutating', () => {
+  const list = [
+    provider('b', { name: 'codex' }),
+    provider('a', { name: 'Antigravity' }),
+    provider('c', { name: 'Claude' }),
+  ];
+  assert.deepEqual(
+    sortProviders(list).map((p) => p.name),
+    ['Antigravity', 'Claude', 'codex'],
+  );
+  assert.equal(list[0].name, 'codex');
+});
+
+test('cachedProviders keeps only well-formed entries', () => {
+  assert.deepEqual(cachedProviders(null), []);
+  assert.deepEqual(
+    cachedProviders({
+      providers: [provider('a'), { id: 1 }, null, { id: 'b' }],
+    }).map((p) => p.id),
+    ['a'],
+  );
+});
