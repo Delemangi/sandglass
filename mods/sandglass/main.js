@@ -6,12 +6,15 @@ import {
   exec,
   home,
   knownAgents,
+  layout,
   readTextFile,
+  run,
   theme,
   window,
 } from 'herdr';
 
 import { ago, resetIn, stamp } from './format.js';
+import { withBlockId } from './layout.js';
 import { createCollectors } from './providers.js';
 import {
   cachedProviders,
@@ -44,6 +47,25 @@ const collectors = createCollectors({
 });
 
 const isHidden = () => window()?.visible === false;
+
+// Gives this mod's layout block the id "Toggle Sandglass" toggles.
+const nameBlock = () => {
+  const renamed = withBlockId(layout(), 'sandglass', 'sandglass');
+  if (renamed) run('layout.set', { layout: renamed });
+};
+
+const OPENERS = {
+  macos: 'open',
+  windows: 'explorer',
+};
+
+const openUrl = async (url) => {
+  try {
+    await exec(OPENERS[window()?.platform] ?? 'xdg-open', [url]);
+  } catch {
+    // No browser opener on this machine; the click does nothing.
+  }
+};
 
 const levelColor = (left, t) => {
   const level = levelOf(left);
@@ -279,6 +301,12 @@ const card = (provider, view) => {
     .bg(t.surface)
     .border(1)
     .border_color(t.border)
+    .when(Boolean(provider.usageUrl), (el) =>
+      el
+        .cursor_pointer()
+        .hover((s) => s.border_color(t.accent))
+        .on_click(() => openUrl(provider.usageUrl)),
+    )
     .when(provider.stale, (el) => el.opacity(0.82))
     .child(cardHeader(provider, t, view.now))
     .when(provider.status === 'unavailable', (el) =>
@@ -317,6 +345,9 @@ const compactRow = (provider, t, now) => {
     .items_center()
     .rounded(6)
     .hover((s) => s.bg(t.hover))
+    .when(Boolean(provider.usageUrl), (el) =>
+      el.cursor_pointer().on_click(() => openUrl(provider.usageUrl)),
+    )
     .tooltip(tip)
     .child(iconTile(provider, t))
     .child(
@@ -478,6 +509,7 @@ export default class AgentUsage extends View {
     this.loadCache();
     if (checking()) return;
 
+    nameBlock();
     this.refresh(cx);
     // eslint-disable-next-line unicorn/no-array-method-this-argument -- Herdr's timer, not Array#every.
     cx.timer.every(POLL_MS, (later) => this.refresh(later));

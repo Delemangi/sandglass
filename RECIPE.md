@@ -14,7 +14,8 @@ chip, pace-marked remaining bars and reset countdowns.
 - A scrollable stack of cards, sorted by provider name: Antigravity, Claude,
   Codex, Copilot, Cursor, OpenCode Go.
 - Each card header: a 24 px rounded icon tile, provider name, uppercase plan
-  badge (Pro, Pro Lite, Individual, Go, Free/Pro/Ultra), and a tightest-limit
+  badge (Pro, Pro Lite, Individual, Free/Pro/Ultra; none for OpenCode Go,
+  whose API does not report Go vs Go Plus), and a tightest-limit
   chip. The chip is green above 45%, amber to 20%, and red-outlined at 20% or
   below.
 - Each limit row: short label, 5 px bar, pace tick, `N% left`, and a reset
@@ -30,6 +31,11 @@ chip, pace-marked remaining bars and reset countdowns.
   lookup run every 10 minutes.
 - The refresh button reads every provider immediately, but still respects
   rate-limit pauses.
+- Clicking a card opens the provider's usage page in the browser (Claude,
+  Codex, Copilot, Cursor and OpenCode; Antigravity has none).
+- "Toggle Sandglass" in the palette runs `layout.toggle {id: "sandglass"}`.
+  On load the mod renames its own layout block to `sandglass` (via
+  `layout.set`) when Herdr docked it under a generated id.
 - A provider that answers 429 keeps its last good values, is marked stale, and
   is not asked again for five minutes.
 - A provider whose CLI Herdr reports as not installed (`knownAgents()`) is
@@ -44,19 +50,20 @@ chip, pace-marked remaining bars and reset countdowns.
 
 ## Built from
 
-- A personal `main-panels` layout: a 300 px `usage` block (min 250, max 420) as
-  the last child of `work-body`, after the Files/Changes panel. It can also be
-  opened with `mod.open`, as a dialog, or as a pane.
+- A personal `main-panels` layout: a 300 px `sandglass` block (min 250, max
+  420) as the last child of `work-body`, after the Files/Changes panel. It can
+  also be opened with `mod.open`, as a dialog, or as a pane.
 - `mods/sandglass/`: `main.js` (view and polling), `state.js` (merging,
   staleness, ordering), `providers.js` (one collector per CLI), `context.js`
   (machine access, 429 cooldowns), `parse.js` (pure response parsers),
-  `format.js` (countdowns and stamps), `opencode-usage.js` (Node SQLite
-  helper), `antigravity-tier.ps1` (Windows Credential Manager + Code Assist
-  tier), `antigravity-tier.js` (macOS Keychain/Linux Secret Service + Code
-  Assist tier), `mod.json`, `refresh.svg`.
+  `format.js` (countdowns and stamps), `layout.js` (names the mod's block),
+  `opencode-usage.js` (Node SQLite helper), `antigravity-tier.ps1` (Windows
+  Credential Manager + Code Assist tier), `antigravity-tier.js` (macOS
+  Keychain/Linux Secret Service + Code Assist tier), `mod.json`, `refresh.svg`.
 - Herdr: `View`, `div`/`h_flex`/`v_flex`, `theme()`, `window()`,
-  `cx.timer.every`, `cx.spawn`, `checking()`, `knownAgents()`, `readTextFile`,
-  `exec`, `fetch`.
+  `cx.timer.every`, `cx.spawn`, `checking()`, `knownAgents()`, `layout()`,
+  `run('layout.set')`, `readTextFile`, `exec` (also to open usage pages),
+  `fetch`.
 - Claude Code: `~/.claude/.credentials.json` or the macOS Keychain +
   `/api/oauth/usage`, with the `.claude.json` cache as an expired-token
   fallback.

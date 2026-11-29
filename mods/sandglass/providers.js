@@ -30,6 +30,7 @@ const PROVIDERS = {
     name: 'Claude',
     program: 'claude',
     tint: false,
+    usageUrl: 'https://claude.ai/settings/usage',
   },
   codex: {
     icon: 'icons/codex.svg',
@@ -37,6 +38,7 @@ const PROVIDERS = {
     name: 'Codex',
     program: 'codex',
     tint: false,
+    usageUrl: 'https://chatgpt.com/codex/settings/usage',
   },
   copilot: {
     icon: 'icons/copilot.svg',
@@ -44,6 +46,7 @@ const PROVIDERS = {
     name: 'Copilot',
     program: 'copilot',
     tint: true,
+    usageUrl: 'https://github.com/settings/copilot',
   },
   cursor: {
     icon: 'icons/cursor.svg',
@@ -51,6 +54,7 @@ const PROVIDERS = {
     name: 'Cursor',
     program: 'cursor',
     tint: true,
+    usageUrl: 'https://cursor.com/dashboard',
   },
   opencode: {
     icon: 'icons/opencode.svg',
@@ -58,6 +62,7 @@ const PROVIDERS = {
     name: 'OpenCode Go',
     program: 'opencode',
     tint: true,
+    usageUrl: 'https://opencode.ai/auth',
   },
 };
 

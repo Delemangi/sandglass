@@ -6,7 +6,7 @@ behavior and `mods/sandglass/README.md` for provider details.
 ## Runtimes
 
 - `main.js` and every module it imports (`state.js`, `providers.js`,
-  `context.js`, `parse.js`, `format.js`) run in Herdr's QuickJS runtime, not
+  `context.js`, `parse.js`, `format.js`, `layout.js`) run in Herdr's QuickJS runtime, not
   Node. There is no `Temporal`, `Intl`, `AbortSignal`, `structuredClone` or
   `node:*` module there. `toSorted`, `replaceAll`, `Object.groupBy`, `fetch`
   and `localStorage` are available.
@@ -24,8 +24,8 @@ behavior and `mods/sandglass/README.md` for provider details.
 - Never persist, render, log or refresh a token. Tokens go only to the
   provider's own usage endpoint; helpers print only usage or tier data.
 - Do not poll Claude's usage endpoint harder; keep the 429 cooldown.
-- Keep `parse.js`, `state.js`, `format.js`, `context.js` and `providers.js`
-  free of Herdr imports so the Node tests in `test/` can load them. Machine
+- Keep `parse.js`, `state.js`, `format.js`, `context.js`, `providers.js` and
+  `layout.js` free of Herdr imports so the Node tests in `test/` can load them. Machine
   access goes through the `host` object passed to `createCollectors`.
 
 ## Checks
