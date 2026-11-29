@@ -77,7 +77,8 @@ chip, pace-marked remaining bars and reset countdowns.
 - Tokens are never persisted in the panel cache; keep it that way.
 - The tier helpers print the raw tier id and name; `parse.js` maps them to
   Free/Standard/Pro/Ultra, so add new tiers there.
-- The layout block is a personal layout edit. Shipped layouts do not dock mods.
+- `mod.json` asks for `"place": "right"` and `"size": 300`, which Herdr
+  applies once, on a personal layout. Shipped layouts do not dock mods.
 - Built for Herdr 0.1.18; the generated `herdr.d.ts` is authoritative and older
   versions may lack `window`, `fetch` or `checking`.
 - Only this computer's default provider config directories are read; remote

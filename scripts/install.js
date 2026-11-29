@@ -13,9 +13,16 @@ const appHome =
   process.env.HERDR_APP_HOME || path.join(os.homedir(), '.config', 'herdr-app');
 const target = path.join(appHome, 'mods', NAME);
 
+const shipped = readdirSync(SOURCE).filter((entry) => !SKIPPED.has(entry));
+
 mkdirSync(target, { recursive: true });
-for (const entry of readdirSync(SOURCE)) {
-  if (SKIPPED.has(entry)) continue;
+// Files an older version shipped (renamed helpers, the old test folder) go too.
+for (const entry of readdirSync(target)) {
+  if (!SKIPPED.has(entry) && !shipped.includes(entry)) {
+    rmSync(path.join(target, entry), { force: true, recursive: true });
+  }
+}
+for (const entry of shipped) {
   const to = path.join(target, entry);
   rmSync(to, { force: true, recursive: true });
   cpSync(path.join(SOURCE, entry), to, { recursive: true });

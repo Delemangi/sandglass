@@ -24,8 +24,10 @@ Built for Herdr 0.1.18. The `herdr.d.ts` beside the app's guide is the
 authoritative API for the installed version; older versions may lack some
 calls.
 
-To show it as a right rail, add this block to the `work-body` row of your
-layout (after the existing `panel` block, so it stays on the far right):
+On a personal layout, Herdr docks the panel on the right, 300 px wide, the
+first time it sees the folder. Shipped layouts never dock mods; to place it
+yourself, add this block to the `work-body` row of your layout (after the
+existing `panel` block, so it stays on the far right):
 
 ```json
 {
