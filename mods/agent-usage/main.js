@@ -1,6 +1,3 @@
-// Remaining plan usage for the agent CLIs you run, as a right-side panel.
-// Reads each CLI's own local login and asks its usage endpoint. No tokens are
-// stored in the mod's state, rendered, or logged.
 import { h_flex as hFlex, v_flex as vFlex } from 'gpui-base';
 import { div, image, svg, View } from 'gpui-kit';
 import {

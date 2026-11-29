@@ -1,6 +1,3 @@
-// Pure parsers for the providers' usage responses. No Herdr or network imports,
-// so they can be tested with plain Node.
-
 const HOUR = 3_600;
 const WEEK = 7 * 24 * HOUR;
 const MONTH = 30 * 24 * HOUR;
@@ -36,7 +33,6 @@ const CLAUDE_GPT_GROUP = /claude.*gpt/iu;
 
 const isMissing = (value) => value === null || value === undefined;
 
-// The value as text, or the fallback when it is null or undefined.
 const asText = (value, fallback = '') =>
   isMissing(value) ? fallback : String(value);
 
@@ -45,7 +41,7 @@ const title = (text) =>
     .replaceAll(WORD_SEPARATORS, ' ')
     .replaceAll(WORD_STARTS, (c) => c.toUpperCase());
 
-export const clampPercent = (value) => {
+const clampPercent = (value) => {
   const n = Number(value);
   return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : null;
 };
@@ -445,7 +441,6 @@ export const parseAntigravity = (stdout) => {
   return { note: allFull ? 'All limits full' : null, plan: null, windows };
 };
 
-// The plan label for the tier a tier helper printed ({ tierId, tierName }).
 export const antigravityTier = (reply) => {
   const known = ANTIGRAVITY_TIERS.get(asText(reply?.tierId));
   if (known) return known;

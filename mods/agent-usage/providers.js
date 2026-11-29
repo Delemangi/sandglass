@@ -1,6 +1,3 @@
-// Collects remaining plan usage from the agent CLIs' own local logins.
-// Tokens stay in this process and are only sent to the provider's usage
-// endpoint. Machine access goes through the context (see context.js).
 import { createContext, isAuthError } from './context.js';
 import {
   antigravityTier,
@@ -128,7 +125,7 @@ const claudeCache = async (ctx, plan) => {
   };
 };
 
-export const collectClaude = async (ctx) => {
+const collectClaude = async (ctx) => {
   const provider = PROVIDERS.claude;
   if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
   const oauth = await claudeOauth(ctx);
@@ -159,7 +156,7 @@ export const collectClaude = async (ctx) => {
   }
 };
 
-export const collectCodex = async (ctx) => {
+const collectCodex = async (ctx) => {
   const provider = PROVIDERS.codex;
   if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
   const auth = await ctx.readJson(ctx.inHome('.codex/auth.json'));
@@ -225,7 +222,7 @@ const ghToken = async (ctx) => {
   return result?.code === 0 ? String(result.stdout).trim() || null : null;
 };
 
-export const collectCopilot = async (ctx) => {
+const collectCopilot = async (ctx) => {
   const provider = PROVIDERS.copilot;
   if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
   let last = null;
@@ -251,7 +248,6 @@ export const collectCopilot = async (ctx) => {
     if (!isRetryableTokenError(last)) break;
   }
 
-  // Only ask gh when the file tokens were absent or rejected.
   if (!last || isRetryableTokenError(last)) {
     const token = await ghToken(ctx);
     const body = token ? await tryToken(token) : null;
@@ -282,7 +278,7 @@ const cursorTokens = async (ctx) => {
   return [...new Set(tokens)];
 };
 
-export const collectCursor = async (ctx) => {
+const collectCursor = async (ctx) => {
   const provider = PROVIDERS.cursor;
   if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
   const tokens = await cursorTokens(ctx);
@@ -315,7 +311,7 @@ export const collectCursor = async (ctx) => {
     : ctx.failed(provider, last, 'Sign in to Cursor');
 };
 
-export const collectOpenCode = async (ctx) => {
+const collectOpenCode = async (ctx) => {
   const provider = PROVIDERS.opencode;
   if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
   const result = await ctx.runFirst(
@@ -369,7 +365,7 @@ const antigravityPlan = async (ctx) => {
     : null;
 };
 
-export const collectAntigravity = async (ctx) => {
+const collectAntigravity = async (ctx) => {
   const provider = PROVIDERS.antigravity;
   const [result, plan] = await Promise.all([
     ctx.runFirst(

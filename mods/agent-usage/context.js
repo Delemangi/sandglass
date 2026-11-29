@@ -1,9 +1,4 @@
-// The collectors' view of the machine: file and command access through `host`,
-// the 429 cooldowns, and the shapes of a provider report. Everything that
-// touches the machine goes through `host`, so the collectors can be tested with
-// plain Node:
-//   host = { appHome, exec, fetch, home, now, platform, readTextFile }
-
+// host = { appHome, exec, fetch, home, now, platform, readTextFile }
 const MOD_DIR = 'mods/agent-usage';
 const COOLDOWN_MS = 5 * 60 * 1_000;
 
@@ -94,7 +89,6 @@ export const createContext = (host) => {
   return {
     cool,
 
-    // The shared answer to a failed usage request; 429 starts the cooldown.
     failed: (provider, error, signIn) => {
       if (isAuthError(error)) return unavailable(provider, signIn);
       if (error?.status === 429) {
@@ -138,7 +132,6 @@ export const createContext = (host) => {
     report,
     run,
 
-    // The first command that starts, or null when none is installed.
     runFirst: async (commands, args, options) => {
       for (const command of commands) {
         const result = await run(command, args, options);

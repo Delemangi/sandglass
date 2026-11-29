@@ -1,5 +1,3 @@
-// Time labels for the panel: refresh age, reset countdowns and tooltip stamps.
-
 export const ago = (at, now = Date.now()) => {
   if (!at) return 'never';
   const seconds = Math.max(0, Math.round((now - at) / 1_000));

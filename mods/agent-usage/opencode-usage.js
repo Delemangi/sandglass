@@ -139,7 +139,6 @@ const tryToken = async (token) => {
   return { lastStatus };
 };
 
-// The first usage reply any token gets, or the last HTTP status.
 const fetchUsage = async () => {
   let lastStatus = null;
   for (const token of [...tokens].slice(0, MAX_TOKENS)) {

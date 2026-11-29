@@ -1,8 +1,4 @@
-// Pure panel state: merging a refresh into the previous reading, staleness,
-// ordering and the numbers the view draws. No Herdr imports, so it can be
-// tested with plain Node.
-
-export const STALE_AFTER_MS = 10 * 60 * 1_000;
+const STALE_AFTER_MS = 10 * 60 * 1_000;
 
 // A provider with readings that fails or is missing from a refresh (a login
 // file caught mid-write, a CLI that timed out) is kept, marked stale, until
@@ -14,7 +10,6 @@ const SLOW_PROVIDERS = new Set(['antigravity']);
 
 const hasReadings = (provider) => provider?.windows?.length > 0;
 
-// Old readings are worth showing in place of a failed or missing refresh.
 const isKept = (old, now) =>
   hasReadings(old) && now - (old.updatedAt ?? 0) < KEEP_MISSING_MS;
 
@@ -55,7 +50,6 @@ export const isStale = (at, now) => at > 0 && now - at > STALE_AFTER_MS;
 export const staleCount = (providers) =>
   providers.filter((p) => p.stale).length;
 
-// "low" at 20% or less, "mid" to 45%, "ok" above.
 export const levelOf = (left) => {
   if (left <= 20) return 'low';
   if (left <= 45) return 'mid';
@@ -64,7 +58,6 @@ export const levelOf = (left) => {
 
 const hasReset = (w, now) => Boolean(w.resetsAt) && w.resetsAt <= now;
 
-// The smallest remaining percentage among windows that have not reset yet.
 export const tightest = (provider, now) => {
   const lefts = (provider.windows ?? [])
     .filter((w) => !hasReset(w, now))
@@ -93,7 +86,6 @@ const byName = (a, b) => {
 
 export const sortProviders = (providers) => providers.toSorted(byName);
 
-// Cached providers that still look like providers.
 export const cachedProviders = (cached) =>
   Array.isArray(cached?.providers)
     ? cached.providers.filter(

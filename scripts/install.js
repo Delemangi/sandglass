@@ -7,7 +7,6 @@ import path from 'node:path';
 
 const NAME = 'agent-usage';
 const SOURCE = path.join('mods', NAME);
-// Development-only entries that Herdr does not need.
 const SKIPPED = new Set(['.error', 'gpui-kit.d.ts', 'jsconfig.json', 'test']);
 
 const appHome =
