@@ -5,6 +5,7 @@ import {
   checking,
   exec,
   home,
+  knownAgents,
   readTextFile,
   theme,
   window,
@@ -36,6 +37,7 @@ const collectors = createCollectors({
   exec,
   fetch: (url, options) => fetch(url, options),
   home,
+  knownAgents,
   now: () => Date.now(),
   platform: () => window()?.platform,
   readTextFile,
@@ -505,13 +507,17 @@ export default class AgentUsage extends View {
           manual ||
           this.slowAt === 0 ||
           Date.now() - this.slowAt > SLOW_EVERY_MS;
-        const list = await collectors.collectAll({ slow });
+        const { providers: list, uninstalled } = await collectors.collectAll({
+          slow,
+        });
         const now = Date.now();
         if (slow) this.slowAt = now;
+        const kept = this.providers.filter((p) => !uninstalled.includes(p.id));
         // An empty refresh (offline, files mid-write) keeps the last cards.
-        if (list.length > 0 || this.providers.length === 0) {
-          this.providers = mergeProviders(this.providers, list, { now, slow });
-        }
+        this.providers =
+          list.length > 0 || kept.length === 0
+            ? mergeProviders(kept, list, { now, slow })
+            : kept;
         if (list.length > 0) this.at = now;
         this.saveCache();
       } catch {

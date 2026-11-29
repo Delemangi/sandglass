@@ -78,8 +78,11 @@ OpenCode Go needs Node.js (the same runtime OpenCode itself uses) with the
 built-in `node:sqlite` module; newer Node releases enable it by default. If the
 database cannot be opened, the helper falls back to OpenCode's `auth.json`.
 Antigravity needs `agy`; the mod checks `PATH` and common install folders.
-Providers with no local login are left out; one whose login has expired stays
-visible with a sign-in message.
+Providers whose CLI Herdr does not find installed (the same check as its agent
+menu: `claude`, `codex`, `copilot`, `agent` for Cursor, `opencode`, `agy`)
+are not shown or asked, even if an old login file is still on disk. Providers
+with no local login are left out; one whose login has expired stays visible
+with a sign-in message.
 
 Usage is refreshed every 5 minutes while the window is visible; Antigravity's
 CLI is asked every 10 minutes. Click the refresh icon in the panel header to

@@ -21,31 +21,42 @@ const PROVIDERS = {
     icon: 'icons/antigravity.svg',
     id: 'antigravity',
     name: 'Antigravity',
+    program: 'antigravity',
     tint: false,
   },
   claude: {
     icon: 'icons/claude.svg',
     id: 'claude',
     name: 'Claude',
+    program: 'claude',
     tint: false,
   },
-  codex: { icon: 'icons/codex.svg', id: 'codex', name: 'Codex', tint: false },
+  codex: {
+    icon: 'icons/codex.svg',
+    id: 'codex',
+    name: 'Codex',
+    program: 'codex',
+    tint: false,
+  },
   copilot: {
     icon: 'icons/copilot.svg',
     id: 'copilot',
     name: 'Copilot',
+    program: 'copilot',
     tint: true,
   },
   cursor: {
     icon: 'icons/cursor.svg',
     id: 'cursor',
     name: 'Cursor',
+    program: 'cursor',
     tint: true,
   },
   opencode: {
     icon: 'icons/opencode.svg',
     id: 'opencode-go',
     name: 'OpenCode Go',
+    program: 'opencode',
     tint: true,
   },
 };
@@ -393,12 +404,13 @@ const collectAntigravity = async (ctx) => {
 };
 
 const QUICK = [
-  collectClaude,
-  collectCodex,
-  collectCopilot,
-  collectCursor,
-  collectOpenCode,
+  [PROVIDERS.claude, collectClaude],
+  [PROVIDERS.codex, collectCodex],
+  [PROVIDERS.copilot, collectCopilot],
+  [PROVIDERS.cursor, collectCursor],
+  [PROVIDERS.opencode, collectOpenCode],
 ];
+const SLOW = [[PROVIDERS.antigravity, collectAntigravity]];
 
 // A collector that throws is treated like one with nothing to show.
 const settle = async (job) => {
@@ -412,11 +424,22 @@ const settle = async (job) => {
 export const createCollectors = (host) => {
   const ctx = createContext(host);
   return {
+    // Providers whose CLI is not installed are not asked at all.
     collectAll: async ({ slow = true } = {}) => {
-      const jobs = QUICK.map((collect) => settle(() => collect(ctx)));
-      if (slow) jobs.push(settle(() => collectAntigravity(ctx)));
+      const missing = await ctx.missingPrograms();
+      const isInstalled = (provider) => !missing.has(provider.program);
+      const all = slow ? [...QUICK, ...SLOW] : QUICK;
+      const jobs = all
+        .filter(([provider]) => isInstalled(provider))
+        .map(([, collect]) => settle(() => collect(ctx)));
       const results = await Promise.all(jobs);
-      return results.filter(Boolean);
+      return {
+        providers: results.filter(Boolean),
+        uninstalled: [...QUICK, ...SLOW]
+          .map(([provider]) => provider)
+          .filter((provider) => !isInstalled(provider))
+          .map((provider) => provider.id),
+      };
     },
     collectAntigravity: () => collectAntigravity(ctx),
     collectClaude: () => collectClaude(ctx),

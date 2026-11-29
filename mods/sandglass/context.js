@@ -1,4 +1,5 @@
-// host = { appHome, exec, fetch, home, now, platform, readTextFile }
+// host = { appHome, exec, fetch, home, knownAgents?, now, platform,
+//   readTextFile }
 const MOD_DIR = 'mods/sandglass';
 const COOLDOWN_MS = 5 * 60 * 1_000;
 
@@ -119,6 +120,17 @@ export const createContext = (host) => {
     },
 
     isWindows,
+
+    // Herdr program keys whose CLI Herdr reports as not installed. Empty when
+    // Herdr cannot tell, so nothing is hidden by mistake.
+    missingPrograms: async () => {
+      try {
+        const agents = (await host.knownAgents?.()) ?? [];
+        return new Set(agents.filter((a) => !a.installed).map((a) => a.key));
+      } catch {
+        return new Set();
+      }
+    },
     now,
     platform: () => host.platform(),
     rateLimited,

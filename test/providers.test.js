@@ -17,6 +17,7 @@ const json = (status, body) => ({
 // A fake machine: files by path under the home folder, fetch replies by URL
 // (a function or a list consumed in order), and exec replies by command.
 const fakeHost = ({
+  agents,
   commands = {},
   files = {},
   platform = 'windows',
@@ -44,6 +45,7 @@ const fakeHost = ({
       return Promise.resolve(Array.isArray(reply) ? reply.shift() : reply);
     },
     home: () => HOME,
+    knownAgents: agents && (() => agents),
     now: () => clock,
     platform: () => platform,
     readTextFile: (file) => {
@@ -395,13 +397,69 @@ test('collectAll skips Antigravity on quick refreshes and drops absent providers
     files: claudeLogin(),
     replies: { [CLAUDE_URL]: json(200, claudeUsage) },
   });
-  const list = await createCollectors(host).collectAll({ slow: false });
+  const { providers } = await createCollectors(host).collectAll({
+    slow: false,
+  });
   assert.deepEqual(
-    list.map((p) => p.id),
+    providers.map((p) => p.id),
     ['claude'],
   );
   assert.equal(
     host.calls.exec.some(([command]) => command === 'agy'),
     false,
   );
+});
+
+describe('collectAll and installed CLIs', () => {
+  const cursorLogin = {
+    'AppData/Roaming/Cursor/auth.json': { accessToken: 'cursor-token' },
+  };
+
+  test('a provider whose CLI is not installed is neither asked nor shown', async () => {
+    const host = fakeHost({
+      agents: [
+        { installed: true, key: 'claude' },
+        { installed: false, key: 'cursor' },
+      ],
+      files: { ...claudeLogin(), ...cursorLogin },
+      replies: { [CLAUDE_URL]: json(200, claudeUsage) },
+    });
+    const { providers, uninstalled } = await createCollectors(host).collectAll({
+      slow: false,
+    });
+    assert.deepEqual(
+      providers.map((p) => p.id),
+      ['claude'],
+    );
+    assert.deepEqual(uninstalled, ['cursor']);
+    assert.equal(
+      host.calls.fetch.some(({ url }) => url === CURSOR_URL),
+      false,
+    );
+  });
+
+  test('a provider Herdr does not list is still asked', async () => {
+    const host = fakeHost({
+      agents: [{ installed: true, key: 'claude' }],
+      files: cursorLogin,
+      replies: { [CURSOR_URL]: json(401, {}) },
+    });
+    const { providers, uninstalled } = await createCollectors(host).collectAll({
+      slow: false,
+    });
+    assert.deepEqual(
+      providers.map((p) => p.id),
+      ['cursor'],
+    );
+    assert.deepEqual(uninstalled, []);
+  });
+
+  test('nothing is hidden when Herdr cannot tell what is installed', async () => {
+    const host = fakeHost({ files: cursorLogin });
+    host.knownAgents = () => Promise.reject(new Error('check failed'));
+    const { uninstalled } = await createCollectors(host).collectAll({
+      slow: false,
+    });
+    assert.deepEqual(uninstalled, []);
+  });
 });
