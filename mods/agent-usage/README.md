@@ -107,9 +107,9 @@ instead of retrying every poll.
   updating Herdr.
 - Provider icons (`icons/*.svg`) and the refresh spinner
   (`mods/workspace-chrome/spinner.svg`) are Herdr's built-in assets.
-- A provider that is missing from one refresh (a login file caught mid-write,
-  a CLI that timed out) keeps its last reading, marked stale, for up to 30
-  minutes.
+- A provider that fails or is missing from a refresh (a login file caught
+  mid-write, a CLI that timed out) keeps its last reading, marked stale, for up
+  to 30 minutes. A refresh that reads nothing at all keeps every card.
 - Only this computer's CLI logins are read; remote Herdr spaces/machines are
   not included yet.
 - Only the default config directory per provider is read. `CLAUDE_CONFIG_DIR`,

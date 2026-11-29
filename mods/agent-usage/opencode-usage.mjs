@@ -81,7 +81,11 @@ const readDatabase = (file) => {
   } catch {
     // A locked or migrated database is not fatal: auth.json may still have a key.
   } finally {
-    db?.close();
+    try {
+      db?.close();
+    } catch {
+      // Closing a broken handle is not fatal either.
+    }
   }
 };
 
@@ -108,31 +112,40 @@ const readBody = async (response) => {
   }
 };
 
-// The first usage reply any token gets, or the last HTTP status (0: offline).
+// Tries one token on each URL: a reply body, or the last HTTP status
+// (0: offline). A status other than 401/403/404 means another URL will not
+// help, so the caller moves on to the next token.
+const tryToken = async (token) => {
+  let lastStatus = null;
+  for (const url of URLS) {
+    let response;
+    try {
+      response = await fetch(url, {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+          'User-Agent': 'herdr-agent-usage/1',
+        },
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch {
+      lastStatus = 0;
+      continue;
+    }
+    if (response.ok) return { body: (await readBody(response)) ?? {} };
+    lastStatus = response.status;
+    if (!isRetryable(response.status)) break;
+  }
+  return { lastStatus };
+};
+
+// The first usage reply any token gets, or the last HTTP status.
 const fetchUsage = async () => {
   let lastStatus = null;
   for (const token of [...tokens].slice(0, MAX_TOKENS)) {
-    for (const url of URLS) {
-      let response;
-      try {
-        response = await fetch(url, {
-          headers: {
-            Accept: 'application/json',
-            Authorization: `Bearer ${token}`,
-            'User-Agent': 'herdr-agent-usage/1',
-          },
-          signal: AbortSignal.timeout(15_000),
-        });
-      } catch {
-        lastStatus = 0;
-        continue;
-      }
-      if (response.ok) {
-        return { body: (await readBody(response)) ?? {} };
-      }
-      lastStatus = response.status;
-      if (!isRetryable(response.status)) return { lastStatus };
-    }
+    const result = await tryToken(token);
+    if (result.body) return result;
+    lastStatus = result.lastStatus;
   }
   return { lastStatus };
 };

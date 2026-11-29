@@ -4,15 +4,19 @@
 
 export const STALE_AFTER_MS = 10 * 60 * 1_000;
 
-// A provider with readings that is missing from one refresh (a login file
-// caught mid-write, a CLI that timed out) is kept, marked stale, until its
-// reading is this old.
+// A provider with readings that fails or is missing from a refresh (a login
+// file caught mid-write, a CLI that timed out) is kept, marked stale, until
+// its reading is this old.
 export const KEEP_MISSING_MS = 30 * 60 * 1_000;
 
 // Antigravity is only asked on slow refreshes; quick ones keep its reading.
 const SLOW_PROVIDERS = new Set(['antigravity']);
 
 const hasReadings = (provider) => provider?.windows?.length > 0;
+
+// Old readings are worth showing in place of a failed or missing refresh.
+const isKept = (old, now) =>
+  hasReadings(old) && now - (old.updatedAt ?? 0) < KEEP_MISSING_MS;
 
 const staleMessage = (message) => {
   if (message?.includes('Rate limited')) {
@@ -25,7 +29,7 @@ export const mergeProviders = (previous, list, { now, slow }) => {
   const before = new Map(previous.map((p) => [p.id, p]));
   const merged = list.map((p) => {
     const old = before.get(p.id);
-    return p.status === 'unavailable' && hasReadings(old)
+    return p.status === 'unavailable' && isKept(old, now)
       ? { ...old, message: staleMessage(p.message), stale: true }
       : p;
   });
@@ -35,7 +39,7 @@ export const mergeProviders = (previous, list, { now, slow }) => {
     if (read.has(old.id)) continue;
     if (!slow && SLOW_PROVIDERS.has(old.id)) {
       merged.push(old);
-    } else if (hasReadings(old) && now - old.updatedAt < KEEP_MISSING_MS) {
+    } else if (isKept(old, now)) {
       merged.push({
         ...old,
         message: 'Not read this time; showing last known values',

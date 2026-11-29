@@ -180,6 +180,20 @@ test('Copilot keeps premium requests and skips unlimited lanes', () => {
   assert.equal(parsed.windows[0].remaining, 0);
 });
 
+test('Copilot falls back to remaining over entitlement', () => {
+  const parsed = parseCopilot({
+    quota_snapshots: {
+      premium_interactions: {
+        entitlement: 300,
+        percent_remaining: null,
+        remaining: 75,
+        unlimited: false,
+      },
+    },
+  });
+  assert.equal(parsed.windows[0].remaining, 25);
+});
+
 test('Cursor plan usage becomes Included, Auto and API windows', () => {
   const parsed = parseCursor({
     billingCycleEnd: '1796161175000',

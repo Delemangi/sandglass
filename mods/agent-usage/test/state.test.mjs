@@ -55,6 +55,19 @@ describe('mergeProviders', () => {
     assert.equal(merged[0].message, 'Rate limited; showing last known values');
   });
 
+  test('an unavailable provider with old readings shows its message', () => {
+    const old = provider('cursor', { updatedAt: NOW - KEEP_MISSING_MS - 1 });
+    const failed = provider('cursor', {
+      message: 'Sign in to Cursor',
+      status: 'unavailable',
+      windows: [],
+    });
+    assert.deepEqual(
+      mergeProviders([old], [failed], { now: NOW, slow: true }),
+      [failed],
+    );
+  });
+
   test('an unavailable provider with no readings shows its message', () => {
     const failed = provider('cursor', {
       message: 'Sign in to Cursor',

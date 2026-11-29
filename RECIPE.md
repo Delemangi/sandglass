@@ -28,13 +28,14 @@ chip, pace-marked remaining bars and reset countdowns.
 
 - Polls every 5 minutes while the window is visible; Antigravity’s CLI and tier
   lookup run every 10 minutes.
-- The refresh button reads every provider immediately and bypasses rate-limit
-  pauses.
+- The refresh button reads every provider immediately, but still respects
+  rate-limit pauses.
 - A provider that answers 429 keeps its last good values, is marked stale, and
   is not asked again for five minutes.
 - A provider with no local login is omitted; an expired login stays visible
-  with a sign-in notice. A provider missing from one refresh keeps its last
-  reading, marked stale, for up to 30 minutes.
+  with a sign-in notice. A provider that fails or is missing from a refresh
+  keeps its last reading, marked stale, for up to 30 minutes. A refresh that
+  reads nothing at all (offline) keeps every card.
 - `stale` appears under the provider name; the header counts stale providers.
 - Hovering a bar/percentage gives the full label, absolute reset, and pace; the
   footer explains that values come from local logins.

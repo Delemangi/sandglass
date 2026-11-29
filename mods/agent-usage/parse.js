@@ -258,7 +258,9 @@ const COPILOT_SHORT = {
 };
 
 const copilotPercent = (quota) => {
-  const percent = Number(quota.percent_remaining);
+  const percent = isMissing(quota.percent_remaining)
+    ? NaN
+    : Number(quota.percent_remaining);
   if (Number.isFinite(percent)) return percent;
   const entitlement = Number(quota.entitlement);
   const remaining = Number(quota.remaining);

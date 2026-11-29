@@ -102,7 +102,16 @@ describe('Claude', () => {
     );
   });
 
-  test('a 429 pauses requests for five minutes unless forced', async () => {
+  test('a login without an expiry is used as is', async () => {
+    const host = fakeHost({
+      files: claudeLogin({ expiresAt: null }),
+      replies: { [CLAUDE_URL]: [json(200, claudeUsage)] },
+    });
+    const result = await createCollectors(host).collectClaude();
+    assert.equal(result.status, 'ok');
+  });
+
+  test('a 429 pauses requests for five minutes, even on manual refresh', async () => {
     const host = fakeHost({
       files: claudeLogin(),
       replies: {
@@ -119,10 +128,6 @@ describe('Claude', () => {
     const result2 = await collectors.collectClaude();
     assert.match(result2.message, RATE_LIMITED);
     assert.equal(host.calls.fetch.length, 1);
-
-    const result3 = await collectors.collectClaude(true);
-    assert.equal(result3.status, 'ok');
-    assert.equal(host.calls.fetch.length, 2);
 
     host.advance(5 * 60 * 1_000 + 1);
     const result4 = await collectors.collectClaude();

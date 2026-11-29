@@ -503,16 +503,26 @@ export default class AgentUsage extends View {
     cx.notify();
 
     cx.spawn(async (later) => {
-      const slow =
-        manual || this.slowAt === 0 || Date.now() - this.slowAt > SLOW_EVERY_MS;
-      const list = await collectors.collectAll({ force: manual, slow });
-      const now = Date.now();
-      if (slow) this.slowAt = now;
-      this.providers = mergeProviders(this.providers, list, { now, slow });
-      if (list.length > 0) this.at = now;
-      this.loading = false;
-      this.saveCache();
-      later.notify();
+      try {
+        const slow =
+          manual ||
+          this.slowAt === 0 ||
+          Date.now() - this.slowAt > SLOW_EVERY_MS;
+        const list = await collectors.collectAll({ slow });
+        const now = Date.now();
+        if (slow) this.slowAt = now;
+        // An empty refresh (offline, files mid-write) keeps the last cards.
+        if (list.length > 0 || this.providers.length === 0) {
+          this.providers = mergeProviders(this.providers, list, { now, slow });
+        }
+        if (list.length > 0) this.at = now;
+        this.saveCache();
+      } catch {
+        // Keep the last reading; the next poll tries again.
+      } finally {
+        this.loading = false;
+        later.notify();
+      }
     });
   }
 

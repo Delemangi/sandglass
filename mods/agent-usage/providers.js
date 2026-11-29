@@ -4,6 +4,7 @@
 import { createContext, isAuthError } from './context.js';
 import {
   antigravityTier,
+  epochMs,
   parseAntigravity,
   parseClaude,
   parseCodex,
@@ -127,14 +128,14 @@ const claudeCache = async (ctx, plan) => {
   };
 };
 
-export const collectClaude = async (ctx, force = false) => {
+export const collectClaude = async (ctx) => {
   const provider = PROVIDERS.claude;
-  if (!force && ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
+  if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
   const oauth = await claudeOauth(ctx);
   if (!oauth?.accessToken) return claudeCache(ctx, null);
   const plan = oauth.subscriptionType ?? null;
-  const expiresAt = Number(oauth.expiresAt);
-  if (Number.isFinite(expiresAt) && expiresAt <= ctx.now() + 30_000) {
+  const expiresAt = epochMs(oauth.expiresAt);
+  if (expiresAt !== null && expiresAt <= ctx.now() + 30_000) {
     return (
       (await claudeCache(ctx, plan)) ??
       ctx.unavailable(provider, 'Run Claude Code to refresh the login')
@@ -158,9 +159,9 @@ export const collectClaude = async (ctx, force = false) => {
   }
 };
 
-export const collectCodex = async (ctx, force = false) => {
+export const collectCodex = async (ctx) => {
   const provider = PROVIDERS.codex;
-  if (!force && ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
+  if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
   const auth = await ctx.readJson(ctx.inHome('.codex/auth.json'));
   const tokens = auth?.tokens;
   if (!tokens?.access_token) return null;
@@ -224,9 +225,9 @@ const ghToken = async (ctx) => {
   return result?.code === 0 ? String(result.stdout).trim() || null : null;
 };
 
-export const collectCopilot = async (ctx, force = false) => {
+export const collectCopilot = async (ctx) => {
   const provider = PROVIDERS.copilot;
-  if (!force && ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
+  if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
   let last = null;
 
   const tryToken = async (token) => {
@@ -281,9 +282,9 @@ const cursorTokens = async (ctx) => {
   return [...new Set(tokens)];
 };
 
-export const collectCursor = async (ctx, force = false) => {
+export const collectCursor = async (ctx) => {
   const provider = PROVIDERS.cursor;
-  if (!force && ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
+  if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
   const tokens = await cursorTokens(ctx);
   if (tokens.length === 0) return null;
 
@@ -314,9 +315,9 @@ export const collectCursor = async (ctx, force = false) => {
     : ctx.failed(provider, last, 'Sign in to Cursor');
 };
 
-export const collectOpenCode = async (ctx, force = false) => {
+export const collectOpenCode = async (ctx) => {
   const provider = PROVIDERS.opencode;
-  if (!force && ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
+  if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
   const result = await ctx.runFirst(
     nodeCommands(ctx),
     [ctx.helper('opencode-usage.mjs')],
@@ -415,17 +416,17 @@ const settle = async (job) => {
 export const createCollectors = (host) => {
   const ctx = createContext(host);
   return {
-    collectAll: async ({ force = false, slow = true } = {}) => {
-      const jobs = QUICK.map((collect) => settle(() => collect(ctx, force)));
+    collectAll: async ({ slow = true } = {}) => {
+      const jobs = QUICK.map((collect) => settle(() => collect(ctx)));
       if (slow) jobs.push(settle(() => collectAntigravity(ctx)));
       const results = await Promise.all(jobs);
       return results.filter(Boolean);
     },
     collectAntigravity: () => collectAntigravity(ctx),
-    collectClaude: (force) => collectClaude(ctx, force),
-    collectCodex: (force) => collectCodex(ctx, force),
-    collectCopilot: (force) => collectCopilot(ctx, force),
-    collectCursor: (force) => collectCursor(ctx, force),
-    collectOpenCode: (force) => collectOpenCode(ctx, force),
+    collectClaude: () => collectClaude(ctx),
+    collectCodex: () => collectCodex(ctx),
+    collectCopilot: () => collectCopilot(ctx),
+    collectCursor: () => collectCursor(ctx),
+    collectOpenCode: () => collectOpenCode(ctx),
   };
 };
