@@ -15,7 +15,7 @@ import {
 
 import { ago, resetIn, stamp } from './format.js';
 import { withBlockId } from './layout.js';
-import { createCollectors } from './providers.js';
+import { createCollectors, usageUrlOf } from './providers.js';
 import {
   cachedProviders,
   isStale,
@@ -50,8 +50,12 @@ const isHidden = () => window()?.visible === false;
 
 // Gives this mod's layout block the id "Toggle Sandglass" toggles.
 const nameBlock = () => {
-  const renamed = withBlockId(layout(), 'sandglass', 'sandglass');
-  if (renamed) run('layout.set', { layout: renamed });
+  try {
+    const renamed = withBlockId(layout(), 'sandglass', 'sandglass');
+    if (renamed) run('layout.set', { layout: renamed });
+  } catch {
+    // The toggle then needs the id set by hand; the panel still works.
+  }
 };
 
 const OPENERS = {
@@ -301,11 +305,11 @@ const card = (provider, view) => {
     .bg(t.surface)
     .border(1)
     .border_color(t.border)
-    .when(Boolean(provider.usageUrl), (el) =>
+    .when(Boolean(usageUrlOf(provider.id)), (el) =>
       el
         .cursor_pointer()
         .hover((s) => s.border_color(t.accent))
-        .on_click(() => openUrl(provider.usageUrl)),
+        .on_click(() => openUrl(usageUrlOf(provider.id))),
     )
     .when(provider.stale, (el) => el.opacity(0.82))
     .child(cardHeader(provider, t, view.now))
@@ -345,8 +349,8 @@ const compactRow = (provider, t, now) => {
     .items_center()
     .rounded(6)
     .hover((s) => s.bg(t.hover))
-    .when(Boolean(provider.usageUrl), (el) =>
-      el.cursor_pointer().on_click(() => openUrl(provider.usageUrl)),
+    .when(Boolean(usageUrlOf(provider.id)), (el) =>
+      el.cursor_pointer().on_click(() => openUrl(usageUrlOf(provider.id))),
     )
     .tooltip(tip)
     .child(iconTile(provider, t))

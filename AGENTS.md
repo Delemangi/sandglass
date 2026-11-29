@@ -6,9 +6,9 @@ behavior and `mods/sandglass/README.md` for provider details.
 ## Runtimes
 
 - `main.js` and every module it imports (`state.js`, `providers.js`,
-  `context.js`, `parse.js`, `format.js`, `layout.js`) run in Herdr's QuickJS runtime, not
-  Node. There is no `Temporal`, `Intl`, `AbortSignal`, `structuredClone` or
-  `node:*` module there. `toSorted`, `replaceAll`, `Object.groupBy`, `fetch`
+  `context.js`, `parse.js`, `format.js`, `layout.js`) run in Herdr's QuickJS
+  runtime, not Node. There is no `Temporal`, `Intl`, `AbortSignal`,
+  `structuredClone` or `node:*` module there. `toSorted`, `replaceAll`, `Object.groupBy`, `fetch`
   and `localStorage` are available.
 - `herdr`, `gpui-kit` and `gpui-base` are provided by Herdr at runtime. The
   authoritative API is the `herdr.d.ts` shipped with the installed app.
@@ -25,8 +25,9 @@ behavior and `mods/sandglass/README.md` for provider details.
   provider's own usage endpoint; helpers print only usage or tier data.
 - Do not poll Claude's usage endpoint harder; keep the 429 cooldown.
 - Keep `parse.js`, `state.js`, `format.js`, `context.js`, `providers.js` and
-  `layout.js` free of Herdr imports so the Node tests in `test/` can load them. Machine
-  access goes through the `host` object passed to `createCollectors`.
+  `layout.js` free of Herdr imports so the Node tests in `test/` can load
+  them. Machine access goes through the `host` object passed to
+  `createCollectors`.
 
 ## Checks
 

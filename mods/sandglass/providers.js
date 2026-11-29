@@ -426,6 +426,10 @@ const settle = async (job) => {
   }
 };
 
+// The provider's usage page by id, so cached cards link too.
+export const usageUrlOf = (id) =>
+  Object.values(PROVIDERS).find((p) => p.id === id)?.usageUrl ?? null;
+
 export const createCollectors = (host) => {
   const ctx = createContext(host);
   return {
