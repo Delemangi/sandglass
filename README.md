@@ -36,9 +36,7 @@ npm run validate  # all of the above
 
 CI runs tests and ESLint through the shared
 [workflows](https://github.com/Delemangi/.github/tree/main/.github/workflows),
-plus a macOS/Windows test matrix. Commits follow
-[Conventional Commits](https://www.conventionalcommits.org/), checked by the
-`commit-msg` hook and on pull requests.
+plus a macOS/Windows test matrix.
 
 Layout:
 

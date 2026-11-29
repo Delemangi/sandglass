@@ -15,30 +15,3 @@ jobs:
     uses: Delemangi/.github/.github/workflows/eslint.yaml@main
     secrets: inherit
 
-  commitlint:
-    name: Commitlint
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: lts/*
-          cache: npm
-
-      - name: Install Dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Lint Commit Messages
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: npx commitlint --from "$BASE_SHA" --to "$HEAD_SHA" --verbose

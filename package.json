@@ -18,19 +18,14 @@
   "scripts": {
     "build": "npm run check",
     "check": "node scripts/check.js",
-    "commitlint": "commitlint --edit",
     "format": "eslint . --cache --fix",
     "install:mod": "node scripts/install.js",
     "lint": "eslint . --cache",
-    "prepare": "husky",
     "test": "node --test mods/agent-usage/test/",
     "validate": "npm run check && npm run lint && npm test"
   },
   "devDependencies": {
-    "@commitlint/cli": "^21.3.0",
-    "@commitlint/config-conventional": "^21.3.0",
     "eslint": "^10.16.0",
-    "eslint-config-imperium": "^5.0.0",
-    "husky": "^9.1.7"
+    "eslint-config-imperium": "^5.0.0"
   }
 }
