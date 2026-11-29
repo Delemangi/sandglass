@@ -86,6 +86,9 @@ chip, pace-marked remaining bars and reset countdowns.
   Node; without it, usage still renders without a tier.
 - OpenCode Go needs Node with `node:sqlite`; it falls back to `auth.json`.
 - Tokens are never persisted in the panel cache; keep it that way.
+- The tier lookup calls `daily-cloudcode-pa.googleapis.com`, the host `agy`
+  itself uses, and sends `agy --version` in its User-Agent (1.5.20 when that
+  fails).
 - The tier helpers print the raw tier id and name; `parse.js` maps them to
   Free/Standard/Pro/Ultra, so add new tiers there.
 - `mod.json` asks for `"place": "right"` and `"size": 300`, which Herdr

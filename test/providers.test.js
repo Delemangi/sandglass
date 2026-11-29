@@ -33,7 +33,8 @@ const fakeHost = ({
     calls,
     exec: (command, args) => {
       calls.exec.push([command, ...args]);
-      const reply = commands[command];
+      const entry = commands[command];
+      const reply = typeof entry === 'function' ? entry(args) : entry;
       return reply
         ? Promise.resolve(reply)
         : Promise.reject(new Error('not installed'));
@@ -352,7 +353,10 @@ describe('Antigravity', () => {
   test('combines the CLI usage with the tier helper', async () => {
     const host = fakeHost({
       commands: {
-        agy: { code: 0, stdout: usage },
+        agy: (args) =>
+          args[0] === '--version'
+            ? { code: 0, stdout: 'agy 1.6.2\n' }
+            : { code: 0, stdout: usage },
         powershell: {
           code: 0,
           stdout: '{"tierId":"g1-ultra-tier","tierName":"Google AI Ultra"}',
@@ -365,7 +369,24 @@ describe('Antigravity', () => {
     const tierCall = host.calls.exec.find(
       ([command]) => command === 'powershell',
     );
-    assert.equal(tierCall.at(-1), '1.5.19');
+    assert.equal(tierCall.at(-1), '1.6.2');
+  });
+
+  test('the tier lookup falls back to a known CLI version', async () => {
+    const host = fakeHost({
+      commands: {
+        agy: (args) =>
+          args[0] === '--version'
+            ? { code: 1, stdout: '' }
+            : { code: 0, stdout: usage },
+        powershell: { code: 0, stdout: '{"tierId":"free-tier"}' },
+      },
+    });
+    await createCollectors(host).collectAntigravity();
+    const tierCall = host.calls.exec.find(
+      ([command]) => command === 'powershell',
+    );
+    assert.equal(tierCall.at(-1), '1.5.20');
   });
 
   test('uses the Node helper off Windows', async () => {
