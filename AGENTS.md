@@ -5,11 +5,11 @@ behavior and `mods/sandglass/README.md` for provider details.
 
 ## Runtimes
 
-- `main.js` and every module it imports (`state.js`, `providers.js`,
-  `context.js`, `parse.js`, `format.js`, `layout.js`) run in Herdr's QuickJS
-  runtime, not Node. There is no `Temporal`, `Intl`, `AbortSignal`,
-  `structuredClone` or `node:*` module there. `toSorted`, `replaceAll`, `Object.groupBy`, `fetch`
-  and `localStorage` are available.
+- `main.js` and every module it imports (`state.js`, `providers/`, `context.js`,
+  `parse.js`, `format.js`, `layout.js`) run in Herdr's QuickJS runtime, not
+  Node. There is no `Temporal`, `Intl`, `AbortSignal`, `structuredClone` or
+  `node:*` module there. `toSorted`, `replaceAll`, `Object.groupBy`, `fetch` and
+  `localStorage` are available.
 - `herdr`, `gpui-kit` and `gpui-base` are provided by Herdr at runtime. The
   authoritative API is the `herdr.d.ts` shipped with the installed app.
 - `opencode-usage.js` and `antigravity-tier.js` run under Node 24+;
@@ -24,7 +24,7 @@ behavior and `mods/sandglass/README.md` for provider details.
 - Never persist, render, log or refresh a token. Tokens go only to the
   provider's own usage endpoint; helpers print only usage or tier data.
 - Do not poll Claude's usage endpoint harder; keep the 429 cooldown.
-- Keep `parse.js`, `state.js`, `format.js`, `context.js`, `providers.js` and
+- Keep `parse.js`, `state.js`, `format.js`, `context.js`, `providers/` and
   `layout.js` free of Herdr imports so the Node tests in `test/` can load
   them. Machine access goes through the `host` object passed to
   `createCollectors`.
@@ -37,3 +37,10 @@ herdr-app check mods/sandglass  # loads the mod in Herdr
 ```
 
 `herdr-app check` does not render the view, so verify UI changes in Herdr.
+
+## Adding a provider
+
+Add `mods/sandglass/providers/<name>.js` exporting `provider` (id, name, icon,
+the Herdr `programs.json` key as `program`, and `usageUrl` if it has a usage
+page) and `collect(ctx)`, which returns a report, an `unavailable` notice, or
+null for no card. Then list it in `providers/index.js` and add tests.

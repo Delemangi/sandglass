@@ -56,11 +56,11 @@ chip, pace-marked remaining bars and reset countdowns.
   420) as the last child of `work-body`, after the Files/Changes panel. It can
   also be opened with `mod.open`, as a dialog, or as a pane.
 - `mods/sandglass/`: `main.js` (view and polling), `state.js` (merging,
-  staleness, ordering), `providers.js` (one collector per CLI), `context.js`
-  (machine access, 429 cooldowns), `parse.js` (pure response parsers),
-  `format.js` (countdowns and stamps), `layout.js` (names the mod's block),
-  `opencode-usage.js` (Node SQLite helper), `antigravity-tier.ps1` (Windows
-  Credential Manager + Code Assist tier), `antigravity-tier.js` (macOS
+  staleness, ordering), `providers/` (one file per CLI; `index.js` runs them),
+  `context.js` (machine access, 429 cooldowns), `parse.js` (pure response
+  parsers), `format.js` (countdowns and stamps), `layout.js` (names the mod's
+  block), `opencode-usage.js` (Node SQLite helper), `antigravity-tier.ps1`
+  (Windows Credential Manager + Code Assist tier), `antigravity-tier.js` (macOS
   Keychain/Linux Secret Service + Code Assist tier), `mod.json`, `refresh.svg`,
   `codex.svg` (Herdr's Codex icon without its white tile).
 - Herdr: `View`, `div`/`h_flex`/`v_flex`, `theme()`, `window()`,

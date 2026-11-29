@@ -1,0 +1,86 @@
+import { antigravityTier, parseAntigravity, parseJsonReply } from '../parse.js';
+import { agyCommands, nodeCommands } from './shared.js';
+
+export const provider = {
+  icon: 'icons/antigravity.svg',
+  id: 'antigravity',
+  name: 'Antigravity',
+  program: 'antigravity',
+  tint: false,
+};
+
+// The Code Assist tier lookup identifies itself as the installed Antigravity
+// CLI; this build is assumed when `agy --version` gives nothing usable.
+const ANTIGRAVITY_FALLBACK_VERSION = '1.5.20';
+const VERSION = /(?<version>\d{1,4}\.\d{1,4}\.\d{1,6})/u;
+const PLAN_TTL_MS = 6 * 60 * 60 * 1_000;
+
+const agyVersion = async (ctx) => {
+  const result = await ctx.runFirst(agyCommands(ctx), ['--version'], {
+    timeout: 10_000,
+  });
+  const version =
+    result?.code === 0
+      ? VERSION.exec(String(result.stdout))?.groups.version
+      : null;
+  return version ?? ANTIGRAVITY_FALLBACK_VERSION;
+};
+
+const lookUpAntigravityPlan = async (ctx) => {
+  const version = await agyVersion(ctx);
+  const result = ctx.isWindows()
+    ? await ctx.run(
+        'powershell',
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          ctx.helper('antigravity-tier.ps1'),
+          version,
+        ],
+        { timeout: 15_000 },
+      )
+    : await ctx.runFirst(
+        nodeCommands(ctx),
+        [ctx.helper('antigravity-tier.js'), version],
+        { timeout: 20_000 },
+      );
+  return result?.code === 0
+    ? antigravityTier(parseJsonReply(result.stdout))
+    : null;
+};
+
+// The plan and CLI version rarely change; look them up every few hours.
+const antigravityPlan = (ctx) =>
+  ctx.remember('antigravity-plan', PLAN_TTL_MS, () =>
+    lookUpAntigravityPlan(ctx),
+  );
+
+const collectAntigravity = async (ctx) => {
+  const [result, plan] = await Promise.all([
+    ctx.runFirst(
+      agyCommands(ctx),
+      ['-p', '/usage', '--output-format', 'json'],
+      {
+        timeout: 30_000,
+      },
+    ),
+    antigravityPlan(ctx),
+  ]);
+  if (!result) return null;
+  if (result.code !== 0) {
+    return ctx.unavailable(
+      provider,
+      `Antigravity CLI failed (exit ${result.code})`,
+    );
+  }
+  const parsed = parseAntigravity(result.stdout);
+  if (parsed.error) {
+    return ctx.unavailable(provider, `Usage unavailable (${parsed.error})`);
+  }
+  if (parsed.windows.length === 0) return null;
+  return ctx.report(provider, { ...parsed, plan });
+};
+
+export const collect = collectAntigravity;

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { createCollectors, usageUrlOf } from '../mods/sandglass/providers.js';
+import {
+  createCollectors,
+  usageUrlOf,
+} from '../mods/sandglass/providers/index.js';
 
 const HOME = String.raw`C:\Users\me`;
 const NOW = Date.parse('2026-11-29T20:00:00Z');

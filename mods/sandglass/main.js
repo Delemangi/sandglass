@@ -15,7 +15,7 @@ import {
 
 import { ago, resetIn, stamp } from './format.js';
 import { withBlockId } from './layout.js';
-import { createCollectors, usageUrlOf } from './providers.js';
+import { createCollectors, usageUrlOf } from './providers/index.js';
 import {
   cachedProviders,
   isStale,
