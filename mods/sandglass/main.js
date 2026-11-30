@@ -35,6 +35,9 @@ const COMPACT_WIDTH = 260;
 const SPINNER_ICON = 'mods/workspace-chrome/spinner.svg';
 const REFRESH_ICON = 'mods/sandglass/refresh.svg';
 
+// The layout block's props (see readSettings in context.js).
+const block = { props: null };
+
 const collectors = createCollectors({
   appHome,
   exec,
@@ -44,6 +47,7 @@ const collectors = createCollectors({
   now: () => Date.now(),
   platform: () => window()?.platform,
   readTextFile,
+  settings: () => block.props,
 });
 
 const isHidden = () => window()?.visible === false;
@@ -504,7 +508,8 @@ export default class AgentUsage extends View {
     return this.at ? ago(this.at, now) : 'waiting';
   }
 
-  init(_props, cx) {
+  init(props, cx) {
+    if (props && typeof props === 'object') block.props = props;
     this.width = 300;
     this.providers = [];
     this.at = 0;
@@ -543,12 +548,14 @@ export default class AgentUsage extends View {
           manual ||
           this.slowAt === 0 ||
           Date.now() - this.slowAt > SLOW_EVERY_MS;
-        const { providers: list, uninstalled } = await collectors.collectAll({
+        const { providers: list, removed } = await collectors.collectAll({
           slow,
         });
         const now = Date.now();
         if (slow) this.slowAt = now;
-        const kept = this.providers.filter((p) => !uninstalled.includes(p.id));
+        const kept = this.providers.filter(
+          (p) => !removed.includes(p.id) && !removed.includes(p.program),
+        );
         // An empty refresh (offline, files mid-write) keeps the last cards.
         this.providers =
           list.length > 0 || kept.length === 0

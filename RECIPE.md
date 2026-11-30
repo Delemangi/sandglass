@@ -60,21 +60,26 @@ chip, pace-marked remaining bars and reset countdowns.
   staleness, ordering), `providers/` (one file per CLI; `index.js` runs them),
   `context.js` (machine access, 429 cooldowns), `parse.js` (pure response
   parsers), `format.js` (countdowns and stamps), `layout.js` (names the mod's
-  block), `opencode-usage.js` (Node SQLite helper), `antigravity-tier.ps1`
-  (Windows Credential Manager + Code Assist tier), `antigravity-tier.js` (macOS
-  Keychain/Linux Secret Service + Code Assist tier), `mod.json`, `refresh.svg`,
-  `codex.svg` (Herdr's Codex icon without its white tile).
+  block), `opencode-usage.js` (Node SQLite helper), `find-profiles.js` (lists
+  `~/.claude-*` profiles), `antigravity-tier.ps1` (Windows Credential Manager
+  and Code Assist tier), `antigravity-tier.js` (macOS Keychain/Linux Secret
+  Service and Code Assist tier), `mod.json`, `refresh.svg`, `codex.svg` (Herdr's
+  Codex icon without its white tile).
 - Herdr: `View`, `div`/`h_flex`/`v_flex`, `theme()`, `window()`,
   `cx.timer.every`, `cx.spawn`, `checking()`, `knownAgents()`, `layout()`,
   `run('layout.set')`, `readTextFile`, `exec` (also to open usage pages),
   `fetch`.
-- Claude Code: `~/.claude/.credentials.json` or the macOS Keychain +
-  `/api/oauth/usage`, with the `.claude.json` cache as an expired-token
-  fallback.
+- Claude Code: one card per profile (`~/.claude`, `~/.claude-*` folders found
+  by `find-profiles.js`, and `props.claude` folders), each with its own
+  `.credentials.json` (or the macOS Keychain for the default) +
+  `/api/oauth/usage`, and its `.claude.json` cache as an expired-token
+  fallback. Labels: `props` label, team name, "Personal", or folder.
+- Settings: the layout block's `props` (`claude`, `hide`); see the mod README.
 - Codex: `~/.codex/auth.json` + `chatgpt.com/backend-api/wham/usage`.
 - Copilot: `github-copilot/apps.json`/gh hosts + `copilot_internal/user`.
 - Cursor: `Cursor/auth.json` + `GetCurrentPeriodUsage`.
-- OpenCode Go: `opencode.db` credential or `auth.json` + `inference/go/v1/usage`.
+- OpenCode Go: `opencode.db` credential or `auth.json` +
+  `inference/go/v1/usage`.
 - Antigravity: `agy -p /usage --output-format json`; tier from
   `loadCodeAssist`.
 
