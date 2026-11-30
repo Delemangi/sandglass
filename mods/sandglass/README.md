@@ -59,7 +59,8 @@ The panel switches to a compact icon-and-percentage list below 260 px.
 Every Claude Code profile on the machine gets its own card: `~/.claude` and any
 `~/.claude-<name>` folder with a login (the usual `CLAUDE_CONFIG_DIR` setup).
 With more than one, each card is named after its team, "Personal" for a
-personal plan, or its folder. A profile whose login expired more than a day ago,
+personal plan, or its folder. Several seats on one team also show the account's
+display name ("Claude · Acme · Ana"), or the folder when there is none. A profile whose login expired more than a day ago,
 with nothing cached, is treated as unused and hidden.
 
 The layout block's `props` can add profiles kept elsewhere, rename cards, and

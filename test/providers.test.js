@@ -576,6 +576,14 @@ const profileHost = (overrides = {}) => {
   return host;
 };
 
+const teamSeat = (name) => ({
+  oauthAccount: {
+    displayName: name,
+    organizationName: 'Acme',
+    organizationType: 'claude_team',
+  },
+});
+
 describe('Claude profiles', () => {
   test('each profile gets its own named card and request', async () => {
     const host = profileHost();
@@ -638,6 +646,29 @@ describe('Claude profiles', () => {
       ],
     );
     assert.ok(removed.includes('claude-2'));
+  });
+
+  test('seats on one team are told apart by display name', async () => {
+    const host = profileHost({
+      files: {
+        '.claude-2/.claude.json': teamSeat('Ana'),
+        '.claude-3/.claude.json': teamSeat(''),
+        '.claude-3/.credentials.json': profileLogin('three'),
+      },
+      host: {
+        commands: {
+          node: {
+            code: 0,
+            stdout: '{"profiles":[".claude",".claude-2",".claude-3"]}',
+          },
+        },
+      },
+    });
+    const cards = await createCollectors(host).collectClaude();
+    assert.deepEqual(
+      cards.map((c) => c.name),
+      ['Claude · Personal', 'Claude · Acme · Ana', 'Claude · Acme · .claude-3'],
+    );
   });
 
   test('a single profile is just "Claude"', async () => {
