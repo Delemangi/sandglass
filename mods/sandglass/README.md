@@ -43,8 +43,11 @@ existing `panel` block, so it stays on the far right):
 }
 ```
 
-"Toggle Sandglass" in the command palette shows or hides the panel
-(`layout.toggle { "id": "sandglass" }`, which you can also bind to a key). The
+"Toggle Sandglass" in the command palette (`ctrl-shift-p`) shows or hides the
+panel, as does `ctrl-shift-u` when installed through Herdr's agent (the repo's
+`keys.json`). To bind it yourself, add
+`"ctrl-shift-u": { "command": "layout.toggle", "args": { "id": "sandglass" } }`
+to `global` in `~/.config/herdr-app/keys.json`. The
 mod gives its block that id the first time it runs. "Sandglass" in the palette
 opens it as a dialog instead, and `pane.split { "direction": "right", "mod":
 "sandglass" }` opens it as a pane. Clicking a card opens that provider's usage

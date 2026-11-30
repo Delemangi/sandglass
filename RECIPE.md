@@ -35,7 +35,8 @@ chip, pace-marked remaining bars and reset countdowns.
   rate-limit pauses.
 - Clicking a card opens the provider's usage page in the browser (Claude,
   Codex, Copilot, Cursor and OpenCode; Antigravity has none).
-- "Toggle Sandglass" in the palette runs `layout.toggle {id: "sandglass"}`.
+- "Toggle Sandglass" in the palette, and `ctrl-shift-u` from `keys.json`, run
+  `layout.toggle {id: "sandglass"}`.
   On load the mod renames its own layout block to `sandglass` (via
   `layout.set`) when Herdr docked it under a generated id.
 - A provider that answers 429 keeps its last good values, is marked stale, and

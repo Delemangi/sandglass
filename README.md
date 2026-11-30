@@ -43,6 +43,8 @@ npm run format    # ESLint with --fix
 - `test/`: Node tests for the parsers, state and collectors.
 - `scripts/`: the syntax check and the installer.
 - `RECIPE.md`: the brief Herdr's agent builds the mod from.
+- `keys.json`: `ctrl-shift-u` toggles the panel; Herdr's agent merges it into
+  the user's keys.
 - `AGENTS.md`: runtime limits and rules for coding agents.
 
 CI runs ESLint and the tests through the shared
