@@ -280,11 +280,13 @@ const cardHeader = (provider, t, now) => {
             .items_center()
             .child(
               div()
+                .id(`usage-name-${provider.id}`)
                 .min_w(0)
                 .truncate()
                 .font_semibold()
                 .text_size(12.5)
                 .text_color(t.foreground)
+                .tooltip(provider.name)
                 .child(provider.name),
             )
             .when(Boolean(provider.plan), (el) =>

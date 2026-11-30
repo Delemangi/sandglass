@@ -54,17 +54,22 @@ opens it as a dialog instead, and `pane.split { "direction": "right", "mod":
 page in the browser (all but Antigravity, which has none).
 The panel switches to a compact icon-and-percentage list below 260 px.
 
-## Claude profiles and settings
+## Profiles and settings
 
 Every Claude Code profile on the machine gets its own card: `~/.claude` and any
 `~/.claude-<name>` folder with a login (the usual `CLAUDE_CONFIG_DIR` setup).
 With more than one, each card is named after its team, "Personal" for a
 personal plan, or its folder. Several seats on one team also show the account's
-display name ("Claude · Acme · Ana"), or the folder when there is none. A profile whose login expired more than a day ago,
-with nothing cached, is treated as unused and hidden.
+display name ("Claude · Acme · Ana"), or the folder when there is none. A
+profile whose login expired more than a day ago, with nothing cached, is
+treated as unused and hidden.
 
-The layout block's `props` can add profiles kept elsewhere, rename cards, and
-hide cards or whole providers:
+Codex works the same way: `~/.codex` and any `~/.codex-<name>` folder with an
+`auth.json` (the usual `CODEX_HOME` setup) get "Codex · Default" and
+"Codex · <name>" cards.
+
+The layout block's `props` can add Claude (`claude`) or Codex (`codex`)
+profiles kept elsewhere, rename cards, and hide cards or whole providers:
 
 ```json
 "content": {
@@ -88,7 +93,7 @@ opened as a dialog has no props, so it shows the profiles found on its own.
 | Provider | Login read | Usage request |
 |---|---|---|
 | Claude Code | `.credentials.json` in `~/.claude`, each `~/.claude-*` profile and folders from the settings; macOS Keychain `Claude Code-credentials` for the default profile; cached `.claude.json` | `GET https://api.anthropic.com/api/oauth/usage` |
-| Codex | `~/.codex/auth.json` | `GET https://chatgpt.com/backend-api/wham/usage` |
+| Codex | `auth.json` in `~/.codex`, each `~/.codex-*` profile and folders from the settings | `GET https://chatgpt.com/backend-api/wham/usage` |
 | GitHub Copilot | `github-copilot/apps.json` (`%LOCALAPPDATA%`, `~/Library/Application Support`, `~/.config`), `gh` hosts, or `gh auth token` | `GET https://api.github.com/copilot_internal/user` |
 | Cursor | `Cursor/auth.json` (`%APPDATA%`, `~/Library/Application Support`, `~/.config`) or `~/.cursor/auth.json` | `POST https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage` |
 | OpenCode Go | `opencode.db` credential table or `auth.json` in XDG, `%LOCALAPPDATA%`, `~/Library/Application Support`, or `~/.config` | `GET https://opencode.ai/inference/go/v1/usage` |
@@ -154,8 +159,6 @@ instead of retrying every poll.
   to 30 minutes. A refresh that reads nothing at all keeps every card.
 - Only this computer's CLI logins are read; remote Herdr spaces/machines are
   not included yet.
-- Codex reads only `~/.codex`; several `CODEX_HOME` folders are not
-  enumerated yet.
 - A Copilot CLI token stored only in the OS keyring is not read directly; the
   mod uses VS Code's `apps.json`, gh's hosts file, or `gh auth token`.
 - Tokens are not refreshed by the mod; run the owning CLI after a sign-in

@@ -1,4 +1,5 @@
 import { parseCodex } from '../parse.js';
+import { baseName, findProfiles } from './profiles.js';
 import { USER_AGENT } from './shared.js';
 
 export const provider = {
@@ -10,9 +11,22 @@ export const provider = {
   usageUrl: 'https://chatgpt.com/codex/settings/usage',
 };
 
-const collectCodex = async (ctx) => {
-  if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
-  const auth = await ctx.readJson(ctx.inHome('.codex/auth.json'));
+const FOLDER = '.codex';
+
+// "Default" for ~/.codex, "work" for ~/.codex-work, else the folder name.
+const labelFor = (profile) => {
+  if (profile.label) return profile.label;
+  if (profile.isDefault) return 'Default';
+  const folder = baseName(profile.dir);
+  return folder.startsWith(`${FOLDER}-`)
+    ? folder.slice(FOLDER.length + 1)
+    : folder;
+};
+
+const collectProfile = async (ctx, profile, name) => {
+  const card = { ...provider, id: profile.id, name };
+  if (ctx.isCooling(card.id)) return ctx.rateLimited(card);
+  const auth = await ctx.readJson(`${profile.dir}/auth.json`);
   const tokens = auth?.tokens;
   if (!tokens?.access_token) return null;
 
@@ -30,10 +44,29 @@ const collectCodex = async (ctx) => {
       'https://chatgpt.com/backend-api/wham/usage',
       headers,
     );
-    return ctx.report(provider, parseCodex(body));
+    return ctx.report(card, parseCodex(body));
   } catch (error) {
-    return ctx.failed(provider, error, 'Run codex login');
+    return ctx.failed(card, error, 'Run codex login');
   }
 };
 
-export const collect = collectCodex;
+// One card per Codex login (`~/.codex`, `~/.codex-*`, the settings' folders);
+// a single one is just "Codex".
+export const collect = async (ctx) => {
+  const profiles = await findProfiles(ctx, {
+    base: provider.id,
+    extra: ctx.settings().codex,
+    folder: FOLDER,
+    loginFile: 'auth.json',
+  });
+  const named = profiles.length > 1;
+  return Promise.all(
+    profiles.map((profile) =>
+      collectProfile(
+        ctx,
+        profile,
+        named ? `${provider.name} · ${labelFor(profile)}` : provider.name,
+      ),
+    ),
+  );
+};

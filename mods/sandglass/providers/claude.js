@@ -1,6 +1,7 @@
 import { isAuthError } from '../context.js';
 import { epochMs, parseClaude, parseJsonReply } from '../parse.js';
-import { nodeCommands, USER_AGENT } from './shared.js';
+import { baseName, findProfiles } from './profiles.js';
+import { USER_AGENT } from './shared.js';
 
 export const provider = {
   icon: 'icons/claude.svg',
@@ -15,81 +16,23 @@ const CLAUDE_CACHE_MAX_AGE_MS = 2 * 60 * 60 * 1_000;
 // A profile whose login expired longer ago than this, with nothing cached, is
 // treated as unused and gets no card.
 const UNUSED_AFTER_MS = 24 * 60 * 60 * 1_000;
-const PROFILES_TTL_MS = 10 * 60 * 1_000;
-const DEFAULT_FOLDER = '.claude';
-// Checked directly when Node is not there to list the home folder.
-const LIKELY_FOLDERS = [
-  DEFAULT_FOLDER,
-  ...Array.from({ length: 8 }, (_, i) => `${DEFAULT_FOLDER}-${i + 2}`),
-];
 const PERSONAL_PLANS = new Set(['claude_free', 'claude_max', 'claude_pro']);
-const NOT_ID_CHARACTERS = /[^\da-z-]+/gu;
-const LEADING_DOT = /^\./u;
 
-const baseName = (dir) => dir.split('/').findLast(Boolean) ?? dir;
-
-// ".claude-2" → "claude-2"; another folder name gets a "claude-" prefix.
-const idFor = (folder) => {
-  const name = folder
-    .replace(LEADING_DOT, '')
-    .toLowerCase()
-    .replaceAll(NOT_ID_CHARACTERS, '-');
-  return name.startsWith('claude') ? name : `claude-${name}`;
-};
-
-const discoverFolders = async (ctx) => {
-  const result = await ctx.runFirst(
-    nodeCommands(ctx),
-    [ctx.helper('find-profiles.js'), DEFAULT_FOLDER, '.credentials.json'],
-    { timeout: 10_000 },
-  );
-  const listed = result?.code === 0 ? parseJsonReply(result.stdout) : null;
-  if (Array.isArray(listed?.profiles)) {
-    return listed.profiles.filter((name) => typeof name === 'string');
-  }
-  const found = await Promise.all(
-    LIKELY_FOLDERS.map(async (name) =>
-      (await ctx.readText(ctx.inHome(name, '.credentials.json'))) ? name : null,
-    ),
-  );
-  return found.filter(Boolean);
-};
-
-// Every profile to read: the default one, `~/.claude-*` folders with a login,
-// and folders from the settings (which can also name a profile).
+// Every Claude profile, with where Claude Code caches its usage.
 const claudeProfiles = async (ctx) => {
-  const settings = ctx.settings();
-  const folders = await ctx.remember('claude-profiles', PROFILES_TTL_MS, () =>
-    discoverFolders(ctx),
-  );
-  const profiles = [{ dir: ctx.inHome(DEFAULT_FOLDER), isDefault: true }];
-  const found = folders ?? [];
-  for (const folder of found) {
-    if (folder !== DEFAULT_FOLDER) profiles.push({ dir: ctx.inHome(folder) });
-  }
-  for (const { dir, label } of settings.claude) {
-    const path = ctx.expand(dir);
-    const known = profiles.find(
-      (p) => p.dir.toLowerCase() === path.toLowerCase(),
-    );
-    if (known) known.label = label;
-    else profiles.push({ dir: path, label });
-  }
-
-  const used = new Set();
-  return profiles.map((profile) => {
-    let id = profile.isDefault ? provider.id : idFor(baseName(profile.dir));
-    while (used.has(id)) id = `${id}-x`;
-    used.add(id);
-    return {
-      ...profile,
-      // The default profile keeps its cache beside the folder, not inside it.
-      cacheFile: profile.isDefault
-        ? ctx.inHome('.claude.json')
-        : `${profile.dir}/.claude.json`,
-      id,
-    };
+  const profiles = await findProfiles(ctx, {
+    base: provider.id,
+    extra: ctx.settings().claude,
+    folder: '.claude',
+    loginFile: '.credentials.json',
   });
+  return profiles.map((profile) => ({
+    ...profile,
+    // The default profile keeps its cache beside the folder, not inside it.
+    cacheFile: profile.isDefault
+      ? ctx.inHome('.claude.json')
+      : `${profile.dir}/.claude.json`,
+  }));
 };
 
 // Claude Code keeps the OAuth login; the usage endpoint is the same one its

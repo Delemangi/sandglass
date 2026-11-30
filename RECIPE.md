@@ -74,8 +74,11 @@ chip, pace-marked remaining bars and reset countdowns.
   `.credentials.json` (or the macOS Keychain for the default) +
   `/api/oauth/usage`, and its `.claude.json` cache as an expired-token
   fallback. Labels: `props` label, team name, "Personal", or folder.
-- Settings: the layout block's `props` (`claude`, `hide`); see the mod README.
-- Codex: `~/.codex/auth.json` + `chatgpt.com/backend-api/wham/usage`.
+- Settings: the layout block's `props` (`claude`, `codex`, `hide`); see the mod
+  README.
+- A card title too long for the card shows in full on hover.
+- Codex: one card per profile (`~/.codex`, `~/.codex-*`, `props.codex`), each
+  `auth.json` + `chatgpt.com/backend-api/wham/usage`.
 - Copilot: `github-copilot/apps.json`/gh hosts + `copilot_internal/user`.
 - Cursor: `Cursor/auth.json` + `GetCurrentPeriodUsage`.
 - OpenCode Go: `opencode.db` credential or `auth.json` +
