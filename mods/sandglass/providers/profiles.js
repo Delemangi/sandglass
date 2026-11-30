@@ -1,0 +1,74 @@
+// Several logins for one CLI live in sibling config folders: `~/.claude`,
+// `~/.claude-2`, `~/.codex-work`. This finds them (plus folders from the
+// settings) and gives each a stable card id.
+import { parseJsonReply } from '../parse.js';
+import { nodeCommands } from './shared.js';
+
+const PROFILES_TTL_MS = 10 * 60 * 1_000;
+const NOT_ID_CHARACTERS = /[^\da-z-]+/gu;
+const LEADING_DOT = /^\./u;
+
+export const baseName = (dir) => dir.split('/').findLast(Boolean) ?? dir;
+
+// ".claude-2" → "claude-2"; another folder name gets the base id as prefix.
+const idFor = (base, folder) => {
+  const name = folder
+    .replace(LEADING_DOT, '')
+    .toLowerCase()
+    .replaceAll(NOT_ID_CHARACTERS, '-');
+  return name.startsWith(base) ? name : `${base}-${name}`;
+};
+
+// Herdr mods cannot list folders, so a Node helper does; without Node, the
+// likely names (`<folder>`, `<folder>-2` to `-9`) are checked directly.
+const discoverFolders = async (ctx, { folder, loginFile }) => {
+  const result = await ctx.runFirst(
+    nodeCommands(ctx),
+    [ctx.helper('find-profiles.js'), folder, loginFile],
+    { timeout: 10_000 },
+  );
+  const listed = result?.code === 0 ? parseJsonReply(result.stdout) : null;
+  if (Array.isArray(listed?.profiles)) {
+    return listed.profiles.filter((name) => typeof name === 'string');
+  }
+  const likely = [
+    folder,
+    ...Array.from({ length: 8 }, (_, i) => `${folder}-${i + 2}`),
+  ];
+  const found = await Promise.all(
+    likely.map(async (name) =>
+      (await ctx.readText(ctx.inHome(name, loginFile))) ? name : null,
+    ),
+  );
+  return found.filter(Boolean);
+};
+
+// Every profile to read: the default folder, siblings with a login, and the
+// settings' folders (which can also label a found one). Each has `dir`, `id`
+// and, from the settings, `label`; the default one has `isDefault`.
+export const findProfiles = async (ctx, { base, extra, folder, loginFile }) => {
+  const folders = await ctx.remember(`${base}-profiles`, PROFILES_TTL_MS, () =>
+    discoverFolders(ctx, { folder, loginFile }),
+  );
+  const profiles = [{ dir: ctx.inHome(folder), isDefault: true }];
+  const found = folders ?? [];
+  for (const name of found) {
+    if (name !== folder) profiles.push({ dir: ctx.inHome(name) });
+  }
+  for (const { dir, label } of extra) {
+    const path = ctx.expand(dir);
+    const known = profiles.find(
+      (p) => p.dir.toLowerCase() === path.toLowerCase(),
+    );
+    if (known) known.label = label;
+    else profiles.push({ dir: path, label });
+  }
+
+  const used = new Set();
+  return profiles.map((profile) => {
+    let id = profile.isDefault ? base : idFor(base, baseName(profile.dir));
+    while (used.has(id)) id = `${id}-x`;
+    used.add(id);
+    return { ...profile, id };
+  });
+};

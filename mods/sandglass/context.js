@@ -38,14 +38,19 @@ const parseJson = (text) => {
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
 // The layout block's props, checked:
-//   { claude: [{ dir, label? }], hide: ["cursor", "claude-3"] }
-export const readSettings = (props) => ({
-  claude: (Array.isArray(props?.claude) ? props.claude : [])
+//   { claude: [{ dir, label? }], codex: [{ dir, label? }],
+//     hide: ["cursor", "claude-3"] }
+const profileList = (value) =>
+  (Array.isArray(value) ? value : [])
     .filter((entry) => isText(entry?.dir))
     .map((entry) => ({
       dir: entry.dir.trim(),
       label: isText(entry.label) ? entry.label.trim() : null,
-    })),
+    }));
+
+export const readSettings = (props) => ({
+  claude: profileList(props?.claude),
+  codex: profileList(props?.codex),
   hide: new Set((Array.isArray(props?.hide) ? props.hide : []).filter(isText)),
 });
 

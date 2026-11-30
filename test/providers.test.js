@@ -209,7 +209,7 @@ describe('Codex', () => {
         [CODEX_URL]: json(200, { plan_type: 'plus', rate_limit: {} }),
       },
     });
-    const result = await createCollectors(host).collectCodex();
+    const [result] = await createCollectors(host).collectCodex();
     assert.equal(result.plan, 'Plus');
     assert.equal(
       host.calls.fetch[0].options.headers['ChatGPT-Account-Id'],
@@ -217,11 +217,34 @@ describe('Codex', () => {
     );
   });
 
+  test('each Codex login gets its own named card', async () => {
+    const host = fakeHost({
+      commands: {
+        node: { code: 0, stdout: '{"profiles":[".codex",".codex-work"]}' },
+      },
+      files: {
+        '.codex-work/auth.json': { tokens: { access_token: 'work' } },
+        '.codex/auth.json': { tokens: { access_token: 'home' } },
+      },
+      replies: {
+        [CODEX_URL]: json(200, { plan_type: 'plus', rate_limit: {} }),
+      },
+    });
+    const cards = await createCollectors(host).collectCodex();
+    assert.deepEqual(
+      cards.map((c) => [c.id, c.name]),
+      [
+        ['codex', 'Codex · Default'],
+        ['codex-work', 'Codex · work'],
+      ],
+    );
+  });
+
   test('a network failure is reported, not thrown', async () => {
     const host = fakeHost({
       files: { '.codex/auth.json': { tokens: { access_token: 't' } } },
     });
-    const result = await createCollectors(host).collectCodex();
+    const [result] = await createCollectors(host).collectCodex();
     assert.equal(result.message, 'Usage unavailable (network error)');
   });
 });
