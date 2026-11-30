@@ -21,26 +21,38 @@ const settle = async (job) => {
   }
 };
 
-// The provider's usage page by id, so cached cards link too.
+// The provider's usage page by card id ("claude-2" is a Claude profile), so
+// cached cards link too.
 export const usageUrlOf = (id) =>
-  ALL.find(({ provider }) => provider.id === id)?.provider.usageUrl ?? null;
+  ALL.find(
+    ({ provider }) => id === provider.id || id?.startsWith(`${provider.id}-`),
+  )?.provider.usageUrl ?? null;
 
 export const createCollectors = (host) => {
   const ctx = createContext(host);
   return {
-    // Providers whose CLI is not installed are not asked at all.
+    // Providers whose CLI is not installed, or that the settings hide, are
+    // not asked at all. `removed` names the card ids and programs whose
+    // cards should go at once.
     collectAll: async ({ slow = true } = {}) => {
       const missing = await ctx.missingPrograms();
-      const isInstalled = ({ provider }) => !missing.has(provider.program);
+      const { hide } = ctx.settings();
+      const isWanted = ({ provider }) =>
+        !missing.has(provider.program) &&
+        !hide.has(provider.program) &&
+        !hide.has(provider.id);
       const jobs = (slow ? ALL : QUICK)
-        .filter((entry) => isInstalled(entry))
+        .filter((entry) => isWanted(entry))
         .map(({ collect }) => settle(() => collect(ctx)));
       const results = await Promise.all(jobs);
       return {
-        providers: results.filter(Boolean),
-        uninstalled: ALL.filter((entry) => !isInstalled(entry)).map(
-          ({ provider }) => provider.id,
-        ),
+        providers: results.flat().filter((p) => p && !hide.has(p.id)),
+        removed: [
+          ...ALL.filter((entry) => !isWanted(entry)).map(
+            ({ provider }) => provider.program,
+          ),
+          ...hide,
+        ],
       };
     },
     collectAntigravity: () => antigravity.collect(ctx),

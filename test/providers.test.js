@@ -98,7 +98,7 @@ describe('Claude', () => {
       files: claudeLogin(),
       replies: { [CLAUDE_URL]: json(200, claudeUsage) },
     });
-    const result = await createCollectors(host).collectClaude();
+    const [result] = await createCollectors(host).collectClaude();
     assert.equal(result.status, 'ok');
     assert.equal(result.plan, 'Max');
     assert.equal(result.windows[0].remaining, 75);
@@ -113,7 +113,7 @@ describe('Claude', () => {
       files: claudeLogin({ expiresAt: null }),
       replies: { [CLAUDE_URL]: [json(200, claudeUsage)] },
     });
-    const result = await createCollectors(host).collectClaude();
+    const [result] = await createCollectors(host).collectClaude();
     assert.equal(result.status, 'ok');
   });
 
@@ -129,14 +129,14 @@ describe('Claude', () => {
       },
     });
     const collectors = createCollectors(host);
-    const result1 = await collectors.collectClaude();
+    const [result1] = await collectors.collectClaude();
     assert.match(result1.message, RATE_LIMITED);
-    const result2 = await collectors.collectClaude();
+    const [result2] = await collectors.collectClaude();
     assert.match(result2.message, RATE_LIMITED);
     assert.equal(host.calls.fetch.length, 1);
 
     host.advance(5 * 60 * 1_000 + 1);
-    const result4 = await collectors.collectClaude();
+    const [result4] = await collectors.collectClaude();
     assert.equal(result4.status, 'ok');
   });
 
@@ -147,7 +147,7 @@ describe('Claude', () => {
         ...claudeCache(NOW - 60_000),
       },
     });
-    const result = await createCollectors(host).collectClaude();
+    const [result] = await createCollectors(host).collectClaude();
     assert.equal(result.note, 'Cached by Claude Code');
     assert.equal(result.updatedAt, NOW - 60_000);
     assert.equal(result.windows[0].remaining, 40);
@@ -161,7 +161,7 @@ describe('Claude', () => {
         ...claudeCache(NOW - 3 * 3_600_000),
       },
     });
-    const result = await createCollectors(host).collectClaude();
+    const [result] = await createCollectors(host).collectClaude();
     assert.equal(result.status, 'unavailable');
     assert.equal(result.message, 'Run Claude Code to refresh the login');
   });
@@ -171,7 +171,7 @@ describe('Claude', () => {
       files: claudeLogin(),
       replies: { [CLAUDE_URL]: json(401, {}) },
     });
-    const result = await createCollectors(host).collectClaude();
+    const [result] = await createCollectors(host).collectClaude();
     assert.equal(result.message, 'Run Claude Code to sign in');
   });
 
@@ -186,12 +186,14 @@ describe('Claude', () => {
       platform: 'macos',
       replies: { [CLAUDE_URL]: json(200, claudeUsage) },
     });
-    const result = await createCollectors(host).collectClaude();
+    const [result] = await createCollectors(host).collectClaude();
     assert.equal(result.status, 'ok');
   });
 
   test('no login and no cache means no card', async () => {
-    assert.equal(await createCollectors(fakeHost()).collectClaude(), null);
+    assert.deepEqual(await createCollectors(fakeHost()).collectClaude(), [
+      null,
+    ]);
   });
 });
 
@@ -492,14 +494,14 @@ describe('collectAll and installed CLIs', () => {
       files: { ...claudeLogin(), ...cursorLogin },
       replies: { [CLAUDE_URL]: json(200, claudeUsage) },
     });
-    const { providers, uninstalled } = await createCollectors(host).collectAll({
+    const { providers, removed } = await createCollectors(host).collectAll({
       slow: false,
     });
     assert.deepEqual(
       providers.map((p) => p.id),
       ['claude'],
     );
-    assert.deepEqual(uninstalled, ['cursor']);
+    assert.deepEqual(removed, ['cursor']);
     assert.equal(
       host.calls.fetch.some(({ url }) => url === CURSOR_URL),
       false,
@@ -512,23 +514,23 @@ describe('collectAll and installed CLIs', () => {
       files: cursorLogin,
       replies: { [CURSOR_URL]: json(401, {}) },
     });
-    const { providers, uninstalled } = await createCollectors(host).collectAll({
+    const { providers, removed } = await createCollectors(host).collectAll({
       slow: false,
     });
     assert.deepEqual(
       providers.map((p) => p.id),
       ['cursor'],
     );
-    assert.deepEqual(uninstalled, []);
+    assert.deepEqual(removed, []);
   });
 
   test('nothing is hidden when Herdr cannot tell what is installed', async () => {
     const host = fakeHost({ files: cursorLogin });
     host.knownAgents = () => Promise.reject(new Error('check failed'));
-    const { uninstalled } = await createCollectors(host).collectAll({
+    const { removed } = await createCollectors(host).collectAll({
       slow: false,
     });
-    assert.deepEqual(uninstalled, []);
+    assert.deepEqual(removed, []);
   });
 });
 
@@ -537,4 +539,118 @@ test('usageUrlOf links every provider with a usage page', () => {
   assert.equal(usageUrlOf('opencode-go'), 'https://opencode.ai/auth');
   assert.equal(usageUrlOf('antigravity'), null);
   assert.equal(usageUrlOf('unknown'), null);
+});
+
+const profileLogin = (token, expiresAt = NOW + 3_600_000) => ({
+  claudeAiOauth: { accessToken: token, expiresAt, subscriptionType: 'team' },
+});
+const profileAccount = (organizationName, organizationType) => ({
+  oauthAccount: { organizationName, organizationType },
+});
+const profileReply = (url, options) =>
+  url === CLAUDE_URL && options.headers.Authorization.startsWith('Bearer ')
+    ? json(200, claudeUsage)
+    : json(404, {});
+
+const profileHost = (overrides = {}) => {
+  const host = fakeHost({
+    commands: {
+      node: { code: 0, stdout: '{"profiles":[".claude",".claude-2"]}' },
+    },
+    files: {
+      '.claude-2/.claude.json': profileAccount('Acme', 'claude_team'),
+      '.claude-2/.credentials.json': profileLogin('two'),
+      '.claude.json': profileAccount(
+        'me@example.com’s Organization',
+        'claude_pro',
+      ),
+      '.claude/.credentials.json': profileLogin('one'),
+      ...overrides.files,
+    },
+    ...overrides.host,
+  });
+  host.fetch = (url, options) => {
+    host.calls.fetch.push({ options, url });
+    return Promise.resolve(profileReply(url, options));
+  };
+  return host;
+};
+
+describe('Claude profiles', () => {
+  test('each profile gets its own named card and request', async () => {
+    const host = profileHost();
+    const cards = await createCollectors(host).collectClaude();
+    assert.deepEqual(
+      cards.map((c) => [c.id, c.name]),
+      [
+        ['claude', 'Claude · Personal'],
+        ['claude-2', 'Claude · Acme'],
+      ],
+    );
+    assert.deepEqual(
+      host.calls.fetch.map((c) => c.options.headers.Authorization).toSorted(),
+      ['Bearer one', 'Bearer two'],
+    );
+  });
+
+  test('without Node, likely profile folders are checked directly', async () => {
+    const host = profileHost({ host: { commands: {} } });
+    const cards = await createCollectors(host).collectClaude();
+    assert.deepEqual(
+      cards.map((c) => c.id),
+      ['claude', 'claude-2'],
+    );
+  });
+
+  test('a login expired for over a day gets no card', async () => {
+    const host = profileHost({
+      files: {
+        '.claude-2/.credentials.json': profileLogin(
+          'two',
+          NOW - 2 * 86_400_000,
+        ),
+      },
+    });
+    const cards = await createCollectors(host).collectClaude();
+    assert.deepEqual(
+      cards.filter(Boolean).map((c) => c.id),
+      ['claude'],
+    );
+  });
+
+  test('settings add a folder, label it, and hide another', async () => {
+    const host = profileHost({
+      files: { 'D:/profiles/client/.credentials.json': profileLogin('three') },
+    });
+    host.settings = () => ({
+      claude: [{ dir: 'D:/profiles/client', label: 'Client' }],
+      hide: ['claude-2'],
+    });
+    const { providers, removed } = await createCollectors(host).collectAll({
+      slow: false,
+    });
+    const claude = providers.filter((p) => p.program === 'claude');
+    assert.deepEqual(
+      claude.map((c) => [c.id, c.name]),
+      [
+        ['claude', 'Claude · Personal'],
+        ['claude-client', 'Claude · Client'],
+      ],
+    );
+    assert.ok(removed.includes('claude-2'));
+  });
+
+  test('a single profile is just "Claude"', async () => {
+    const host = fakeHost({
+      commands: { node: { code: 0, stdout: '{"profiles":[".claude"]}' } },
+      files: claudeLogin(),
+      replies: { [CLAUDE_URL]: json(200, claudeUsage) },
+    });
+    const [card] = await createCollectors(host).collectClaude();
+    assert.equal(card.name, 'Claude');
+  });
+
+  test('profile cards link to Claude’s usage page', () => {
+    assert.equal(usageUrlOf('claude-2'), 'https://claude.ai/settings/usage');
+  });
 });

@@ -1,5 +1,5 @@
 // host = { appHome, exec, fetch, home, knownAgents?, now, platform,
-//   readTextFile }
+//   readTextFile, settings? }
 const MOD_DIR = 'mods/sandglass';
 const COOLDOWN_MS = 5 * 60 * 1_000;
 
@@ -35,6 +35,20 @@ const parseJson = (text) => {
   }
 };
 
+const isText = (value) => typeof value === 'string' && value.trim() !== '';
+
+// The layout block's props, checked:
+//   { claude: [{ dir, label? }], hide: ["cursor", "claude-3"] }
+export const readSettings = (props) => ({
+  claude: (Array.isArray(props?.claude) ? props.claude : [])
+    .filter((entry) => isText(entry?.dir))
+    .map((entry) => ({
+      dir: entry.dir.trim(),
+      label: isText(entry.label) ? entry.label.trim() : null,
+    })),
+  hide: new Set((Array.isArray(props?.hide) ? props.hide : []).filter(isText)),
+});
+
 export { isAuthError };
 
 export const createContext = (host) => {
@@ -47,6 +61,12 @@ export const createContext = (host) => {
   const isWindows = () => host.platform() === 'windows';
   const inHome = (...parts) =>
     joinPath(trimSlashes(String(host.home()).replaceAll('\\', '/')), ...parts);
+  // A folder from the settings: "~/..." is under the home folder.
+  const expand = (dir) => {
+    const path = dir.replaceAll('\\', '/');
+    if (path === '~') return inHome();
+    return path.startsWith('~/') ? inHome(path.slice(2)) : trimSlashes(path);
+  };
 
   const report = (provider, parsed) => ({
     ...provider,
@@ -94,6 +114,8 @@ export const createContext = (host) => {
   return {
     cool,
 
+    expand,
+
     failed: (provider, error, signIn) => {
       if (isAuthError(error)) return unavailable(provider, signIn);
       if (error?.status === 429) {
@@ -113,7 +135,6 @@ export const createContext = (host) => {
       }
       return body;
     },
-
     helper: (name) => joinPath(host.appHome(), MOD_DIR, name),
     inHome,
 
@@ -166,6 +187,8 @@ export const createContext = (host) => {
       }
       return null;
     },
+
+    settings: () => readSettings(host.settings?.()),
 
     // Logins to try in order: the source that last worked first.
     tryOrder: (id, logins) => {
