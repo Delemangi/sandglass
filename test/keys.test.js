@@ -18,11 +18,9 @@ test('the toggle is added beside the existing keys', () => {
   assert.deepEqual(keys.terminal, { 'ctrl-shift-c': 'terminal.copy' });
 });
 
-test('no keys file gets one with just the toggle', () => {
-  const result = withToggleKey(null, 'cmd-shift-u');
-  assert.deepEqual(JSON.parse(result.text), {
-    global: { 'cmd-shift-u': TOGGLE },
-  });
+test('a missing or empty keys file is not created', () => {
+  assert.equal(withToggleKey(null, 'cmd-shift-u').status, 'missing');
+  assert.equal(withToggleKey('  ', 'cmd-shift-u').status, 'missing');
 });
 
 test('a bound key, an existing toggle or broken JSON is left alone', () => {

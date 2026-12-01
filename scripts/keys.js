@@ -4,16 +4,16 @@ const TOGGLE = { args: { id: 'sandglass' }, command: 'layout.toggle' };
 const isToggle = (action) =>
   action?.command === 'layout.toggle' && action?.args?.id === 'sandglass';
 
-// { status: 'added', text } | { status: 'present' | 'taken' | 'invalid' }.
-// `text` is the current file, or null when there is none.
+// { status: 'added', text } | { status: 'missing' | 'present' | 'taken' |
+// 'invalid' }. `text` is the current file, or null when there is none: Herdr
+// writes its defaults only when the file is missing, so none is created.
 export const withToggleKey = (text, key) => {
-  let keys = {};
-  if (text !== null && text.trim() !== '') {
-    try {
-      keys = JSON.parse(text);
-    } catch {
-      return { status: 'invalid' };
-    }
+  if (text === null || text.trim() === '') return { status: 'missing' };
+  let keys;
+  try {
+    keys = JSON.parse(text);
+  } catch {
+    return { status: 'invalid' };
   }
   if (!keys || typeof keys !== 'object' || Array.isArray(keys)) {
     return { status: 'invalid' };

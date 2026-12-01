@@ -10,6 +10,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -72,10 +73,17 @@ const addKey = () => {
   const text = existsSync(keysFile) ? readFileSync(keysFile, 'utf8') : null;
   const result = withToggleKey(text, KEY);
   if (result.status === 'added') {
-    writeFileSync(keysFile, result.text);
+    // Written beside it, then moved over it, so a failed write can't cut the
+    // user's keys short.
+    const temporary = `${keysFile}.sandglass-tmp`;
+    writeFileSync(temporary, result.text);
+    renameSync(temporary, keysFile);
     return `Bound ${KEY} to "Toggle Sandglass" in ${keysFile}.`;
   }
   if (result.status === 'present') return 'The toggle key is already bound.';
+  if (result.status === 'missing') {
+    return `No keys.json yet: start Herdr once so it writes its defaults, then run this again to bind ${KEY}.`;
+  }
   if (result.status === 'taken') {
     return `${KEY} is already bound in keys.json; bind "layout.toggle" with id "sandglass" to another key.`;
   }

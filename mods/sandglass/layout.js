@@ -46,13 +46,17 @@ export const isShipped = (name = '') => SHIPPED.has(String(name));
 // The personal copy's name for a shipped layout.
 export const copyName = (name) => `${name}-sandglass`;
 
-export const hasBlock = (tree, mod) => {
-  let found = false;
+// The id of the first block showing the mod, '' when it has none, or null
+// when no block shows it.
+export const blockIdOf = (tree, mod) => {
+  let id = null;
   walk(tree, (node) => {
-    if (node.content?.mod === mod) found = true;
+    if (id === null && node.content?.mod === mod) id = String(node.id ?? '');
   });
-  return found;
+  return id;
 };
+
+export const hasBlock = (tree, mod) => blockIdOf(tree, mod) !== null;
 
 // The block the README describes: 300 px on the right of the work area.
 const panelBlock = (mod, id) => ({
@@ -68,7 +72,7 @@ const panelBlock = (mod, id) => ({
 });
 
 // Where the panel goes: the row holding the terminals (`work-body` in Herdr's
-// main layout), else a row holding a block with no content (the terminals),
+// main layout), else a row holding a block that shows no mod (terminals),
 // else the root row.
 const targetRow = (tree) => {
   let byId = null;
@@ -78,7 +82,9 @@ const targetRow = (tree) => {
     if (!byId && node.id === 'work-body') byId = node;
     if (
       !byMain &&
-      node.children.some((child) => child.type === 'block' && !child.content)
+      node.children.some(
+        (child) => child.type === 'block' && !child.content?.mod,
+      )
     ) {
       byMain = node;
     }

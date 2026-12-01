@@ -19,6 +19,7 @@ import {
 
 import { ago, resetIn, stamp } from './format.js';
 import {
+  blockIdOf,
   copyName,
   hasBlock,
   isShipped,
@@ -79,13 +80,14 @@ const nameBlock = () => {
   }
 };
 
-// Whether the shown layout has the panel; when that can't be read, it is
-// assumed to, so nothing is offered.
-const isDocked = () => {
+// The id of the shown layout's Sandglass block ('' when it has none), or null
+// when it has no such block. When the layout can't be read, the panel is
+// assumed docked without an id, so nothing is offered.
+const dockedId = () => {
   try {
-    return hasBlock(layout(), MOD);
+    return blockIdOf(layout(), MOD);
   } catch {
-    return true;
+    return '';
   }
 };
 
@@ -101,25 +103,24 @@ const waitForLayout = async (later, name) => {
 
 // Adds the panel to the shown layout. Herdr's own layouts can't take a new
 // block, so for those it switches to a personal copy first, made once.
-const addToLayout = (cx, overlay) => {
+// Resolves to null when the panel is there, else why it isn't.
+const addToLayout = async (later) => {
   const name = shownLayout();
-  cx.spawn(async (later) => {
-    try {
-      if (isShipped(name)) {
-        const copy = copyName(name);
-        if (layouts().includes(copy)) run('layout.switch', { name: copy });
-        else run('layout.clone', { as: copy, name });
-        if (!(await waitForLayout(later, copy))) return;
-      }
-      const added = withBlockAdded(layout(), MOD, BLOCK_ID);
-      if (added) run('layout.set', { layout: added });
-      if (overlay) closeOverlay(overlay);
-    } catch {
-      // The README's layout block still works by hand.
-    } finally {
-      later.notify();
+  if (isShipped(name)) {
+    const copy = copyName(name);
+    if (layouts().includes(copy)) run('layout.switch', { name: copy });
+    else run('layout.clone', { as: copy, name });
+    if (!(await waitForLayout(later, copy))) {
+      return `Herdr didn't switch to "${copy}".`;
     }
-  });
+  }
+  if (hasBlock(layout(), MOD)) return null;
+  const added = withBlockAdded(layout(), MOD, BLOCK_ID);
+  if (!added) return 'No place for the panel in this layout; see the README.';
+  run('layout.set', { layout: added });
+  return hasBlock(layout(), MOD)
+    ? null
+    : "Herdr didn't take the change; see the README.";
 };
 
 const OPENERS = {
@@ -537,9 +538,27 @@ export default class AgentUsage extends View {
       .children(sortProviders(this.providers).map((p) => compactRow(p, view)));
   }
 
+  // One add at a time; a failure replaces the notice's text.
+  dock(cx) {
+    if (this.docking) return;
+    this.docking = true;
+    this.dockError = null;
+    cx.notify();
+    cx.spawn(async (later) => {
+      try {
+        this.dockError = await addToLayout(later);
+        if (!this.dockError && this.overlay) closeOverlay(this.overlay);
+      } catch {
+        this.dockError = "Couldn't change the layout; see the README.";
+      } finally {
+        this.docking = false;
+        later.notify();
+      }
+    });
+  }
+
   // Shown when the shown layout has no Sandglass panel: adds one.
   dockNotice(t) {
-    if (isDocked()) return null;
     const name = shownLayout();
     const shipped = isShipped(name);
     return hFlex()
@@ -559,7 +578,7 @@ export default class AgentUsage extends View {
           .min_w(0)
           .text_size(10.5)
           .text_color(t.muted)
-          .child('This layout has no Sandglass panel.'),
+          .child(this.dockError ?? 'This layout has no Sandglass panel.'),
       )
       .child(
         div()
@@ -571,13 +590,14 @@ export default class AgentUsage extends View {
           .bg(t.solid)
           .text_color(t.solid_foreground)
           .text_size(10.5)
+          .when(this.docking, (el) => el.opacity(0.6))
           .hover((s) => s.opacity(0.85))
           .tooltip(
             shipped
               ? `Herdr's own layouts can't be changed, so this switches to a personal copy, "${copyName(name)}", with the panel on the right. Herdr doesn't update copies.`
               : 'Adds the panel on the right of this layout.',
           )
-          .on_click((_event, later) => addToLayout(later, this.overlay))
+          .on_click((_event, cx) => this.dock(cx))
           .child(shipped ? 'Add to a copy' : 'Add to layout'),
       );
   }
@@ -614,10 +634,10 @@ export default class AgentUsage extends View {
     return narrow ? 'Local logins' : 'Local logins · refresh 5m';
   }
 
-  header(t, now) {
+  header(t, now, blockId) {
     const stale = isStale(this.at, now);
     const count = staleCount(this.providers);
-    const hide = this.hideButton(t);
+    const hide = this.hideButton(t, blockId);
     return hFlex()
       .h(42)
       .px(12)
@@ -671,8 +691,8 @@ export default class AgentUsage extends View {
 
   // Hides the docked panel (the shortcut or "Toggle Sandglass" brings it
   // back), or closes the dialog.
-  hideButton(t) {
-    if (!this.overlay && !isDocked()) return null;
+  hideButton(t, blockId) {
+    if (!blockId && !this.overlay) return null;
     return div()
       .id('usage-hide')
       .size(22)
@@ -690,7 +710,7 @@ export default class AgentUsage extends View {
       )
       .on_click(() => {
         if (this.overlay) closeOverlay(this.overlay);
-        else run('layout.hide', { id: BLOCK_ID });
+        else run('layout.hide', { id: blockId });
       })
       .child(svg(this.overlay ? CLOSE_ICON : HIDE_ICON).size(13));
   }
@@ -704,6 +724,8 @@ export default class AgentUsage extends View {
     this.providers = [];
     this.at = 0;
     this.loading = false;
+    this.docking = false;
+    this.dockError = null;
     // Programs whose provider is being read right now.
     this.pending = new Set();
     this.slowAt = 0;
@@ -793,6 +815,7 @@ export default class AgentUsage extends View {
     const now = Date.now();
     const width = this.width || 300;
     const narrow = width < COMPACT_WIDTH;
+    const blockId = dockedId();
     const barWidth = Math.max(38, Math.min(220, width - 218));
     const view = { barWidth, now, pending: this.pending, t };
     return vFlex()
@@ -809,8 +832,8 @@ export default class AgentUsage extends View {
         this.width = next;
         later.notify();
       })
-      .child(this.header(t, now))
-      .when(!narrow && !isDocked(), (el) => el.child(this.dockNotice(t)))
+      .child(this.header(t, now, blockId))
+      .when(!narrow && blockId === null, (el) => el.child(this.dockNotice(t)))
       .child(narrow ? this.compact(view) : this.body(view))
       .child(this.footer(t, now, narrow));
   }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  blockIdOf,
   copyName,
   hasBlock,
   isShipped,
@@ -113,4 +114,32 @@ test("only Herdr's own layouts need a personal copy", () => {
   assert.equal(isShipped('main'), true);
   assert.equal(isShipped('main-panels'), false);
   assert.equal(copyName('main'), 'main-sandglass');
+});
+
+test('blockIdOf names the Sandglass block, if any', () => {
+  const layoutTree = {
+    children: [{ content: { mod: 'sandglass' }, id: 'sg', type: 'block' }],
+    type: 'row',
+  };
+  assert.equal(blockIdOf(layoutTree, 'sandglass'), 'sg');
+  assert.equal(blockIdOf(layoutTree, 'other'), null);
+});
+
+test('a row of terminal blocks counts as the work row', () => {
+  const terminals = {
+    children: [{ content: { terminal: 't7' }, id: 't', type: 'block' }],
+    id: 'main',
+    type: 'row',
+  };
+  const layoutTree = {
+    children: [
+      { content: { mod: 'nav' }, id: 'side', type: 'block' },
+      terminals,
+    ],
+    id: 'root',
+    type: 'row',
+  };
+  const added = withBlockAdded(layoutTree, 'sandglass', 'sandglass');
+  assert.equal(added.children[1].children.at(-1).id, 'sandglass');
+  assert.equal(added.children.length, 2);
 });
