@@ -1,20 +1,24 @@
 // Lists the folders in the home folder named like a CLI's config folder
-// (`.claude`, `.claude-2`, `.claude-work`) that hold its login file. Herdr mods
-// cannot list folders, so the panel asks this helper. Prints only folder names.
-// Usage: node find-profiles.js <prefix> <login file>
+// (`.claude`, `.claude-2`, `.claude-work`) that hold one of the given files
+// (its login file, or on macOS Claude Code's `.claude.json`, as the login is
+// in Keychain). Herdr mods cannot list folders, so the panel asks this
+// helper. Prints only folder names.
+// Usage: node find-profiles.js <prefix> <file> [<file>...]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const [prefix = '.claude', loginFile = '.credentials.json'] =
-  process.argv.slice(2);
+const [prefix = '.claude', ...given] = process.argv.slice(2);
+const markers = given.length > 0 ? given : ['.credentials.json'];
 const home = os.homedir();
 
 const isProfile = (entry) =>
   entry.isDirectory() &&
   (entry.name === prefix || entry.name.startsWith(`${prefix}-`)) &&
-  // eslint-disable-next-line security/detect-non-literal-fs-filename -- A login file inside the home folder.
-  fs.existsSync(path.join(home, entry.name, loginFile));
+  markers.some((marker) =>
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- A file inside the home folder.
+    fs.existsSync(path.join(home, entry.name, marker)),
+  );
 
 let profiles = [];
 try {

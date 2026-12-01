@@ -1,5 +1,6 @@
 import { isAuthError } from '../context.js';
 import { epochMs, parseClaude, parseJsonReply } from '../parse.js';
+import { sha256Hex } from '../sha256.js';
 import { baseName, findProfiles } from './profiles.js';
 import { USER_AGENT } from './shared.js';
 
@@ -24,7 +25,11 @@ const claudeProfiles = async (ctx) => {
     base: provider.id,
     extra: ctx.settings().claude,
     folder: '.claude',
-    loginFile: '.credentials.json',
+    // On macOS the login is in Keychain, so the profile's `.claude.json` marks it.
+    markers:
+      ctx.platform() === 'macos'
+        ? ['.credentials.json', '.claude.json']
+        : ['.credentials.json'],
   });
   return profiles.map((profile) => ({
     ...profile,
@@ -35,17 +40,24 @@ const claudeProfiles = async (ctx) => {
   }));
 };
 
+// macOS Claude Code keeps each login in Keychain: the default profile as
+// "Claude Code-credentials", another as "Claude Code-credentials-" plus the
+// first 8 hex digits of its folder's SHA-256.
+export const keychainService = (profile) =>
+  profile.isDefault
+    ? 'Claude Code-credentials'
+    : `Claude Code-credentials-${sha256Hex(profile.dir).slice(0, 8)}`;
+
 // Claude Code keeps the OAuth login; the usage endpoint is the same one its
 // /usage command uses. Never refresh or rewrite the rotating credentials.
-// macOS keeps the default profile's login in Keychain instead of a file.
 const claudeOauth = async (ctx, profile) => {
   const file = await ctx.readJson(`${profile.dir}/.credentials.json`);
   if (file?.claudeAiOauth?.accessToken) return file.claudeAiOauth;
-  if (!profile.isDefault || ctx.platform() !== 'macos') return null;
+  if (ctx.platform() !== 'macos') return null;
 
   const result = await ctx.run(
     '/usr/bin/security',
-    ['find-generic-password', '-s', 'Claude Code-credentials', '-w'],
+    ['find-generic-password', '-s', keychainService(profile), '-w'],
     { timeout: 10_000 },
   );
   return result?.code === 0
