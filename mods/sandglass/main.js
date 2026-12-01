@@ -193,6 +193,7 @@ const windowDetails = (w, left, now) => {
   const expected = pace(w, now);
   return [
     `${w.label}: ${Math.round(left)}% remaining`,
+    ...(w.details ?? []),
     w.resetsAt ? `Resets ${stamp(w.resetsAt)}` : null,
     expected === null
       ? null

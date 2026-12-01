@@ -176,7 +176,7 @@ test('Copilot keeps premium requests and skips unlimited lanes', () => {
   assert.equal(parsed.note, 'Over quota by 102');
   assert.equal(parsed.windows.length, 1);
   assert.equal(parsed.windows[0].label, 'Premium requests');
-  assert.equal(parsed.windows[0].note, null);
+  assert.equal(parsed.windows[0].note, '0 of 300 left');
   assert.equal(parsed.windows[0].remaining, 0);
 });
 
@@ -351,4 +351,131 @@ test('Codex limit reached wins over credits', () => {
     rate_limit_reset_credits: { available_count: 1 },
   });
   assert.equal(parsed.note, 'Limit reached');
+});
+
+test('Claude shows a model limit share and the weekly breakdown on hover', () => {
+  const parsed = parseClaude({
+    limits: [
+      { kind: 'session', percent: 43, resets_at: null },
+      {
+        kind: 'weekly_all',
+        percent: 49,
+        resets_at: null,
+      },
+      {
+        kind: 'weekly_scoped',
+        percent: 10,
+        resets_at: null,
+        scope: { model: { display_name: 'Fable' } },
+      },
+    ],
+    seven_day_breakdown: {
+      rows: [
+        { display_name: 'Chats', key: 'chat', percent_of_limit: 4 },
+        {
+          display_name: 'Claude Code',
+          key: 'claude_code',
+          percent_of_limit: 45,
+        },
+        { display_name: 'Cowork', key: 'cowork', percent_of_limit: 0 },
+      ],
+    },
+    weekly_scoped_shares: [
+      {
+        allowance_percent_of_weekly: 50,
+        limit_index: 2,
+        used_percent_of_weekly: 5,
+      },
+    ],
+  });
+  assert.deepEqual(
+    parsed.windows.map((w) => [w.label, w.details]),
+    [
+      ['5-hour', []],
+      ['Weekly', ['Claude Code: 45% of the limit', 'Chats: 4% of the limit']],
+      [
+        'Weekly · Fable',
+        ['Fable can use up to 50% of the weekly limit, 5% used so far'],
+      ],
+    ],
+  );
+  assert.equal(parsed.note, null);
+});
+
+const spend = (enabled, limit = null) => ({
+  enabled,
+  limit,
+  used: { amount_minor: 420, currency: 'USD', exponent: 2 },
+});
+
+test('Claude shows extra usage only when it is on', () => {
+  const limits = [{ kind: 'session', percent: 10, resets_at: null }];
+  assert.equal(parseClaude({ limits, spend: spend(false) }).note, null);
+  assert.equal(
+    parseClaude({ limits, spend: spend(true) }).note,
+    'Extra usage: $4.20 spent',
+  );
+  assert.equal(
+    parseClaude({
+      limits,
+      spend: spend(true, { amount_minor: 2_000, currency: 'USD', exponent: 2 }),
+    }).note,
+    'Extra usage: $4.20 of $20.00 spent',
+  );
+  assert.equal(
+    parseClaude({
+      limits,
+      spend: spend(true, { amount_minor: 2_000, currency: 'EUR', exponent: 2 }),
+    }).note,
+    'Extra usage: $4.20 spent',
+  );
+  assert.equal(
+    parseClaude({
+      extra_usage: { is_enabled: true, spend_limit_reached: true },
+      limits,
+    }).note,
+    'Extra usage spend limit reached',
+  );
+  assert.equal(
+    parseClaude({ extra_usage: { spend_limit_reached: true }, limits }).note,
+    null,
+  );
+});
+
+test('Codex names models that are not available', () => {
+  const parsed = parseCodex({
+    model_usage: {
+      'gpt-6-astra': { available: false },
+      'gpt-6-mini': { available: true },
+    },
+    rate_limit: {},
+  });
+  assert.equal(parsed.note, 'GPT-6 Astra unavailable');
+});
+
+test('Codex shows unavailable models and reset credits together', () => {
+  const parsed = parseCodex({
+    model_usage: { 'gpt-6-astra': { available: false } },
+    rate_limit: {},
+    rate_limit_reset_credits: { available_count: 2 },
+  });
+  assert.equal(
+    parsed.note,
+    'GPT-6 Astra unavailable · 2 reset credits available',
+  );
+});
+
+test('Copilot shows no count when the reply has none', () => {
+  const parsed = parseCopilot({
+    quota_snapshots: {
+      premium_interactions: {
+        entitlement: 300,
+        percent_remaining: 70,
+        remaining: null,
+        unlimited: false,
+      },
+    },
+  });
+  assert.equal(parsed.windows[0].note, null);
+  assert.equal(parsed.windows[0].remaining, 70);
 });

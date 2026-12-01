@@ -69,6 +69,7 @@ export const prettyPlan = (plan) => {
 };
 
 const makeWindow = ({
+  details = [],
   durationSec,
   id,
   label,
@@ -86,6 +87,8 @@ const makeWindow = ({
   }
   const duration = Number(durationSec);
   return {
+    // Extra tooltip lines for the row.
+    details,
     durationSec: Number.isFinite(duration) && duration > 0 ? duration : null,
     id,
     label,
@@ -141,10 +144,86 @@ const claudeLegacyWindows = (body) => {
   return windows;
 };
 
+const percentText = (value) => `${Math.round(Number(value))}%`;
+
+// How much of the weekly limit each surface (Claude Code, chats) used.
+const claudeBreakdown = (body) => {
+  const rows = Array.isArray(body?.seven_day_breakdown?.rows)
+    ? body.seven_day_breakdown.rows
+    : [];
+  return rows
+    .filter((row) => Number(row?.percent_of_limit) > 0)
+    .toSorted((a, b) => b.percent_of_limit - a.percent_of_limit)
+    .map(
+      (row) =>
+        `${asText(row.display_name, title(row.key))}: ${percentText(row.percent_of_limit)} of the limit`,
+    );
+};
+
+// A model's share of the weekly limit, by the model limit's index in
+// `limits`.
+const claudeShares = (body) => {
+  const shares = new Map();
+  const list = Array.isArray(body?.weekly_scoped_shares)
+    ? body.weekly_scoped_shares
+    : [];
+  for (const share of list) {
+    if (typeof share?.allowance_percent_of_weekly !== 'number') continue;
+    shares.set(Number(share.limit_index), share);
+  }
+  return shares;
+};
+
+const shareDetails = (share, scope) => {
+  if (!share) return [];
+  const used =
+    typeof share.used_percent_of_weekly === 'number'
+      ? `, ${percentText(share.used_percent_of_weekly)} used so far`
+      : '';
+  return [
+    `${scope} can use up to ${percentText(share.allowance_percent_of_weekly)} of the weekly limit${used}`,
+  ];
+};
+
+const money = (value) => {
+  const minor = Number(value?.amount_minor);
+  const exponent = Number(value?.exponent ?? 2);
+  if (
+    isMissing(value?.amount_minor) ||
+    !Number.isFinite(minor) ||
+    !Number.isSafeInteger(exponent) ||
+    exponent < 0
+  ) {
+    return null;
+  }
+  const amount = (minor / 10 ** exponent).toFixed(exponent);
+  const currency = asText(value.currency, 'USD');
+  return currency === 'USD' ? `$${amount}` : `${amount} ${currency}`;
+};
+
+// Extra usage (paid beyond the plan), only when it is turned on.
+const claudeNote = (body) => {
+  const spend = body?.spend;
+  if (!spend?.enabled && !body?.extra_usage?.is_enabled) return null;
+  if (body?.extra_usage?.spend_limit_reached) {
+    return 'Extra usage spend limit reached';
+  }
+  const used = money(spend?.used);
+  if (!used) return null;
+  const sameCurrency =
+    asText(spend.limit?.currency, 'USD') === asText(spend.used.currency, 'USD');
+  const limit = sameCurrency ? money(spend.limit) : null;
+  return limit
+    ? `Extra usage: ${used} of ${limit} spent`
+    : `Extra usage: ${used} spent`;
+};
+
 export const parseClaude = (body, meta = {}) => {
   const windows = [];
   const seen = new Set();
   const limits = Array.isArray(body?.limits) ? body.limits : [];
+  const shares = claudeShares(body);
+  const breakdown = claudeBreakdown(body);
 
   for (const [index, limit] of limits.entries()) {
     if (typeof limit?.percent !== 'number') continue;
@@ -156,6 +235,10 @@ export const parseClaude = (body, meta = {}) => {
     seen.add(id);
     const window = makeWindow({
       ...claudeLabel(kind, scope),
+      details:
+        kind === 'weekly_all'
+          ? breakdown
+          : shareDetails(shares.get(index), scope ?? 'This model'),
       id,
       resetsAt: limit.resets_at,
       used: limit.percent,
@@ -164,7 +247,7 @@ export const parseClaude = (body, meta = {}) => {
   }
 
   return {
-    note: null,
+    note: claudeNote(body),
     plan: prettyPlan(body?.subscription_type ?? meta.plan),
     windows: windows.length > 0 ? windows : claudeLegacyWindows(body),
   };
@@ -187,8 +270,28 @@ const codexLabel = (seconds, slot) => {
   return slot === 'primary' ? 'Primary' : 'Secondary';
 };
 
-const codexNote = (body) => {
-  if (body?.rate_limit?.limit_reached) return 'Limit reached';
+const MODEL_WORDS = /[\s_-]+/gu;
+const GPT_VERSION = /^GPT (?<version>\d)/u;
+
+// "gpt-6-astra" as "GPT-6 Astra".
+const modelName = (key) =>
+  asText(key)
+    .split(MODEL_WORDS)
+    .filter(Boolean)
+    .map((word) =>
+      word.toLowerCase() === 'gpt'
+        ? 'GPT'
+        : word.charAt(0).toUpperCase() + word.slice(1),
+    )
+    .join(' ')
+    .replace(GPT_VERSION, 'GPT-$<version>');
+
+const unavailableModels = (body) =>
+  Object.entries(body?.model_usage ?? {})
+    .filter(([, usage]) => usage?.available === false)
+    .map(([key]) => modelName(key));
+
+const creditsNote = (body) => {
   const resetCredits =
     Number(body?.rate_limit_reset_credits?.available_count) || 0;
   if (resetCredits > 0) {
@@ -198,6 +301,16 @@ const codexNote = (body) => {
     return `$${body.credits.balance} credits`;
   }
   return null;
+};
+
+const codexNote = (body) => {
+  if (body?.rate_limit?.limit_reached) return 'Limit reached';
+  const blocked = unavailableModels(body);
+  const notes = [
+    blocked.length > 0 ? `${blocked.join(', ')} unavailable` : null,
+    creditsNote(body),
+  ].filter(Boolean);
+  return notes.length > 0 ? notes.join(' · ') : null;
 };
 
 export const parseCodex = (body) => {
@@ -280,10 +393,17 @@ export const parseCopilot = (body) => {
     if (percent === null) continue;
     const remaining = Number(quota.remaining);
     if (remaining < 0) over = Math.max(over, -remaining);
+    const entitlement = Number(quota.entitlement);
     const window = makeWindow({
       durationSec: MONTH,
       id: `copilot:${key}`,
       label: COPILOT_LABELS[key] ?? title(key),
+      note:
+        entitlement > 0 &&
+        !isMissing(quota.remaining) &&
+        Number.isFinite(remaining)
+          ? `${Math.max(0, Math.round(remaining))} of ${Math.round(entitlement)} left`
+          : null,
       remaining: percent,
       resetsAt: body?.quota_reset_date_utc,
       short: COPILOT_SHORT[key] ?? null,
