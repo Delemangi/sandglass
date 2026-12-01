@@ -389,6 +389,34 @@ describe('OpenCode Go', () => {
   });
 });
 
+// Node running run-hidden.js: each program answers by name or path; others
+// cannot start.
+const runHidden = (replies) => (args) => {
+  const [helper, ...more] = args;
+  assert.equal(helper, '/app/mods/sandglass/run-hidden.js');
+  const env = {};
+  let deadline = null;
+  while (more[0] === '--env' || more[0] === '--timeout') {
+    if (more[0] === '--timeout') {
+      deadline = Number(more[1]);
+    } else {
+      const [name, value] = more[1].split('=', 2);
+      env[name] = value;
+    }
+    more.splice(0, 2);
+  }
+  // Every agy run has a deadline the helper enforces itself.
+  assert.ok(deadline > 0);
+  const [program, ...rest] = more;
+  if (program === 'agy' || program.endsWith('agy.exe')) {
+    // agy's auto-updater would open a terminal window on Windows.
+    assert.deepEqual(env, { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' });
+  }
+  const reply = replies[program];
+  if (!reply) return { code: 127, stdout: '' };
+  return typeof reply === 'function' ? reply(rest) : reply;
+};
+
 describe('Antigravity', () => {
   const usage = JSON.stringify({
     command: {
@@ -472,6 +500,76 @@ describe('Antigravity', () => {
     });
     const result = await createCollectors(host).collectAntigravity();
     assert.equal(result.plan, 'Free');
+  });
+
+  test('on Windows, agy runs through run-hidden.js without its updater', async () => {
+    const host = fakeHost({
+      commands: {
+        node: runHidden({
+          agy: (args) =>
+            args[0] === '--version'
+              ? { code: 0, stdout: '1.6.2\n' }
+              : { code: 0, stdout: usage },
+        }),
+        powershell: (args) => ({
+          code: args.at(-1) === '1.6.2' ? 0 : 1,
+          stdout: '{"tierId":"g1-pro-tier"}',
+        }),
+      },
+    });
+    const result = await createCollectors(host).collectAntigravity();
+    assert.equal(result.windows[0].remaining, 40);
+    assert.equal(result.plan, 'Pro');
+    assert.equal(
+      host.calls.exec.some(([command]) => command === 'agy'),
+      false,
+    );
+  });
+
+  test('the helper tries the install folder when agy is not on PATH', async () => {
+    const host = fakeHost({
+      commands: {
+        node: runHidden({
+          'C:/Users/me/AppData/Local/agy/bin/agy.exe': {
+            code: 0,
+            stdout: usage,
+          },
+        }),
+      },
+    });
+    const result = await createCollectors(host).collectAntigravity();
+    assert.equal(result.windows[0].remaining, 40);
+  });
+
+  test('once Node has answered, a failed helper run never starts agy directly', async () => {
+    let helperRuns = 0;
+    const host = fakeHost({
+      commands: {
+        agy: { code: 0, stdout: usage },
+        node: (args) => {
+          helperRuns += 1;
+          // The first refresh's runs (usage and version) answer; later ones
+          // fail as a Herdr timeout would.
+          return helperRuns <= 2
+            ? runHidden({ agy: { code: 0, stdout: usage } })(args)
+            : null;
+        },
+        powershell: { code: 0, stdout: '{"tierId":"free-tier"}' },
+      },
+    });
+    const collectors = createCollectors(host);
+    const first = await collectors.collectAntigravity();
+    assert.equal(first.status, 'ok');
+    assert.equal(await collectors.collectAntigravity(), null);
+    assert.equal(
+      host.calls.exec.some(([command]) => command === 'agy'),
+      false,
+    );
+  });
+
+  test('no agy behind the helper means no card', async () => {
+    const host = fakeHost({ commands: { node: runHidden({}) } });
+    assert.equal(await createCollectors(host).collectAntigravity(), null);
   });
 
   test('a failing CLI is reported so the last reading is kept', async () => {
