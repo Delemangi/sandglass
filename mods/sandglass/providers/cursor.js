@@ -62,7 +62,7 @@ const secretServiceLogin = async (ctx) => {
   return token ? { source: 'secret-service', token: String(token) } : null;
 };
 
-const cursorLogins = async (ctx) => {
+const fileLogins = async (ctx) => {
   const files = loginFiles(ctx);
   const auths = await Promise.all(files.map((file) => ctx.readJson(file)));
   const logins = [];
@@ -70,20 +70,18 @@ const cursorLogins = async (ctx) => {
     const token = auth?.accessToken ?? auth?.access_token;
     if (token) logins.push({ source: files[index], token: String(token) });
   }
-  // Only without a login file: the CLI keeps its login in the macOS
-  // Keychain, and on Linux in the Secret Service when it moved it there. On
-  // Windows it is encrypted for the user; see collectFromDpapi.
-  const platform = ctx.platform();
   const moved = auths.some((auth) => auth?.storedIn === IN_SECRET_STORE);
-  if (logins.length === 0) {
-    let stored = null;
-    if (platform === 'macos') stored = await keychainLogin(ctx);
-    else if (platform === 'linux' && moved) {
-      stored = await secretServiceLogin(ctx);
-    }
-    if (stored) logins.push(stored);
-  }
   return { logins: uniqueLogins(logins), moved };
+};
+
+// The CLI keeps its login in the macOS Keychain, and on Linux in the Secret
+// Service when it moved it there. On Windows it is encrypted for the user;
+// see collectFromDpapi.
+const storedLogin = (ctx, moved) => {
+  const platform = ctx.platform();
+  if (platform === 'macos') return keychainLogin(ctx);
+  if (platform === 'linux' && moved) return secretServiceLogin(ctx);
+  return null;
 };
 
 const report = (ctx, body) => {
@@ -128,18 +126,9 @@ const collectFromDpapi = async (ctx) => {
   return failure(ctx, { status: reply.status });
 };
 
-const collectCursor = async (ctx) => {
-  if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
-  const found = await cursorLogins(ctx);
-  const logins = ctx.tryOrder(provider.id, found.logins);
-  if (logins.length === 0) {
-    if (!ctx.isWindows()) return null;
-    const sealed =
-      found.moved || Boolean(await ctx.readText(ctx.inHome(DPAPI_FILE)));
-    return sealed ? collectFromDpapi(ctx) : null;
-  }
-
-  let last = null;
+// The first login Cursor accepts gives the usage; otherwise the last error.
+const askUsage = async (ctx, logins) => {
+  let error = null;
   for (const { source, token } of logins) {
     try {
       const body = await ctx.getJson(
@@ -153,13 +142,39 @@ const collectCursor = async (ctx) => {
         { body: '{}', method: 'POST' },
       );
       ctx.worked(provider.id, source);
-      return report(ctx, body);
-    } catch (error) {
-      last = error;
-      if (!isAuthError(error)) break;
+      return { body };
+    } catch (error_) {
+      error = error_;
+      if (!isAuthError(error_)) break;
     }
   }
-  return failure(ctx, last);
+  return { error };
+};
+
+// No login file, or every one was rejected (an old file can outlive the CLI
+// moving its login): ask with the CLI's own login. `last` is the file
+// logins' error.
+const collectWithCliLogin = async (ctx, moved, last) => {
+  if (ctx.isWindows()) {
+    const sealed = moved || Boolean(await ctx.readText(ctx.inHome(DPAPI_FILE)));
+    if (sealed) return collectFromDpapi(ctx);
+    return last ? failure(ctx, last) : null;
+  }
+  const stored = await storedLogin(ctx, moved);
+  if (!stored) return last ? failure(ctx, last) : null;
+  const asked = await askUsage(ctx, [stored]);
+  return asked.body ? report(ctx, asked.body) : failure(ctx, asked.error);
+};
+
+const collectCursor = async (ctx) => {
+  if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
+  const { logins, moved } = await fileLogins(ctx);
+  if (logins.length === 0) return collectWithCliLogin(ctx, moved, null);
+  const asked = await askUsage(ctx, ctx.tryOrder(provider.id, logins));
+  if (asked.body) return report(ctx, asked.body);
+  return isAuthError(asked.error)
+    ? collectWithCliLogin(ctx, moved, asked.error)
+    : failure(ctx, asked.error);
 };
 
 export const collect = collectCursor;

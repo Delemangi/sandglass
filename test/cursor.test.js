@@ -135,4 +135,42 @@ describe('Cursor CLI logins in the secret store', () => {
     await createCollectors(host).collectCursor();
     assert.equal(host.calls.exec.length, 0);
   });
+
+  test('on macOS, a rejected old login file falls back to the Keychain', async () => {
+    const host = fakeHost({
+      commands: { '/usr/bin/security': { code: 0, stdout: 'keychain-token' } },
+      files: { '.cursor/auth.json': { accessToken: 'stale' } },
+      platform: 'macos',
+      replies: { [CURSOR_URL]: [json(401, {}), json(200, usage)] },
+    });
+    const result = await createCollectors(host).collectCursor();
+    assert.equal(result.windows[0].remaining, 70);
+    assert.equal(
+      host.calls.fetch[1].options.headers.Authorization,
+      'Bearer keychain-token',
+    );
+  });
+
+  test('on Windows, a rejected old login file falls back to the encrypted login', async () => {
+    const host = fakeHost({
+      commands: { powershell: helperReply({ status: 200, usage }) },
+      files: {
+        '.cursor/auth.json': { accessToken: 'stale' },
+        'AppData/Roaming/Cursor/auth.dpapi': { dpapi: 'x', version: 1 },
+      },
+      replies: { [CURSOR_URL]: json(401, {}) },
+    });
+    const result = await createCollectors(host).collectCursor();
+    assert.equal(result.windows[0].remaining, 70);
+  });
+
+  test('a failing login file without a stored login still asks to sign in', async () => {
+    const host = fakeHost({
+      files: { '.cursor/auth.json': { accessToken: 'stale' } },
+      platform: 'linux',
+      replies: { [CURSOR_URL]: json(401, {}) },
+    });
+    const result = await createCollectors(host).collectCursor();
+    assert.equal(result.message, 'Sign in to Cursor');
+  });
 });
