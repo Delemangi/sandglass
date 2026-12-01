@@ -20,6 +20,32 @@ export const nodeCommands = (ctx) =>
         '/usr/bin/node',
       ];
 
+// run-hidden.js exits with this when the program cannot start.
+const NOT_STARTED = 127;
+
+// Like ctx.runFirst: runs the first of `commands` that starts. On Windows it
+// goes through run-hidden.js, which sets the `env` variables and gives it a
+// hidden console. Without Node the command runs directly, without them.
+export const runHidden =
+  (ctx, { env = {} } = {}) =>
+  async (commands, args, options) => {
+    if (!ctx.isWindows()) return ctx.runFirst(commands, args, options);
+    const envArgs = Object.entries(env).flatMap(([name, value]) => [
+      '--env',
+      `${name}=${value}`,
+    ]);
+    for (const command of commands) {
+      const result = await ctx.runFirst(
+        nodeCommands(ctx),
+        [ctx.helper('run-hidden.js'), ...envArgs, command, ...args],
+        options,
+      );
+      if (!result) return ctx.runFirst(commands, args, options);
+      if (result.code !== NOT_STARTED) return result;
+    }
+    return null;
+  };
+
 export const agyCommands = (ctx) =>
   ctx.isWindows()
     ? ['agy', ctx.inHome('AppData/Local/agy/bin/agy.exe')]
