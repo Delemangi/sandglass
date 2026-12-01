@@ -1,6 +1,7 @@
 // The palette's "Toggle Sandglass" runs `layout.toggle {id: "sandglass"}`, so
 // the block showing this mod needs that id. Herdr gives a block it docks on
-// first install a generated id; this renames it once.
+// first install a generated id; this renames it once. Herdr docks a new mod
+// only on a personal layout, so the panel can also add its own block.
 
 const childrenOf = (node) => [
   ...(Array.isArray(node?.children) ? node.children : []),
@@ -34,4 +35,82 @@ export const withBlockId = (tree, mod, id) => {
     return out;
   };
   return rename(tree);
+};
+
+// Layouts Herdr ships and replaces on every start; `layout.set` changes only
+// their clicks, so a block is added to a personal copy instead.
+const SHIPPED = new Set(['main', 'terminals', 'win98']);
+
+export const isShipped = (name = '') => SHIPPED.has(String(name));
+
+// The personal copy's name for a shipped layout.
+export const copyName = (name) => `${name}-sandglass`;
+
+// The id of the first block showing the mod, '' when it has none, or null
+// when no block shows it.
+export const blockIdOf = (tree, mod) => {
+  let id = null;
+  walk(tree, (node) => {
+    if (id === null && node.content?.mod === mod) id = String(node.id ?? '');
+  });
+  return id;
+};
+
+export const hasBlock = (tree, mod) => blockIdOf(tree, mod) !== null;
+
+// The block the README describes: 300 px on the right of the work area.
+const panelBlock = (mod, id) => ({
+  background: 'chrome',
+  border: { color: 'border', width: 1 },
+  content: { mod },
+  id,
+  max: 420,
+  min: 250,
+  radius: 10,
+  size: { px: 300 },
+  type: 'block',
+});
+
+// Where the panel goes: the row holding the terminals (`work-body` in Herdr's
+// main layout), else a row holding a block that shows no mod (terminals),
+// else the root row.
+const targetRow = (tree) => {
+  let byId = null;
+  let byMain = null;
+  walk(tree, (node) => {
+    if (node.type !== 'row' || !Array.isArray(node.children)) return;
+    if (!byId && node.id === 'work-body') byId = node;
+    if (
+      !byMain &&
+      node.children.some(
+        (child) => child.type === 'block' && !child.content?.mod,
+      )
+    ) {
+      byMain = node;
+    }
+  });
+  if (byId ?? byMain) return byId ?? byMain;
+  return tree?.type === 'row' && Array.isArray(tree.children) ? tree : null;
+};
+
+// The layout with the mod's block added at the right end of the work row, or
+// null when it already has one, the id is taken, or there is no row for it.
+export const withBlockAdded = (tree, mod, id) => {
+  if (hasBlock(tree, mod)) return null;
+  let taken = false;
+  walk(tree, (node) => {
+    if (node.id === id) taken = true;
+  });
+  const row = taken ? null : targetRow(tree);
+  if (!row) return null;
+
+  const add = (node) => {
+    if (!node || typeof node !== 'object') return node;
+    const out = { ...node };
+    if (Array.isArray(node.children)) out.children = node.children.map(add);
+    if (Array.isArray(node.floating)) out.floating = node.floating.map(add);
+    if (node === row) out.children = [...out.children, panelBlock(mod, id)];
+    return out;
+  };
+  return add(tree);
 };

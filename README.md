@@ -17,6 +17,16 @@ node scripts/install.js
 herdr-app check "$HOME/.config/herdr-app/mods/sandglass"
 ```
 
+The script then offers to bind `ctrl-shift-u` (`cmd-shift-u` on macOS) to show
+and hide the panel, if that key is free; `--keys` adds it without asking and
+`--no-keys` skips it. Editing `keys.json` stops Herdr from adding its own new
+default shortcuts to it, which is why it asks.
+
+Herdr docks a new mod only on a personal layout. On its own layouts (such as
+the default "Herdr" layout), open the palette (`ctrl-shift-p`), run
+"Sandglass" and click **Add to a copy**: the panel switches to a personal
+copy of the layout with Sandglass on the right.
+
 To update, pull and run the script again; it replaces the installed files
 and removes ones the mod no longer ships. Herdr picks up the new files; if the
 panel still shows the old version, reopen it or restart Herdr.

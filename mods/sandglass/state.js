@@ -108,18 +108,6 @@ const byName = (a, b) => {
 
 export const sortProviders = (providers) => providers.toSorted(byName);
 
-const FULL = 99.5;
-
-// Two or more limits that are still full fold into one line; `shown` are the
-// rows to draw and `full` the folded ones.
-export const foldFull = (windows, now) => {
-  const isFull = (w) => w.remaining >= FULL && !hasReset(w, now);
-  const full = windows.filter((w) => isFull(w));
-  return full.length < 2
-    ? { full: [], shown: windows }
-    : { full, shown: windows.filter((w) => !isFull(w)) };
-};
-
 export const cachedProviders = (cached) =>
   Array.isArray(cached?.providers)
     ? cached.providers.filter(

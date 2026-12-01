@@ -1,9 +1,24 @@
 // Copies the mod into Herdr's mods folder ($HERDR_APP_HOME, or
-// ~/.config/herdr-app), replacing the installed copy's shipped files.
+// ~/.config/herdr-app), replacing the installed copy's shipped files, and
+// offers to bind a key that shows and hides the panel.
+//   --keys     add the key without asking
+//   --no-keys  never touch keys.json
 /* eslint-disable security/detect-non-literal-fs-filename -- Paths are this repo and the Herdr app folder. */
-import { cpSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createInterface } from 'node:readline/promises';
+
+import { withToggleKey } from './keys.js';
 
 const NAME = 'sandglass';
 const SOURCE = path.join(import.meta.dirname, '..', 'mods', NAME);
@@ -31,3 +46,53 @@ for (const entry of shipped) {
 process.stdout.write(
   `Installed to ${target}\nRun: herdr-app check "${target}"\n`,
 );
+
+// The toggle key. Herdr stops adding its new default shortcuts to a keys.json
+// once it has been edited, so this asks first.
+const KEY = process.platform === 'darwin' ? 'cmd-shift-u' : 'ctrl-shift-u';
+const YES = /^y(?:es)?$/iu;
+const keysFile = path.join(appHome, 'keys.json');
+
+const askToAdd = async () => {
+  if (process.argv.includes('--no-keys')) return false;
+  if (process.argv.includes('--keys')) return true;
+  if (!process.stdin.isTTY) return false;
+  const prompt = createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
+  const answer = await prompt.question(
+    `Bind ${KEY} to show and hide the panel? This edits keys.json, after which ` +
+      'Herdr no longer adds its own new default shortcuts to it. [y/N] ',
+  );
+  prompt.close();
+  return YES.test(answer.trim());
+};
+
+const addKey = () => {
+  const text = existsSync(keysFile) ? readFileSync(keysFile, 'utf8') : null;
+  const result = withToggleKey(text, KEY);
+  if (result.status === 'added') {
+    // Written beside it, then moved over it, so a failed write can't cut the
+    // user's keys short.
+    const temporary = `${keysFile}.sandglass-tmp`;
+    writeFileSync(temporary, result.text);
+    renameSync(temporary, keysFile);
+    return `Bound ${KEY} to "Toggle Sandglass" in ${keysFile}.`;
+  }
+  if (result.status === 'present') return 'The toggle key is already bound.';
+  if (result.status === 'missing') {
+    return `No keys.json yet: start Herdr once so it writes its defaults, then run this again to bind ${KEY}.`;
+  }
+  if (result.status === 'taken') {
+    return `${KEY} is already bound in keys.json; bind "layout.toggle" with id "sandglass" to another key.`;
+  }
+  return 'keys.json could not be read as JSON; add the key by hand (see the mod README).';
+};
+
+if (await askToAdd()) process.stdout.write(`${addKey()}\n`);
+else {
+  process.stdout.write(
+    `Toggle key not added: run "Toggle Sandglass" from the palette, or bind ${KEY} (see the mod README).\n`,
+  );
+}
