@@ -63,7 +63,10 @@ chip, pace-marked remaining bars and reset countdowns.
   block), `opencode-usage.js` (Node SQLite helper), `find-profiles.js` (lists
   `~/.claude-*` profiles), `antigravity-tier.ps1` (Windows Credential Manager
   and Code Assist tier), `antigravity-tier.js` (macOS Keychain/Linux Secret
-  Service and Code Assist tier), `mod.json`, `refresh.svg`, `codex.svg` (Herdr's
+  Service and Code Assist tier, with `go-keyring.js` decoding the Keychain
+  value), `run-hidden.js` (Windows: runs `agy` with its auto-updater off and a
+  time limit), `sha256.js` (names macOS Claude profiles' Keychain items),
+  `mod.json`, `refresh.svg`, `codex.svg` (Herdr's
   Codex icon without its white tile).
 - Herdr: `View`, `div`/`h_flex`/`v_flex`, `theme()`, `window()`,
   `cx.timer.every`, `cx.spawn`, `checking()`, `knownAgents()`, `layout()`,
@@ -84,7 +87,8 @@ chip, pace-marked remaining bars and reset countdowns.
 - OpenCode Go: `opencode.db` credential or `auth.json` +
   `inference/go/v1/usage`.
 - Antigravity: `agy -p /usage --output-format json`; tier from
-  `loadCodeAssist`.
+  `loadCodeAssist`. A logged-out `agy` ("authentication required" on stderr)
+  shows "Run agy to sign in".
 
 ## Watch out
 
@@ -96,6 +100,14 @@ chip, pace-marked remaining bars and reset countdowns.
   macOS, and Secret Service/token file on Linux. The non-Windows helper needs
   Node; without it, usage still renders without a tier.
 - OpenCode Go needs Node with `node:sqlite`; it falls back to `auth.json`.
+- On Windows, `agy`'s auto-updater starts a detached process that opens a
+  terminal window, so Sandglass runs `agy` through `run-hidden.js` with
+  `AGY_CLI_DISABLE_AUTO_UPDATE=true`. Without Node it runs `agy` directly and
+  the window can flash about every 15 minutes.
+- macOS Claude Code keeps each profile's login in Keychain, not
+  `.credentials.json`: `Claude Code-credentials` for `~/.claude`, and
+  `Claude Code-credentials-<first 8 hex of SHA-256 of the folder>` for others.
+  Those profiles are found by their `.claude.json`.
 - Tokens are never persisted in the panel cache; keep it that way.
 - The tier lookup calls `daily-cloudcode-pa.googleapis.com`, the host `agy`
   itself uses, and sends `agy --version` in its User-Agent (1.5.20 when that
