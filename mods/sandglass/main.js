@@ -286,7 +286,14 @@ const accountLine = (provider, t) => {
         .truncate()
         .text_size(10.5)
         .text_color(t.dim)
-        .tooltip(provider.account ?? 'Stale reading')
+        .tooltip(
+          [
+            provider.account,
+            provider.stale ? (provider.message ?? 'Stale reading') : null,
+          ]
+            .filter(Boolean)
+            .join('\n'),
+        )
         .child(parts.join(' · '));
 };
 
@@ -418,7 +425,8 @@ const compactRow = (provider, { now, pending, t }) => {
         .items_center()
         .child(
           div()
-            .flex_none()
+            .min_w(0)
+            .truncate()
             .text_size(11.5)
             .text_color(t.foreground)
             .child(provider.name),

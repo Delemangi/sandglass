@@ -220,14 +220,19 @@ const claudeNote = (body) => {
     : `Extra usage: ${used} spent`;
 };
 
-// Team and Enterprise seats: "team_standard" stays "Team"; a premium seat
-// ("team_tier_1", "..._premium") becomes "Team Premium".
-const PREMIUM_SEAT = /premium|tier_\d/u;
+// Team and Enterprise seats: "team_standard" stays "Team"; a premium Team
+// seat ("team_tier_1") becomes "Team Premium". Other tiers only count when
+// they say "premium".
+const PREMIUM_TEAM_SEAT = /^team_tier_\d+$/u;
+const PREMIUM_SEAT = /premium/iu;
 
 export const seatPlan = (plan, seatTier) => {
   if (!plan || typeof seatTier !== 'string') return plan;
   if (plan !== 'Team' && plan !== 'Enterprise') return plan;
-  return PREMIUM_SEAT.test(seatTier) ? `${plan} Premium` : plan;
+  const premium =
+    PREMIUM_SEAT.test(seatTier) ||
+    (plan === 'Team' && PREMIUM_TEAM_SEAT.test(seatTier));
+  return premium ? `${plan} Premium` : plan;
 };
 
 export const parseClaude = (body, meta = {}) => {

@@ -473,6 +473,7 @@ test('seatPlan tells premium team seats apart', () => {
   );
   assert.equal(seatPlan('Team', null), 'Team');
   assert.equal(seatPlan('Max', 'team_tier_1'), 'Max');
+  assert.equal(seatPlan('Enterprise', 'enterprise_tier_2'), 'Enterprise');
   assert.equal(
     parseClaude({ subscription_type: 'team' }, { seatTier: 'team_tier_1' })
       .plan,
