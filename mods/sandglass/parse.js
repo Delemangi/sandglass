@@ -408,6 +408,9 @@ const antigravityWindow = (group, bucket) => {
   });
 };
 
+// agy's reply when it has no usable login: "authentication failed or timed out".
+const AUTH_FAILURE = /authenticat/iu;
+
 export const parseAntigravity = (stdout) => {
   const text = asText(stdout);
   if (!text.includes('{')) {
@@ -423,7 +426,13 @@ export const parseAntigravity = (stdout) => {
     };
   }
   if (data.status && data.status !== 'SUCCESS') {
-    return { error: String(data.status), note: null, plan: null, windows: [] };
+    return {
+      error: String(data.status),
+      needsSignIn: AUTH_FAILURE.test(asText(data.error)),
+      note: null,
+      plan: null,
+      windows: [],
+    };
   }
 
   const groups = data.command?.data?.groups ?? data.data?.groups ?? [];
