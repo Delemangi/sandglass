@@ -417,20 +417,22 @@ const runHidden = (replies) => (args) => {
   return typeof reply === 'function' ? reply(rest) : reply;
 };
 
-describe('Antigravity', () => {
-  const usage = JSON.stringify({
-    command: {
-      data: {
-        groups: [
-          {
-            buckets: [{ remaining_fraction: 0.4, window: 'weekly' }],
-            name: 'Gemini',
-          },
-        ],
-      },
+const agyUsage = JSON.stringify({
+  command: {
+    data: {
+      groups: [
+        {
+          buckets: [{ remaining_fraction: 0.4, window: 'weekly' }],
+          name: 'Gemini',
+        },
+      ],
     },
-    status: 'SUCCESS',
-  });
+  },
+  status: 'SUCCESS',
+});
+
+describe('Antigravity', () => {
+  const usage = agyUsage;
 
   test('combines the CLI usage with the tier helper', async () => {
     const host = fakeHost({
@@ -617,6 +619,52 @@ describe('Antigravity', () => {
   });
 });
 
+describe('Antigravity tier lookup', () => {
+  // agy renews an expired login while it answers; the lookup reads it after.
+  test('the tier is looked up only after agy reported usage', async () => {
+    let answered = false;
+    let lookedUpEarly = false;
+    const host = fakeHost({
+      commands: {
+        agy: (args) =>
+          args.includes('/usage')
+            ? new Promise((resolve) => {
+                setTimeout(() => {
+                  answered = true;
+                  resolve({ code: 0, stdout: agyUsage });
+                }, 20);
+              })
+            : { code: 0, stdout: 'agy 1.6.2' },
+        powershell: () => {
+          lookedUpEarly = !answered;
+          return { code: 0, stdout: '{"tierId":"g1-pro-tier"}' };
+        },
+      },
+    });
+    const result = await createCollectors(host).collectAntigravity();
+    assert.equal(result.plan, 'Pro');
+    assert.equal(lookedUpEarly, false);
+  });
+
+  test('a signed-out agy does not look up the tier', async () => {
+    const host = fakeHost({
+      commands: {
+        agy: {
+          code: 1,
+          stderr: 'Error: authentication required.',
+          stdout: '',
+        },
+        powershell: { code: 0, stdout: '{"tierId":"g1-pro-tier"}' },
+      },
+    });
+    await createCollectors(host).collectAntigravity();
+    assert.equal(
+      host.calls.exec.some(([command]) => command === 'powershell'),
+      false,
+    );
+  });
+});
+
 test('collectAll skips Antigravity on quick refreshes and drops absent providers', async () => {
   const host = fakeHost({
     files: claudeLogin(),
@@ -632,6 +680,38 @@ test('collectAll skips Antigravity on quick refreshes and drops absent providers
   assert.equal(
     host.calls.exec.some(([command]) => command === 'agy'),
     false,
+  );
+});
+
+test('collectAll reports which providers it asks and each one as it answers', async () => {
+  const host = fakeHost({
+    files: claudeLogin(),
+    replies: { [CLAUDE_URL]: json(200, claudeUsage) },
+  });
+  const events = [];
+  const { providers } = await createCollectors(host).collectAll({
+    onResult: (program, cards) => {
+      events.push([program, cards.map((p) => p.id)]);
+    },
+    onStart: (programs) => {
+      events.push(['start', programs]);
+    },
+    slow: false,
+  });
+  assert.deepEqual(events[0], [
+    'start',
+    ['claude', 'codex', 'copilot', 'cursor', 'opencode'],
+  ]);
+  assert.deepEqual(events.slice(1).toSorted(), [
+    ['claude', ['claude']],
+    ['codex', []],
+    ['copilot', []],
+    ['cursor', []],
+    ['opencode', []],
+  ]);
+  assert.deepEqual(
+    providers.map((p) => p.id),
+    ['claude'],
   );
 });
 

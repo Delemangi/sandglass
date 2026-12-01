@@ -45,6 +45,20 @@ export const mergeProviders = (previous, list, { now, slow }) => {
   return merged;
 };
 
+// Merges one provider's new cards (`program` is its Herdr program key) and
+// leaves every other provider's cards as they are.
+export const mergeProgram = (previous, list, { program, ...options }) => {
+  const mine = (p) => p.program === program;
+  return [
+    ...previous.filter((p) => !mine(p)),
+    ...mergeProviders(
+      previous.filter((p) => mine(p)),
+      list,
+      options,
+    ),
+  ];
+};
+
 export const isStale = (at, now) => at > 0 && now - at > STALE_AFTER_MS;
 
 export const staleCount = (providers) =>

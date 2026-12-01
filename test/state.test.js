@@ -6,6 +6,7 @@ import {
   isStale,
   KEEP_MISSING_MS,
   levelOf,
+  mergeProgram,
   mergeProviders,
   pace,
   sortProviders,
@@ -24,6 +25,39 @@ const provider = (id, overrides = {}) => ({
   updatedAt: NOW - 60_000,
   windows: [{ id: `${id}:w`, remaining: 50, resetsAt: null }],
   ...overrides,
+});
+
+describe('mergeProgram', () => {
+  const claude = provider('claude', { program: 'claude' });
+  const profile = provider('claude-2', { program: 'claude' });
+  const codex = provider('codex', { program: 'codex' });
+
+  test("replaces one provider's cards and keeps the others", () => {
+    const fresh = provider('claude', { program: 'claude', updatedAt: NOW });
+    const merged = mergeProgram([claude, codex], [fresh], {
+      now: NOW,
+      program: 'claude',
+      slow: true,
+    });
+    assert.deepEqual(merged, [codex, fresh]);
+  });
+
+  test('a profile missing from the new cards is kept, marked stale', () => {
+    const fresh = provider('claude', { program: 'claude', updatedAt: NOW });
+    const merged = mergeProgram([claude, profile, codex], [fresh], {
+      now: NOW,
+      program: 'claude',
+      slow: true,
+    });
+    assert.deepEqual(
+      merged.map((p) => [p.id, p.stale]),
+      [
+        ['codex', false],
+        ['claude', false],
+        ['claude-2', true],
+      ],
+    );
+  });
 });
 
 describe('mergeProviders', () => {
