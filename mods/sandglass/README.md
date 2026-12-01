@@ -95,7 +95,7 @@ opened as a dialog has no props, so it shows the profiles found on its own.
 | Claude Code | `.credentials.json` in `~/.claude`, each `~/.claude-*` profile and folders from the settings; on macOS the Keychain (`Claude Code-credentials`, or with `-<first 8 hex of the folder's SHA-256>` for other profiles); cached `.claude.json` | `GET https://api.anthropic.com/api/oauth/usage` |
 | Codex | `auth.json` in `~/.codex`, each `~/.codex-*` profile and folders from the settings | `GET https://chatgpt.com/backend-api/wham/usage` |
 | GitHub Copilot | `github-copilot/apps.json` (`%LOCALAPPDATA%`, `~/Library/Application Support`, `~/.config`), `gh` hosts, or `gh auth token` | `GET https://api.github.com/copilot_internal/user` |
-| Cursor | `Cursor/auth.json` (`%APPDATA%`, `~/Library/Application Support`, `~/.config`) or `~/.cursor/auth.json` | `POST https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage` |
+| Cursor | `Cursor/auth.json` (`%APPDATA%`, `~/Library/Application Support`, `~/.config`) or `~/.cursor/auth.json`; the Cursor CLI's own login from `%APPDATA%\Cursor\auth.dpapi` (Windows, via a PowerShell helper), the Keychain (macOS) or the Secret Service (Linux) | `POST https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage` |
 | OpenCode Go | `opencode.db` credential table or `auth.json` in XDG, `%LOCALAPPDATA%`, `~/Library/Application Support`, or `~/.config` | `GET https://opencode.ai/inference/go/v1/usage` |
 | Antigravity | its own `agy` login; tier from Code Assist `loadCodeAssist` on Windows, macOS and Linux | `agy -p /usage --output-format json` |
 
@@ -108,9 +108,12 @@ opened as a dialog has no props, so it shows the profiles found on its own.
   yourself still updates. Without Node, `agy` runs directly and that window
   can still flash about every 15 minutes.
 - **macOS**: Claude via Keychain; Antigravity tier via Keychain and the bundled
-  Node helper; Copilot/Cursor use their Application Support files.
+  Node helper; Copilot uses its Application Support files; Cursor its
+  Application Support file or the Cursor CLI's Keychain item.
 - **Linux**: Claude from its credentials file; Antigravity tier via Secret
-  Service or its token file and the Node helper.
+  Service or its token file and the Node helper; Cursor from its file or,
+  when the Cursor CLI moved its login there, the Secret Service
+  (`secret-tool`).
 - `agy`, `node` and `gh` are looked up on `PATH` with common install-path
   fallbacks. OpenCode Go and the non-Windows Antigravity tier need Node.js.
 
