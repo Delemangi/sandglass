@@ -57,7 +57,7 @@ export const collect = async (ctx) => {
     base: provider.id,
     extra: ctx.settings().codex,
     folder: FOLDER,
-    loginFile: 'auth.json',
+    markers: ['auth.json'],
   });
   const named = profiles.length > 1;
   return Promise.all(

@@ -20,11 +20,12 @@ const idFor = (base, folder) => {
 };
 
 // Herdr mods cannot list folders, so a Node helper does; without Node, the
-// likely names (`<folder>`, `<folder>-2` to `-9`) are checked directly.
-const discoverFolders = async (ctx, { folder, loginFile }) => {
+// likely names (`<folder>`, `<folder>-2` to `-9`) are checked directly. A
+// folder counts when it holds one of `markers` (its login file first).
+const discoverFolders = async (ctx, { folder, markers }) => {
   const result = await ctx.runFirst(
     nodeCommands(ctx),
-    [ctx.helper('find-profiles.js'), folder, loginFile],
+    [ctx.helper('find-profiles.js'), folder, ...markers],
     { timeout: 10_000 },
   );
   const listed = result?.code === 0 ? parseJsonReply(result.stdout) : null;
@@ -36,9 +37,12 @@ const discoverFolders = async (ctx, { folder, loginFile }) => {
     ...Array.from({ length: 8 }, (_, i) => `${folder}-${i + 2}`),
   ];
   const found = await Promise.all(
-    likely.map(async (name) =>
-      (await ctx.readText(ctx.inHome(name, loginFile))) ? name : null,
-    ),
+    likely.map(async (name) => {
+      for (const marker of markers) {
+        if (await ctx.readText(ctx.inHome(name, marker))) return name;
+      }
+      return null;
+    }),
   );
   return found.filter(Boolean);
 };
@@ -46,9 +50,9 @@ const discoverFolders = async (ctx, { folder, loginFile }) => {
 // Every profile to read: the default folder, siblings with a login, and the
 // settings' folders (which can also label a found one). Each has `dir`, `id`
 // and, from the settings, `label`; the default one has `isDefault`.
-export const findProfiles = async (ctx, { base, extra, folder, loginFile }) => {
+export const findProfiles = async (ctx, { base, extra, folder, markers }) => {
   const folders = await ctx.remember(`${base}-profiles`, PROFILES_TTL_MS, () =>
-    discoverFolders(ctx, { folder, loginFile }),
+    discoverFolders(ctx, { folder, markers }),
   );
   const profiles = [{ dir: ctx.inHome(folder), isDefault: true }];
   const found = folders ?? [];

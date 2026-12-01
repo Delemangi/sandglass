@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { describe, test } from 'node:test';
 
 import {
@@ -705,7 +706,56 @@ const teamSeat = (name) => ({
   },
 });
 
+// The Keychain item macOS Claude Code keeps a non-default profile's login in.
+const keychainServiceFor = (dir) =>
+  `Claude Code-credentials-${createHash('sha256').update(dir).digest('hex').slice(0, 8)}`;
+
 describe('Claude profiles', () => {
+  test('on macOS, each profile login is read from its own Keychain item', async () => {
+    const logins = {
+      'Claude Code-credentials': profileLogin('one'),
+      [keychainServiceFor('C:/Users/me/.claude-2')]: profileLogin('two'),
+    };
+    const host = profileHost({
+      host: {
+        commands: {
+          '/usr/bin/security': (args) => {
+            const login = logins[args[args.indexOf('-s') + 1]];
+            return login
+              ? { code: 0, stdout: JSON.stringify(login) }
+              : { code: 44, stdout: '' };
+          },
+          // find-profiles.js is asked for the Keychain-era marker too.
+          node: (args) => {
+            assert.deepEqual(args.slice(1), [
+              '.claude',
+              '.credentials.json',
+              '.claude.json',
+            ]);
+            return { code: 0, stdout: '{"profiles":[".claude-2"]}' };
+          },
+        },
+        platform: 'macos',
+      },
+    });
+    // No login files: Claude Code moved them into Keychain.
+    const read = host.readTextFile;
+    host.readTextFile = (file) =>
+      file.endsWith('.credentials.json') ? Promise.resolve(null) : read(file);
+    const cards = await createCollectors(host).collectClaude();
+    assert.deepEqual(
+      cards.map((c) => [c.id, c.status]),
+      [
+        ['claude', 'ok'],
+        ['claude-2', 'ok'],
+      ],
+    );
+    assert.deepEqual(
+      host.calls.fetch.map((c) => c.options.headers.Authorization).toSorted(),
+      ['Bearer one', 'Bearer two'],
+    );
+  });
+
   test('each profile gets its own named card and request', async () => {
     const host = profileHost();
     const cards = await createCollectors(host).collectClaude();
