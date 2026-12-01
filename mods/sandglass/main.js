@@ -597,10 +597,11 @@ export default class AgentUsage extends View {
           }
           this.at = now;
         }
-        this.saveCache();
       } catch {
         // Keep the last reading; the next poll tries again.
       } finally {
+        // Also keeps the cards that answered before a failure.
+        this.saveCache();
         this.loading = false;
         this.pending = new Set();
         later.notify();
