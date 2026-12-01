@@ -38,3 +38,62 @@ jobs:
 
       - name: Validate
         run: npm run validate
+
+  # The oldest Node the package supports (engines in package.json).
+  node-24:
+    name: Test (${{ matrix.os }}, Node 24)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install Dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Validate
+        run: npm run validate
+
+  # Loads the mod in Herdr's own QuickJS runtime, which the Node tests can't.
+  herdr-check:
+    name: Herdr check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      # The latest release, over HTTPS only and checked against the
+      # manifest's SHA-256, like Herdr's own installer does.
+      - name: Download Herdr
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          base=https://releases.herdr.dev/app
+          fetch() { curl --proto '=https' --tlsv1.2 -fsSL "$@"; }
+          fetch "$base/latest.json" -o latest.json
+          url=$(jq -r '.targets["linux-x86_64"].url' latest.json)
+          sha=$(jq -r '.targets["linux-x86_64"].sha256' latest.json)
+          case "$url" in "$base"/*) ;; *) echo "unexpected download URL: $url" >&2; exit 1 ;; esac
+          fetch "$url" -o herdr-app.tar.gz
+          echo "$sha  herdr-app.tar.gz" | sha256sum -c -
+          mkdir herdr && tar -xzf herdr-app.tar.gz -C herdr
+
+      - name: Check the mod
+        env:
+          HERDR_APP: ${{ runner.temp }}/herdr/herdr-app/herdr-app
+          HERDR_APP_HOME: ${{ runner.temp }}/herdr-home
+        # Exits 1 when the mod fails to load.
+        run: '"$HERDR_APP" check mods/sandglass'
