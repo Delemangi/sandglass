@@ -9,8 +9,11 @@ chip, pace-marked remaining bars and reset countdowns.
 
 ## What you see
 
-- A 42 px header: “Usage”, the last-refresh label or “N stale”, and a refresh
-  button.
+- A 42 px header: “Usage”, the last-refresh label or “N stale”, a refresh
+  button, and a hide button (a close button when open as a dialog).
+- When the shown layout has no Sandglass block (the dialog on Herdr's own
+  layouts), a notice with **Add to a copy** (shipped layouts: `layout.clone`
+  to `<name>-sandglass`, then add the block) or **Add to layout**.
 - A scrollable stack of cards, sorted by provider name, then account:
   Antigravity, Claude, Codex, Copilot, Cursor, OpenCode Go. Cards with only a
   problem to report (a login to refresh) come last.
@@ -21,10 +24,10 @@ chip, pace-marked remaining bars and reset countdowns.
   Claude team (and the person, when several seats share it) or email, the
   Codex email (with its folder when there are several logins), the GitHub
   username, the Cursor CLI's email. A card without a reading shows its problem
-  as one amber line there. Two or more limits that are still full fold into
-  one line ("3 more limits full"; hover lists them). The chip is green above
-  45%, amber to 20%, and red-outlined at 20% or below. During a refresh, a spinner shows on each card whose provider is
-  still being read; a card updates as soon as its own provider answers.
+  as one amber line there. Every limit gets its own row. The chip is green
+  above 45%, amber to 20%, and red-outlined at 20% or below. During a refresh,
+  a spinner shows on each card whose provider is still being read; a card
+  updates as soon as its own provider answers.
 - Each limit row: short label, 5 px bar, pace tick, `N% left`, and a reset
   countdown. Hovering the bar or percentage shows the absolute reset time and
   how much of the window has elapsed.
@@ -43,8 +46,9 @@ chip, pace-marked remaining bars and reset countdowns.
   rate-limit pauses.
 - Clicking a card opens the provider's usage page in the browser (Claude,
   Codex, Copilot, Cursor and OpenCode; Antigravity has none).
-- "Toggle Sandglass" in the palette, and `ctrl-shift-u` from `keys.json`, run
-  `layout.toggle {id: "sandglass"}`.
+- "Toggle Sandglass" in the palette, and `ctrl-shift-u` (`cmd-shift-u` on
+  macOS) from `keys.json`, run `layout.toggle {id: "sandglass"}`. The install
+  script offers to add that key when it is free.
   On load the mod renames its own layout block to `sandglass` (via
   `layout.set`) when Herdr docked it under a generated id.
 - A provider that answers 429 keeps its last good values, is marked stale, and

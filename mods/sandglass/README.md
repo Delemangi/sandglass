@@ -5,8 +5,7 @@ Codex, GitHub Copilot, Cursor, OpenCode Go and Antigravity. Percentages are
 **remaining**, with each limit's reset countdown and a pace mark showing where
 an even burn would be. Cards are sorted by provider, then account; each has an
 icon tile, the provider's name, a plan badge, the tightest-limit chip and a dim
-second row naming the account. Two or more limits that are still full fold
-into one line.
+second row naming the account, then one row per limit.
 
 It reads the logins those CLIs already store, asks each provider's usage
 endpoint, and renders the answer with Herdr's own theme. Tokens are never
@@ -27,8 +26,12 @@ authoritative API for the installed version; older versions may lack some
 calls.
 
 On a personal layout, Herdr docks the panel on the right, 300 px wide, the
-first time it sees the folder. Shipped layouts never dock mods; to place it
-yourself, add this block to the `work-body` row of your layout (after the
+first time it sees the folder. Shipped layouts never dock mods: there, run
+"Sandglass" from the command palette and click **Add to a copy** (or **Add to
+layout** on a personal layout without the panel). For a shipped layout this
+makes a personal copy named `<layout>-sandglass`, switches to it and adds the
+panel; Herdr doesn't update copies of its layouts. To place it yourself
+instead, add this block to the `work-body` row of your layout (after the
 existing `panel` block, so it stays on the far right):
 
 ```json
@@ -45,9 +48,10 @@ existing `panel` block, so it stays on the far right):
 }
 ```
 
-"Toggle Sandglass" in the command palette (`ctrl-shift-p`) shows or hides the
-panel, as does `ctrl-shift-u` when installed through Herdr's agent (the repo's
-`keys.json`). To bind it yourself, add
+The hide button in the panel's header hides it. "Toggle Sandglass" in the
+command palette (`ctrl-shift-p`) shows or hides the panel, as does
+`ctrl-shift-u` (`cmd-shift-u` on macOS) when the install script or Herdr's
+agent added it (the repo's `keys.json`). To bind it yourself, add
 `"ctrl-shift-u": { "command": "layout.toggle", "args": { "id": "sandglass" } }`
 to `global` in `~/.config/herdr-app/keys.json`. The
 mod gives its block that id the first time it runs. "Sandglass" in the palette

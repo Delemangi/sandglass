@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { withBlockId } from '../mods/sandglass/layout.js';
+import {
+  copyName,
+  hasBlock,
+  isShipped,
+  withBlockAdded,
+  withBlockId,
+} from '../mods/sandglass/layout.js';
 
 const tree = (blockId, extra = []) => ({
   children: [
@@ -45,4 +51,66 @@ test('a floating block is found too', () => {
     'sandglass',
   );
   assert.equal(after.floating[0].id, 'sandglass');
+});
+
+// Herdr's shipped main layout, cut down to the nodes that matter here.
+const mainLayout = () => ({
+  children: [
+    { id: 'sidebar', type: 'column' },
+    {
+      children: [
+        { content: { mod: 'tabs' }, id: 'tabs', type: 'block' },
+        {
+          children: [
+            { id: 'main', type: 'block' },
+            { id: 'panel', type: 'column' },
+          ],
+          id: 'work-body',
+          type: 'row',
+        },
+      ],
+      id: 'work',
+      type: 'column',
+    },
+  ],
+  id: 'root',
+  type: 'row',
+});
+
+test('the panel is added at the right end of the work row', () => {
+  const after = withBlockAdded(mainLayout(), 'sandglass', 'sandglass');
+  const row = after.children[1].children[1];
+  assert.deepEqual(
+    row.children.map((node) => node.id),
+    ['main', 'panel', 'sandglass'],
+  );
+  assert.deepEqual(row.children[2].content, { mod: 'sandglass' });
+  assert.equal(hasBlock(after, 'sandglass'), true);
+});
+
+test('a layout with the panel, or with the id taken, is left alone', () => {
+  const docked = withBlockAdded(mainLayout(), 'sandglass', 'sandglass');
+  assert.equal(withBlockAdded(docked, 'sandglass', 'sandglass'), null);
+  const taken = mainLayout();
+  taken.children[0].id = 'sandglass';
+  assert.equal(withBlockAdded(taken, 'sandglass', 'sandglass'), null);
+});
+
+test('without a work-body row, the row holding the terminals is used', () => {
+  const layout = {
+    children: [
+      { id: 'side', type: 'column' },
+      { id: 'term', type: 'block' },
+    ],
+    id: 'top',
+    type: 'row',
+  };
+  const after = withBlockAdded(layout, 'sandglass', 'sandglass');
+  assert.equal(after.children.at(-1).id, 'sandglass');
+});
+
+test("only Herdr's own layouts need a personal copy", () => {
+  assert.equal(isShipped('main'), true);
+  assert.equal(isShipped('main-panels'), false);
+  assert.equal(copyName('main'), 'main-sandglass');
 });

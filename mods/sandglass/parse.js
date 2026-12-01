@@ -604,7 +604,6 @@ export const parseAntigravity = (stdout) => {
     }
   }
 
-  // The panel folds limits that are all full into one line itself.
   return { note: null, plan: null, windows };
 };
 

@@ -3,22 +3,31 @@ import { div, image, svg, View } from 'gpui-kit';
 import {
   appHome,
   checking,
+  closeOverlay,
   exec,
+  props as herdrProps,
   home,
   knownAgents,
   layout,
+  layouts,
   readTextFile,
   run,
+  shared,
   theme,
   window,
 } from 'herdr';
 
 import { ago, resetIn, stamp } from './format.js';
-import { withBlockId } from './layout.js';
+import {
+  copyName,
+  hasBlock,
+  isShipped,
+  withBlockAdded,
+  withBlockId,
+} from './layout.js';
 import { createCollectors, usageUrlOf } from './providers/index.js';
 import {
   cachedProviders,
-  foldFull,
   isStale,
   levelOf,
   mergeProgram,
@@ -34,7 +43,14 @@ const SLOW_EVERY_MS = 10 * 60 * 1_000;
 const COMPACT_WIDTH = 260;
 // Herdr's built-in spinner, shared by its own mods.
 const SPINNER_ICON = 'mods/workspace-chrome/spinner.svg';
+const HIDE_ICON = 'mods/workspace-chrome/panel-right.svg';
+const CLOSE_ICON = 'mods/workspace-chrome/x.svg';
 const REFRESH_ICON = 'mods/sandglass/refresh.svg';
+const MOD = 'sandglass';
+const BLOCK_ID = 'sandglass';
+// How long to wait for a cloned layout to become the shown one.
+const SWITCH_WAIT_MS = 3_000;
+const SWITCH_STEP_MS = 100;
 
 // The layout block's props (see readSettings in context.js).
 const block = { props: null };
@@ -56,11 +72,54 @@ const isHidden = () => window()?.visible === false;
 // Gives this mod's layout block the id "Toggle Sandglass" toggles.
 const nameBlock = () => {
   try {
-    const renamed = withBlockId(layout(), 'sandglass', 'sandglass');
+    const renamed = withBlockId(layout(), MOD, BLOCK_ID);
     if (renamed) run('layout.set', { layout: renamed });
   } catch {
     // The toggle then needs the id set by hand; the panel still works.
   }
+};
+
+// Whether the shown layout has the panel; when that can't be read, it is
+// assumed to, so nothing is offered.
+const isDocked = () => {
+  try {
+    return hasBlock(layout(), MOD);
+  } catch {
+    return true;
+  }
+};
+
+const shownLayout = () => String(shared('layout') ?? '');
+
+const waitForLayout = async (later, name) => {
+  for (let waited = 0; waited < SWITCH_WAIT_MS; waited += SWITCH_STEP_MS) {
+    if (shownLayout() === name) return true;
+    await later.sleep(SWITCH_STEP_MS);
+  }
+  return shownLayout() === name;
+};
+
+// Adds the panel to the shown layout. Herdr's own layouts can't take a new
+// block, so for those it switches to a personal copy first, made once.
+const addToLayout = (cx, overlay) => {
+  const name = shownLayout();
+  cx.spawn(async (later) => {
+    try {
+      if (isShipped(name)) {
+        const copy = copyName(name);
+        if (layouts().includes(copy)) run('layout.switch', { name: copy });
+        else run('layout.clone', { as: copy, name });
+        if (!(await waitForLayout(later, copy))) return;
+      }
+      const added = withBlockAdded(layout(), MOD, BLOCK_ID);
+      if (added) run('layout.set', { layout: added });
+      if (overlay) closeOverlay(overlay);
+    } catch {
+      // The README's layout block still works by hand.
+    } finally {
+      later.notify();
+    }
+  });
 };
 
 const OPENERS = {
@@ -297,19 +356,6 @@ const accountLine = (provider, t) => {
         .child(parts.join(' · '));
 };
 
-// Full limits folded into one line; hovering lists them.
-const fullLine = ({ allFull, full, id }, t) =>
-  div()
-    .id(`usage-full-${id}`)
-    .text_size(10)
-    .text_color(allFull ? t.ansi2 : t.dim)
-    .tooltip(full.map((w) => w.label).join('\n'))
-    .child(
-      allFull
-        ? `All ${full.length} limits full`
-        : `${full.length} more limits full`,
-    );
-
 const cardHeader = (provider, { now, pending, t }) => {
   const tight = chip(provider, t, now);
   const account = accountLine(provider, t);
@@ -352,7 +398,6 @@ const cardHeader = (provider, { now, pending, t }) => {
 
 const card = (provider, view) => {
   const { t } = view;
-  const { full, shown } = foldFull(provider.windows, view.now);
   return vFlex()
     .id(`usage-card-${provider.id}`)
     .p(10)
@@ -369,16 +414,11 @@ const card = (provider, view) => {
     )
     .when(provider.stale, (el) => el.opacity(0.82))
     .child(cardHeader(provider, view))
-    .when(shown.length > 0, (el) =>
+    .when(provider.windows.length > 0, (el) =>
       el.child(
         vFlex()
           .gap(6)
-          .children(shown.map((w) => windowRow(w, view))),
-      ),
-    )
-    .when(full.length > 0, (el) =>
-      el.child(
-        fullLine({ allFull: shown.length === 0, full, id: provider.id }, t),
+          .children(provider.windows.map((w) => windowRow(w, view))),
       ),
     )
     .when(provider.stale, (el) =>
@@ -497,6 +537,51 @@ export default class AgentUsage extends View {
       .children(sortProviders(this.providers).map((p) => compactRow(p, view)));
   }
 
+  // Shown when the shown layout has no Sandglass panel: adds one.
+  dockNotice(t) {
+    if (isDocked()) return null;
+    const name = shownLayout();
+    const shipped = isShipped(name);
+    return hFlex()
+      .flex_none()
+      .mx(10)
+      .mt(10)
+      .p(8)
+      .gap(8)
+      .items_center()
+      .rounded(6)
+      .bg(t.raised)
+      .border(1)
+      .border_color(t.border)
+      .child(
+        div()
+          .flex_1()
+          .min_w(0)
+          .text_size(10.5)
+          .text_color(t.muted)
+          .child('This layout has no Sandglass panel.'),
+      )
+      .child(
+        div()
+          .id('usage-dock')
+          .flex_none()
+          .px(8)
+          .py(4)
+          .rounded(5)
+          .bg(t.solid)
+          .text_color(t.solid_foreground)
+          .text_size(10.5)
+          .hover((s) => s.opacity(0.85))
+          .tooltip(
+            shipped
+              ? `Herdr's own layouts can't be changed, so this switches to a personal copy, "${copyName(name)}", with the panel on the right. Herdr doesn't update copies.`
+              : 'Adds the panel on the right of this layout.',
+          )
+          .on_click((_event, later) => addToLayout(later, this.overlay))
+          .child(shipped ? 'Add to a copy' : 'Add to layout'),
+      );
+  }
+
   footer(t, now, narrow) {
     const stale = isStale(this.at, now);
     const muted = this.loading || this.providers.length === 0;
@@ -532,6 +617,7 @@ export default class AgentUsage extends View {
   header(t, now) {
     const stale = isStale(this.at, now);
     const count = staleCount(this.providers);
+    const hide = this.hideButton(t);
     return hFlex()
       .h(42)
       .px(12)
@@ -573,7 +659,8 @@ export default class AgentUsage extends View {
               ? svg(SPINNER_ICON).size(13).spin(900)
               : svg(REFRESH_ICON).size(13),
           ),
-      );
+      )
+      .when(Boolean(hide), (el) => el.child(hide));
   }
 
   headerLabel(count, now) {
@@ -582,8 +669,37 @@ export default class AgentUsage extends View {
     return this.at ? ago(this.at, now) : 'waiting';
   }
 
+  // Hides the docked panel (the shortcut or "Toggle Sandglass" brings it
+  // back), or closes the dialog.
+  hideButton(t) {
+    if (!this.overlay && !isDocked()) return null;
+    return div()
+      .id('usage-hide')
+      .size(22)
+      .flex_none()
+      .flex()
+      .items_center()
+      .justify_center()
+      .rounded(5)
+      .text_color(t.dim)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(
+        this.overlay
+          ? 'Close'
+          : 'Hide the panel (bring it back with "Toggle Sandglass")',
+      )
+      .on_click(() => {
+        if (this.overlay) closeOverlay(this.overlay);
+        else run('layout.hide', { id: BLOCK_ID });
+      })
+      .child(svg(this.overlay ? CLOSE_ICON : HIDE_ICON).size(13));
+  }
+
   init(props, cx) {
-    if (props && typeof props === 'object') block.props = props;
+    const given = props ?? herdrProps();
+    if (given && typeof given === 'object') block.props = given;
+    // Set when the panel is open as a dialog (palette → "Sandglass").
+    this.overlay = typeof given?.overlay === 'string' ? given.overlay : null;
     this.width = 300;
     this.providers = [];
     this.at = 0;
@@ -694,6 +810,7 @@ export default class AgentUsage extends View {
         later.notify();
       })
       .child(this.header(t, now))
+      .when(!narrow && !isDocked(), (el) => el.child(this.dockNotice(t)))
       .child(narrow ? this.compact(view) : this.body(view))
       .child(this.footer(t, now, narrow));
   }
