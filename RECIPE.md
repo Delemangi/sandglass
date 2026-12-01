@@ -73,8 +73,8 @@ chip, pace-marked remaining bars and reset countdowns.
   `context.js` (machine access, 429 cooldowns), `parse.js` (pure response
   parsers), `format.js` (countdowns and stamps), `layout.js` (names the mod's
   block, or adds it to a layout without one), `opencode-usage.js` (Node
-  SQLite helper), `find-profiles.js` (lists `~/.claude-*` profiles), `antigravity-tier.ps1` (Windows Credential Manager
-  and Code Assist tier), `cursor-usage.ps1` (Windows: the Cursor CLI's
+  SQLite helper), `find-profiles.js` (lists `~/.claude-*` profiles),
+  `antigravity-tier.ps1` (Windows Credential Manager and Code Assist tier), `cursor-usage.ps1` (Windows: the Cursor CLI's
   encrypted login, its usage and plan name), `antigravity-tier.js` (macOS
   Keychain/Linux Secret Service and Code Assist tier, with `go-keyring.js`
   decoding the Keychain value), `run-hidden.js` (Windows: runs `agy` with its
