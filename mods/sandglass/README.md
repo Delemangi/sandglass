@@ -137,16 +137,19 @@ pauses for five minutes instead of retrying every poll.
 
 ## Notes
 
-- Copilot reports `premium_interactions`; unlimited chat/completion lanes are
-  hidden. A negative remaining count is shown as "Over quota".
+- Copilot reports `premium_interactions`, with the request count left
+  ("212 of 300 left"); unlimited chat/completion lanes are hidden. A negative
+  remaining count is shown as "Over quota".
 - Cursor shows the included-request percentage, plus the Auto and API windows
   when they have been used. If its local token has expired, sign in to Cursor
   (or run `agent login` if the CLI is installed); the panel shows "Sign in to
   Cursor" until then.
 - Claude shows every window the endpoint reports, including model-scoped
-  weekly limits.
+  weekly limits. Hovering a model's row shows how much of the weekly limit
+  that model may use; hovering Weekly shows what each surface (Claude Code,
+  chats) used. When extra usage is on, the card shows the amount spent.
 - Codex shows the 5-hour/weekly windows (and any additional rate limits) plus
-  available reset credits.
+  available reset credits, and names any model the account cannot use now.
 - OpenCode Go shows its rolling 5-hour, weekly and monthly meters.
 - Antigravity shows the Gemini and Claude/GPT groups separately. Its plan tier
   (Free, Pro or Ultra) comes from the Antigravity login in Windows Credential
