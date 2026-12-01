@@ -540,6 +540,32 @@ describe('Antigravity', () => {
     assert.equal(result.windows[0].remaining, 40);
   });
 
+  test('once Node has answered, a failed helper run never starts agy directly', async () => {
+    let helperRuns = 0;
+    const host = fakeHost({
+      commands: {
+        agy: { code: 0, stdout: usage },
+        node: (args) => {
+          helperRuns += 1;
+          // The first refresh's runs (usage and version) answer; later ones
+          // fail as a Herdr timeout would.
+          return helperRuns <= 2
+            ? runHidden({ agy: { code: 0, stdout: usage } })(args)
+            : null;
+        },
+        powershell: { code: 0, stdout: '{"tierId":"free-tier"}' },
+      },
+    });
+    const collectors = createCollectors(host);
+    const first = await collectors.collectAntigravity();
+    assert.equal(first.status, 'ok');
+    assert.equal(await collectors.collectAntigravity(), null);
+    assert.equal(
+      host.calls.exec.some(([command]) => command === 'agy'),
+      false,
+    );
+  });
+
   test('no agy behind the helper means no card', async () => {
     const host = fakeHost({ commands: { node: runHidden({}) } });
     assert.equal(await createCollectors(host).collectAntigravity(), null);

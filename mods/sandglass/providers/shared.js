@@ -25,6 +25,9 @@ const NOT_STARTED = 127;
 // Herdr waits this much longer than run-hidden.js, so the helper ends a slow
 // program (and what it started) itself, and a null result means no Node.
 const HELPER_MARGIN_MS = 5_000;
+// Collectors whose Node helper has answered at least once: a later null is a
+// failed run, not a missing Node, so the program is not run directly then.
+const nodeAnswered = new WeakSet();
 
 // Like ctx.runFirst: runs the first of `commands` that starts. On Windows it
 // goes through run-hidden.js, which sets the `env` variables and gives it a
@@ -48,7 +51,12 @@ export const runHidden =
         [ctx.helper('run-hidden.js'), ...helperArgs, command, ...args],
         helperOptions,
       );
-      if (!result) return ctx.runFirst(commands, args, options);
+      if (!result) {
+        return nodeAnswered.has(ctx)
+          ? null
+          : ctx.runFirst(commands, args, options);
+      }
+      nodeAnswered.add(ctx);
       if (result.code !== NOT_STARTED) return result;
     }
     return null;
