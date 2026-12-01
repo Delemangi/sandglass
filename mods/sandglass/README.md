@@ -92,7 +92,7 @@ opened as a dialog has no props, so it shows the profiles found on its own.
 
 | Provider | Login read | Usage request |
 |---|---|---|
-| Claude Code | `.credentials.json` in `~/.claude`, each `~/.claude-*` profile and folders from the settings; macOS Keychain `Claude Code-credentials` for the default profile; cached `.claude.json` | `GET https://api.anthropic.com/api/oauth/usage` |
+| Claude Code | `.credentials.json` in `~/.claude`, each `~/.claude-*` profile and folders from the settings; on macOS the Keychain (`Claude Code-credentials`, or with `-<first 8 hex of the folder's SHA-256>` for other profiles); cached `.claude.json` | `GET https://api.anthropic.com/api/oauth/usage` |
 | Codex | `auth.json` in `~/.codex`, each `~/.codex-*` profile and folders from the settings | `GET https://chatgpt.com/backend-api/wham/usage` |
 | GitHub Copilot | `github-copilot/apps.json` (`%LOCALAPPDATA%`, `~/Library/Application Support`, `~/.config`), `gh` hosts, or `gh auth token` | `GET https://api.github.com/copilot_internal/user` |
 | Cursor | `Cursor/auth.json` (`%APPDATA%`, `~/Library/Application Support`, `~/.config`) or `~/.cursor/auth.json` | `POST https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage` |
