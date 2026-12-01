@@ -75,11 +75,27 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v7
 
-      - name: Install Herdr
-        run: curl -fsSL https://releases.herdr.dev/app/install.sh | sh
+      # The latest release, over HTTPS only and checked against the
+      # manifest's SHA-256, like Herdr's own installer does.
+      - name: Download Herdr
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          base=https://releases.herdr.dev/app
+          fetch() { curl --proto '=https' --tlsv1.2 -fsSL "$@"; }
+          fetch "$base/latest.json" -o latest.json
+          url=$(jq -r '.targets["linux-x86_64"].url' latest.json)
+          sha=$(jq -r '.targets["linux-x86_64"].sha256' latest.json)
+          case "$url" in "$base"/*) ;; *) echo "unexpected download URL: $url" >&2; exit 1 ;; esac
+          fetch "$url" -o herdr-app.tar.gz
+          echo "$sha  herdr-app.tar.gz" | sha256sum -c -
+          mkdir herdr && tar -xzf herdr-app.tar.gz -C herdr
 
       - name: Check the mod
+        env:
+          HERDR_APP: ${{ runner.temp }}/herdr/herdr-app/herdr-app
+          HERDR_APP_HOME: ${{ runner.temp }}/herdr-home
         run: |
-          output=$("$HOME/.local/bin/herdr-app" check mods/sandglass 2>&1) || status=$?
+          output=$("$HERDR_APP" check mods/sandglass 2>&1) || status=$?
           printf '%s\n' "$output"
           printf '%s\n' "$output" | grep -q '^check passed' || exit "${status:-1}"
