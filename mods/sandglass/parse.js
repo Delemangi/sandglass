@@ -169,7 +169,7 @@ const claudeShares = (body) => {
     : [];
   for (const share of list) {
     if (typeof share?.allowance_percent_of_weekly !== 'number') continue;
-    shares.set(share.limit_index, share);
+    shares.set(Number(share.limit_index), share);
   }
   return shares;
 };
@@ -203,14 +203,16 @@ const money = (value) => {
 
 // Extra usage (paid beyond the plan), only when it is turned on.
 const claudeNote = (body) => {
+  const spend = body?.spend;
+  if (!spend?.enabled && !body?.extra_usage?.is_enabled) return null;
   if (body?.extra_usage?.spend_limit_reached) {
     return 'Extra usage spend limit reached';
   }
-  const spend = body?.spend;
-  if (!spend?.enabled && !body?.extra_usage?.is_enabled) return null;
   const used = money(spend?.used);
   if (!used) return null;
-  const limit = money(spend.limit);
+  const sameCurrency =
+    asText(spend.limit?.currency, 'USD') === asText(spend.used.currency, 'USD');
+  const limit = sameCurrency ? money(spend.limit) : null;
   return limit
     ? `Extra usage: ${used} of ${limit} spent`
     : `Extra usage: ${used} spent`;
@@ -289,10 +291,7 @@ const unavailableModels = (body) =>
     .filter(([, usage]) => usage?.available === false)
     .map(([key]) => modelName(key));
 
-const codexNote = (body) => {
-  if (body?.rate_limit?.limit_reached) return 'Limit reached';
-  const blocked = unavailableModels(body);
-  if (blocked.length > 0) return `${blocked.join(', ')} unavailable`;
+const creditsNote = (body) => {
   const resetCredits =
     Number(body?.rate_limit_reset_credits?.available_count) || 0;
   if (resetCredits > 0) {
@@ -302,6 +301,16 @@ const codexNote = (body) => {
     return `$${body.credits.balance} credits`;
   }
   return null;
+};
+
+const codexNote = (body) => {
+  if (body?.rate_limit?.limit_reached) return 'Limit reached';
+  const blocked = unavailableModels(body);
+  const notes = [
+    blocked.length > 0 ? `${blocked.join(', ')} unavailable` : null,
+    creditsNote(body),
+  ].filter(Boolean);
+  return notes.length > 0 ? notes.join(' · ') : null;
 };
 
 export const parseCodex = (body) => {
@@ -390,7 +399,9 @@ export const parseCopilot = (body) => {
       id: `copilot:${key}`,
       label: COPILOT_LABELS[key] ?? title(key),
       note:
-        entitlement > 0 && Number.isFinite(remaining)
+        entitlement > 0 &&
+        !isMissing(quota.remaining) &&
+        Number.isFinite(remaining)
           ? `${Math.max(0, Math.round(remaining))} of ${Math.round(entitlement)} left`
           : null,
       remaining: percent,

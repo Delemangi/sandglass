@@ -418,13 +418,27 @@ test('Claude shows extra usage only when it is on', () => {
   assert.equal(
     parseClaude({
       limits,
+      spend: spend(true, { amount_minor: 2_000, currency: 'USD', exponent: 2 }),
+    }).note,
+    'Extra usage: $4.20 of $20.00 spent',
+  );
+  assert.equal(
+    parseClaude({
+      limits,
       spend: spend(true, { amount_minor: 2_000, currency: 'EUR', exponent: 2 }),
     }).note,
-    'Extra usage: $4.20 of 20.00 EUR spent',
+    'Extra usage: $4.20 spent',
+  );
+  assert.equal(
+    parseClaude({
+      extra_usage: { is_enabled: true, spend_limit_reached: true },
+      limits,
+    }).note,
+    'Extra usage spend limit reached',
   );
   assert.equal(
     parseClaude({ extra_usage: { spend_limit_reached: true }, limits }).note,
-    'Extra usage spend limit reached',
+    null,
   );
 });
 
@@ -437,4 +451,31 @@ test('Codex names models that are not available', () => {
     rate_limit: {},
   });
   assert.equal(parsed.note, 'GPT-6 Astra unavailable');
+});
+
+test('Codex shows unavailable models and reset credits together', () => {
+  const parsed = parseCodex({
+    model_usage: { 'gpt-6-astra': { available: false } },
+    rate_limit: {},
+    rate_limit_reset_credits: { available_count: 2 },
+  });
+  assert.equal(
+    parsed.note,
+    'GPT-6 Astra unavailable · 2 reset credits available',
+  );
+});
+
+test('Copilot shows no count when the reply has none', () => {
+  const parsed = parseCopilot({
+    quota_snapshots: {
+      premium_interactions: {
+        entitlement: 300,
+        percent_remaining: 70,
+        remaining: null,
+        unlimited: false,
+      },
+    },
+  });
+  assert.equal(parsed.windows[0].note, null);
+  assert.equal(parsed.windows[0].remaining, 70);
 });
