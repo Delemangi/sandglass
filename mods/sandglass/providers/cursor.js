@@ -1,5 +1,5 @@
 import { isAuthError } from '../context.js';
-import { parseCursor, parseJsonReply } from '../parse.js';
+import { parseCursor, parseJsonReply, prettyPlan } from '../parse.js';
 import { uniqueLogins, USER_AGENT } from './shared.js';
 
 export const provider = {
@@ -11,8 +11,14 @@ export const provider = {
   usageUrl: 'https://cursor.com/dashboard',
 };
 
-const USAGE_URL =
-  'https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage';
+const DASHBOARD = 'https://api2.cursor.sh/aiserver.v1.DashboardService';
+const USAGE_URL = `${DASHBOARD}/GetCurrentPeriodUsage`;
+const PLAN_URL = `${DASHBOARD}/GetPlanInfo`;
+// The plan rarely changes; it is looked up every few hours.
+const PLAN_TTL_MS = 6 * 60 * 60 * 1_000;
+// A lookup that gave no plan is tried again after this long.
+const PLAN_RETRY_MS = 30 * 60 * 1_000;
+const POWERSHELL_ARGS = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File'];
 
 // The Cursor CLI's names for its login in the OS secret store.
 const KEYCHAIN_SERVICE = 'cursor-access-token';
@@ -84,13 +90,6 @@ const storedLogin = (ctx, moved) => {
   return null;
 };
 
-const report = (ctx, body) => {
-  const parsed = parseCursor(body);
-  return parsed.windows.length === 0
-    ? ctx.unavailable(provider, 'No Cursor limits reported')
-    : ctx.report(provider, parsed);
-};
-
 // Who the Cursor CLI is signed in as; ~/.cursor/cli-config.json holds no
 // token.
 const cursorAccount = async (ctx) => {
@@ -102,6 +101,66 @@ const cursorAccount = async (ctx) => {
     : null;
 };
 
+// `lookUp.load` gives the plan's name, or '' when Cursor gave none; it runs
+// only when there is usage to show. The answer is kept per login and
+// account, a missing one for a shorter time.
+const report = async (ctx, body, lookUp) => {
+  const parsed = parseCursor(body);
+  if (parsed.windows.length === 0) {
+    return ctx.unavailable(provider, 'No Cursor limits reported');
+  }
+  if (parsed.plan) return ctx.report(provider, parsed);
+  const key = `cursor-plan:${lookUp.source}:${(await cursorAccount(ctx)) ?? ''}`;
+  const name = await ctx.remember(
+    key,
+    (value) => (value ? PLAN_TTL_MS : PLAN_RETRY_MS),
+    lookUp.load,
+  );
+  return ctx.report(provider, { ...parsed, plan: prettyPlan(name) });
+};
+
+const headers = (token) => ({
+  Accept: 'application/json',
+  Authorization: `Bearer ${token}`,
+  'Content-Type': 'application/json',
+  'User-Agent': USER_AGENT,
+});
+
+const post = (ctx, url, token) =>
+  ctx.getJson(url, headers(token), { body: '{}', method: 'POST' });
+
+// The plan's name from the same login; a failure only leaves the badge out.
+const planWith = (ctx, { source, token }) => ({
+  load: async () => {
+    try {
+      const body = await post(ctx, PLAN_URL, token);
+      return String(body?.planInfo?.planName ?? '');
+    } catch {
+      return '';
+    }
+  },
+  source,
+});
+
+const runHelper = async (ctx, ask) => {
+  const result = await ctx.run(
+    'powershell',
+    [...POWERSHELL_ARGS, ctx.helper('cursor-usage.ps1'), ask],
+    { timeout: 30_000 },
+  );
+  return result?.code === 0 ? parseJsonReply(result.stdout) : null;
+};
+
+const dpapiPlan = (ctx) => ({
+  load: async () => {
+    const reply = await runHelper(ctx, 'plan');
+    return reply?.status >= 200 && reply.status < 300
+      ? String(reply.plan ?? '')
+      : '';
+  },
+  source: 'dpapi',
+});
+
 const failure = (ctx, error) =>
   error?.status === 404
     ? ctx.unavailable(provider, 'No Cursor plan found')
@@ -110,18 +169,7 @@ const failure = (ctx, error) =>
 // Windows: cursor-usage.ps1 decrypts the CLI's login and asks for the usage
 // itself, so the token stays in that process.
 const collectFromDpapi = async (ctx) => {
-  const result = await ctx.run(
-    'powershell',
-    [
-      '-NoProfile',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-File',
-      ctx.helper('cursor-usage.ps1'),
-    ],
-    { timeout: 30_000 },
-  );
-  const reply = result?.code === 0 ? parseJsonReply(result.stdout) : null;
+  const reply = await runHelper(ctx, 'usage');
   if (reply?.error === NO_LOGIN) {
     return ctx.unavailable(provider, 'Sign in to Cursor');
   }
@@ -132,7 +180,7 @@ const collectFromDpapi = async (ctx) => {
     );
   }
   if (reply.status >= 200 && reply.status < 300 && reply.usage) {
-    return report(ctx, reply.usage);
+    return report(ctx, reply.usage, dpapiPlan(ctx));
   }
   return failure(ctx, { status: reply.status });
 };
@@ -142,18 +190,9 @@ const askUsage = async (ctx, logins) => {
   let error = null;
   for (const { source, token } of logins) {
     try {
-      const body = await ctx.getJson(
-        USAGE_URL,
-        {
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-          'User-Agent': USER_AGENT,
-        },
-        { body: '{}', method: 'POST' },
-      );
+      const body = await post(ctx, USAGE_URL, token);
       ctx.worked(provider.id, source);
-      return { body };
+      return { body, source, token };
     } catch (error_) {
       error = error_;
       if (!isAuthError(error_)) break;
@@ -161,6 +200,11 @@ const askUsage = async (ctx, logins) => {
   }
   return { error };
 };
+
+const answer = (ctx, asked) =>
+  asked.body
+    ? report(ctx, asked.body, planWith(ctx, asked))
+    : failure(ctx, asked.error);
 
 // No login file, or every one was rejected (an old file can outlive the CLI
 // moving its login): ask with the CLI's own login. `last` is the file
@@ -173,8 +217,7 @@ const collectWithCliLogin = async (ctx, moved, last) => {
   }
   const stored = await storedLogin(ctx, moved);
   if (!stored) return last ? failure(ctx, last) : null;
-  const asked = await askUsage(ctx, [stored]);
-  return asked.body ? report(ctx, asked.body) : failure(ctx, asked.error);
+  return answer(ctx, await askUsage(ctx, [stored]));
 };
 
 const collectCursor = async (ctx) => {
@@ -182,10 +225,9 @@ const collectCursor = async (ctx) => {
   const { logins, moved } = await fileLogins(ctx);
   if (logins.length === 0) return collectWithCliLogin(ctx, moved, null);
   const asked = await askUsage(ctx, ctx.tryOrder(provider.id, logins));
-  if (asked.body) return report(ctx, asked.body);
-  return isAuthError(asked.error)
-    ? collectWithCliLogin(ctx, moved, asked.error)
-    : failure(ctx, asked.error);
+  return asked.body || !isAuthError(asked.error)
+    ? answer(ctx, asked)
+    : collectWithCliLogin(ctx, moved, asked.error);
 };
 
 export const collect = async (ctx) => {

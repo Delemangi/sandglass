@@ -35,7 +35,8 @@ chip, pace-marked remaining bars and reset countdowns.
 ## How it behaves
 
 - Polls every 5 minutes while the window is visible; Antigravity’s CLI runs
-  every 10 minutes and its tier lookup every 6 hours.
+  every 10 minutes and its tier lookup, like Cursor's plan lookup, every 6
+  hours.
 - Copilot and Cursor try the login source that worked last time first, so a
   stale token is not sent on every refresh. OpenCode stops at a 429 or 5xx.
 - The refresh button reads every provider immediately, but still respects
@@ -70,11 +71,11 @@ chip, pace-marked remaining bars and reset countdowns.
   block), `opencode-usage.js` (Node SQLite helper), `find-profiles.js` (lists
   `~/.claude-*` profiles), `antigravity-tier.ps1` (Windows Credential Manager
   and Code Assist tier), `cursor-usage.ps1` (Windows: the Cursor CLI's
-  encrypted login and its usage), `antigravity-tier.js` (macOS Keychain/Linux
-  Secret Service and Code Assist tier, with `go-keyring.js` decoding the
-  Keychain value), `run-hidden.js` (Windows: runs `agy` with its auto-updater off and a
-  time limit), `sha256.js` (names macOS Claude profiles' Keychain items),
-  `mod.json`, `refresh.svg`, `codex.svg` (Herdr's
+  encrypted login, its usage and plan name), `antigravity-tier.js` (macOS
+  Keychain/Linux Secret Service and Code Assist tier, with `go-keyring.js`
+  decoding the Keychain value), `run-hidden.js` (Windows: runs `agy` with its
+  auto-updater off and a time limit), `sha256.js` (names macOS Claude
+  profiles' Keychain items), `mod.json`, `refresh.svg`, `codex.svg` (Herdr's
   Codex icon without its white tile).
 - Herdr: `View`, `div`/`h_flex`/`v_flex`, `theme()`, `window()`,
   `cx.timer.every`, `cx.spawn`, `checking()`, `knownAgents()`, `layout()`,
@@ -91,7 +92,8 @@ chip, pace-marked remaining bars and reset countdowns.
 - Codex: one card per profile (`~/.codex`, `~/.codex-*`, `props.codex`), each
   `auth.json` + `chatgpt.com/backend-api/wham/usage`.
 - Copilot: `github-copilot/apps.json`/gh hosts + `copilot_internal/user`.
-- Cursor: `Cursor/auth.json` + `GetCurrentPeriodUsage`.
+- Cursor: `Cursor/auth.json` + `GetCurrentPeriodUsage`; plan from
+  `GetPlanInfo`.
 - OpenCode Go: `opencode.db` credential or `auth.json` +
   `inference/go/v1/usage`.
 - Antigravity: `agy -p /usage --output-format json`; tier from
