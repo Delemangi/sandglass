@@ -47,7 +47,7 @@ const config = [
   {
     // eslint-plugin-sonarjs 4.2.3 applies this rule to every file, not only tests.
     files: ['**/*.js'],
-    ignores: ['**/test/**'],
+    ignores: ['**/test/**/*.test.js'],
     rules: { 'sonarjs/no-empty-test-file': ['off'] },
   },
   {

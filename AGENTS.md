@@ -14,7 +14,8 @@ behavior and `mods/sandglass/README.md` for provider details.
   authoritative API is the `herdr.d.ts` shipped with the installed app.
 - `opencode-usage.js`, `antigravity-tier.js` (with `go-keyring.js`) and
   `run-hidden.js` run under Node 24+;
-  `antigravity-tier.ps1` runs under Windows PowerShell 5.1.
+  `antigravity-tier.ps1` and `cursor-usage.ps1` run under Windows
+  PowerShell 5.1.
 - `mods/sandglass/package.json` marks the helpers as ES modules once the
   mod is copied out of this repo; keep it.
 - The mod must be installed as `mods/sandglass`: helper and icon paths are
