@@ -20,7 +20,7 @@ import {
   cachedProviders,
   isStale,
   levelOf,
-  mergeProviders,
+  mergeProgram,
   pace,
   sortProviders,
   staleCount,
@@ -119,6 +119,15 @@ const pill = (text, t) =>
     .truncate()
     .tooltip(String(text))
     .child(String(text).toUpperCase());
+
+// Shown on a card while its provider is being read.
+const cardSpinner = (t) =>
+  svg(SPINNER_ICON)
+    .size(12)
+    .flex_none()
+    .text_color(t.dim)
+    .spin(900)
+    .tooltip('Refreshing');
 
 const chip = (provider, t, now) => {
   const left = tightest(provider, now);
@@ -264,7 +273,7 @@ const unavailableNotice = (provider, t) =>
     )
     .child(provider.message ?? 'Usage unavailable');
 
-const cardHeader = (provider, t, now) => {
+const cardHeader = (provider, { now, pending, t }) => {
   const tight = chip(provider, t, now);
   return hFlex()
     .gap(8)
@@ -298,6 +307,7 @@ const cardHeader = (provider, t, now) => {
         ),
     )
     .child(div().flex_1())
+    .when(pending.has(provider.program), (el) => el.child(cardSpinner(t)))
     .when(tight !== null, (el) => el.child(tight));
 };
 
@@ -318,7 +328,7 @@ const card = (provider, view) => {
         .on_click(() => openUrl(usageUrlOf(provider.id))),
     )
     .when(provider.stale, (el) => el.opacity(0.82))
-    .child(cardHeader(provider, t, view.now))
+    .child(cardHeader(provider, view))
     .when(provider.status === 'unavailable', (el) =>
       el.child(unavailableNotice(provider, t)),
     )
@@ -342,7 +352,7 @@ const card = (provider, view) => {
     );
 };
 
-const compactRow = (provider, t, now) => {
+const compactRow = (provider, { now, pending, t }) => {
   const left = tightest(provider, now);
   const tip = [provider.name, provider.plan, provider.message ?? provider.note]
     .filter(Boolean)
@@ -369,6 +379,7 @@ const compactRow = (provider, t, now) => {
         .text_color(t.foreground)
         .child(provider.name),
     )
+    .when(pending.has(provider.program), (el) => el.child(cardSpinner(t)))
     .child(
       left === null
         ? div().text_size(10).text_color(t.dim).child('—')
@@ -412,7 +423,7 @@ export default class AgentUsage extends View {
           .children(sortProviders(this.providers).map((p) => card(p, view)));
   }
 
-  compact(t, now) {
+  compact(view) {
     return vFlex()
       .id('usage-compact')
       .flex_1()
@@ -420,9 +431,7 @@ export default class AgentUsage extends View {
       .p(8)
       .gap(3)
       .overflow_y_scrollbar()
-      .children(
-        sortProviders(this.providers).map((p) => compactRow(p, t, now)),
-      );
+      .children(sortProviders(this.providers).map((p) => compactRow(p, view)));
   }
 
   footer(t, now, narrow) {
@@ -516,6 +525,8 @@ export default class AgentUsage extends View {
     this.providers = [];
     this.at = 0;
     this.loading = false;
+    // Programs whose provider is being read right now.
+    this.pending = new Set();
     this.slowAt = 0;
     this.loadCache();
     if (checking()) return;
@@ -545,30 +556,54 @@ export default class AgentUsage extends View {
     cx.notify();
 
     cx.spawn(async (later) => {
+      const slow =
+        manual || this.slowAt === 0 || Date.now() - this.slowAt > SLOW_EVERY_MS;
+      // Providers that read nothing; handled once every provider answered.
+      const empty = [];
       try {
-        const slow =
-          manual ||
-          this.slowAt === 0 ||
-          Date.now() - this.slowAt > SLOW_EVERY_MS;
         const { providers: list, removed } = await collectors.collectAll({
+          onResult: (program, cards) => {
+            this.pending.delete(program);
+            if (cards.length > 0) {
+              this.providers = mergeProgram(this.providers, cards, {
+                now: Date.now(),
+                program,
+                slow,
+              });
+            } else {
+              empty.push(program);
+            }
+            later.notify();
+          },
+          onStart: (programs) => {
+            this.pending = new Set(programs);
+            later.notify();
+          },
           slow,
         });
         const now = Date.now();
         if (slow) this.slowAt = now;
-        const kept = this.providers.filter(
+        this.providers = this.providers.filter(
           (p) => !removed.includes(p.id) && !removed.includes(p.program),
         );
         // An empty refresh (offline, files mid-write) keeps the last cards.
-        this.providers =
-          list.length > 0 || kept.length === 0
-            ? mergeProviders(kept, list, { now, slow })
-            : kept;
-        if (list.length > 0) this.at = now;
-        this.saveCache();
+        if (list.length > 0) {
+          for (const program of empty) {
+            this.providers = mergeProgram(this.providers, [], {
+              now,
+              program,
+              slow,
+            });
+          }
+          this.at = now;
+        }
       } catch {
         // Keep the last reading; the next poll tries again.
       } finally {
+        // Also keeps the cards that answered before a failure.
+        this.saveCache();
         this.loading = false;
+        this.pending = new Set();
         later.notify();
       }
     });
@@ -580,6 +615,7 @@ export default class AgentUsage extends View {
     const width = this.width || 300;
     const narrow = width < COMPACT_WIDTH;
     const barWidth = Math.max(38, Math.min(220, width - 218));
+    const view = { barWidth, now, pending: this.pending, t };
     return vFlex()
       .id('sandglass-root')
       .size_full()
@@ -595,7 +631,7 @@ export default class AgentUsage extends View {
         later.notify();
       })
       .child(this.header(t, now))
-      .child(narrow ? this.compact(t, now) : this.body({ barWidth, now, t }))
+      .child(narrow ? this.compact(view) : this.body(view))
       .child(this.footer(t, now, narrow));
   }
 

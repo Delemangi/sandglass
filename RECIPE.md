@@ -17,7 +17,8 @@ chip, pace-marked remaining bars and reset countdowns.
   badge (Pro, Pro Lite, Individual, Free/Pro/Ultra; none for OpenCode Go,
   whose API does not report Go vs Go Plus), and a tightest-limit
   chip. The chip is green above 45%, amber to 20%, and red-outlined at 20% or
-  below.
+  below. During a refresh, a spinner shows on each card whose provider is
+  still being read; a card updates as soon as its own provider answers.
 - Each limit row: short label, 5 px bar, pace tick, `N% left`, and a reset
   countdown. Hovering the bar or percentage shows the absolute reset time and
   how much of the window has elapsed.

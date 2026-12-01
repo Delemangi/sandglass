@@ -33,20 +33,27 @@ export const createCollectors = (host) => {
   return {
     // Providers whose CLI is not installed, or that the settings hide, are
     // not asked at all. `removed` names the card ids and programs whose
-    // cards should go at once.
-    collectAll: async ({ slow = true } = {}) => {
+    // cards should go at once. `onStart` gets the programs about to be
+    // asked, and `onResult` each one's cards as soon as it answers.
+    collectAll: async ({ onResult, onStart, slow = true } = {}) => {
       const missing = await ctx.missingPrograms();
       const { hide } = ctx.settings();
       const isWanted = ({ provider }) =>
         !missing.has(provider.program) &&
         !hide.has(provider.program) &&
         !hide.has(provider.id);
-      const jobs = (slow ? ALL : QUICK)
-        .filter((entry) => isWanted(entry))
-        .map(({ collect }) => settle(() => collect(ctx)));
+      const asked = (slow ? ALL : QUICK).filter((entry) => isWanted(entry));
+      onStart?.(asked.map(({ provider }) => provider.program));
+      const jobs = asked.map(async ({ collect, provider }) => {
+        const cards = [await settle(() => collect(ctx))]
+          .flat()
+          .filter((p) => p && !hide.has(p.id));
+        onResult?.(provider.program, cards);
+        return cards;
+      });
       const results = await Promise.all(jobs);
       return {
-        providers: results.flat().filter((p) => p && !hide.has(p.id)),
+        providers: results.flat(),
         removed: [
           ...ALL.filter((entry) => !isWanted(entry)).map(
             ({ provider }) => provider.program,

@@ -131,8 +131,9 @@ with a sign-in message.
 
 Usage is refreshed every 5 minutes while the window is visible; Antigravity's
 CLI is asked every 10 minutes. Click the refresh icon in the panel header to
-read all of them now. A provider that answers 429 pauses for five minutes
-instead of retrying every poll.
+read all of them now. A card shows a spinner while its provider is being read
+and updates as soon as that provider answers. A provider that answers 429
+pauses for five minutes instead of retrying every poll.
 
 ## Notes
 

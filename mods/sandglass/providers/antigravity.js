@@ -71,12 +71,11 @@ const antigravityPlan = (ctx) =>
   );
 
 const collectAntigravity = async (ctx) => {
-  const [result, plan] = await Promise.all([
-    runAgy(ctx, ['-p', '/usage', '--output-format', 'json'], {
-      timeout: 30_000,
-    }),
-    antigravityPlan(ctx),
-  ]);
+  const result = await runAgy(
+    ctx,
+    ['-p', '/usage', '--output-format', 'json'],
+    { timeout: 30_000 },
+  );
   if (!result) return null;
   if (SIGNED_OUT.test(String(result.stderr ?? ''))) {
     return ctx.unavailable(provider, SIGN_IN);
@@ -92,6 +91,9 @@ const collectAntigravity = async (ctx) => {
     return ctx.unavailable(provider, `Usage unavailable (${parsed.error})`);
   }
   if (parsed.windows.length === 0) return null;
+  // Only after agy answered: the lookup reads agy's saved login, which agy
+  // renews when it has expired. Run alongside, it would read the old one.
+  const plan = await antigravityPlan(ctx);
   return ctx.report(provider, { ...parsed, plan });
 };
 
