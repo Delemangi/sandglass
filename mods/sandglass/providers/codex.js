@@ -23,8 +23,8 @@ const labelFor = (profile) => {
     : folder;
 };
 
-const collectProfile = async (ctx, profile, name) => {
-  const card = { ...provider, id: profile.id, name };
+const collectProfile = async (ctx, profile, label) => {
+  const card = { ...provider, account: label, id: profile.id };
   if (ctx.isCooling(card.id)) return ctx.rateLimited(card);
   const auth = await ctx.readJson(`${profile.dir}/auth.json`);
   const tokens = auth?.tokens;
@@ -44,14 +44,20 @@ const collectProfile = async (ctx, profile, name) => {
       'https://chatgpt.com/backend-api/wham/usage',
       headers,
     );
-    return ctx.report(card, parseCodex(body));
+    const parsed = parseCodex(body);
+    const account =
+      label && parsed.account ? `${label} · ${parsed.account}` : null;
+    return ctx.report(card, {
+      ...parsed,
+      account: account ?? parsed.account ?? label,
+    });
   } catch (error) {
     return ctx.failed(card, error, 'Run codex login');
   }
 };
 
 // One card per Codex login (`~/.codex`, `~/.codex-*`, the settings' folders);
-// a single one is just "Codex".
+// with several, each account also names its folder.
 export const collect = async (ctx) => {
   const profiles = await findProfiles(ctx, {
     base: provider.id,
@@ -62,11 +68,7 @@ export const collect = async (ctx) => {
   const named = profiles.length > 1;
   return Promise.all(
     profiles.map((profile) =>
-      collectProfile(
-        ctx,
-        profile,
-        named ? `${provider.name} · ${labelFor(profile)}` : provider.name,
-      ),
+      collectProfile(ctx, profile, named ? labelFor(profile) : null),
     ),
   );
 };

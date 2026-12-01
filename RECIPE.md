@@ -11,12 +11,18 @@ chip, pace-marked remaining bars and reset countdowns.
 
 - A 42 px header: “Usage”, the last-refresh label or “N stale”, and a refresh
   button.
-- A scrollable stack of cards, sorted by provider name: Antigravity, Claude,
-  Codex, Copilot, Cursor, OpenCode Go.
+- A scrollable stack of cards, sorted by provider name, then account:
+  Antigravity, Claude, Codex, Copilot, Cursor, OpenCode Go. Cards with only a
+  problem to report (a login to refresh) come last.
 - Each card header: a 24 px rounded icon tile, provider name, uppercase plan
-  badge (Pro, Pro Lite, Individual, Free/Pro/Ultra; none for OpenCode Go,
-  whose API does not report Go vs Go Plus), and a tightest-limit
-  chip. The chip is green above 45%, amber to 20%, and red-outlined at 20% or
+  badge (Pro, Pro Lite, Team or Team Premium for a premium seat, Individual,
+  Free/Pro/Ultra; none for OpenCode Go, whose API does not report Go vs Go
+  Plus), and a tightest-limit chip. A dim second row names the account: the
+  Claude team (and the person, when several seats share it) or email, the
+  Codex email (with its folder when there are several logins), the GitHub
+  username, the Cursor CLI's email. A card without a reading shows its problem
+  as one amber line there. Two or more limits that are still full fold into
+  one line ("3 more limits full"; hover lists them). The chip is green above 45%, amber to 20%, and red-outlined at 20% or
   below. During a refresh, a spinner shows on each card whose provider is
   still being read; a card updates as soon as its own provider answers.
 - Each limit row: short label, 5 px bar, pace tick, `N% left`, and a reset

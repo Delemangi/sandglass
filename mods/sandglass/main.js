@@ -18,6 +18,7 @@ import { withBlockId } from './layout.js';
 import { createCollectors, usageUrlOf } from './providers/index.js';
 import {
   cachedProviders,
+  foldFull,
   isStale,
   levelOf,
   mergeProgram,
@@ -258,13 +259,11 @@ const windowRow = (w, { barWidth, now, t }) => {
     );
 };
 
+// One amber line under the card's name when it has no reading to show.
 const unavailableNotice = (provider, t) =>
   div()
-    .p(7)
-    .rounded(6)
-    .bg(t.raised)
-    .border(1)
-    .border_color(t.border)
+    .min_w(0)
+    .truncate()
     .text_size(10.5)
     .text_color(t.ansi3)
     .tooltip(
@@ -274,14 +273,53 @@ const unavailableNotice = (provider, t) =>
     )
     .child(provider.message ?? 'Usage unavailable');
 
+// The card's second row: which login it is, and whether it is stale.
+const accountLine = (provider, t) => {
+  const parts = [provider.account, provider.stale ? 'stale' : null].filter(
+    Boolean,
+  );
+  return parts.length === 0
+    ? null
+    : div()
+        .id(`usage-account-${provider.id}`)
+        .min_w(0)
+        .truncate()
+        .text_size(10.5)
+        .text_color(t.dim)
+        .tooltip(
+          [
+            provider.account,
+            provider.stale ? (provider.message ?? 'Stale reading') : null,
+          ]
+            .filter(Boolean)
+            .join('\n'),
+        )
+        .child(parts.join(' · '));
+};
+
+// Full limits folded into one line; hovering lists them.
+const fullLine = ({ allFull, full, id }, t) =>
+  div()
+    .id(`usage-full-${id}`)
+    .text_size(10)
+    .text_color(allFull ? t.ansi2 : t.dim)
+    .tooltip(full.map((w) => w.label).join('\n'))
+    .child(
+      allFull
+        ? `All ${full.length} limits full`
+        : `${full.length} more limits full`,
+    );
+
 const cardHeader = (provider, { now, pending, t }) => {
   const tight = chip(provider, t, now);
+  const account = accountLine(provider, t);
   return hFlex()
     .gap(8)
     .items_center()
     .child(iconTile(provider, t))
     .child(
       vFlex()
+        .flex_1()
         .min_w(0)
         .gap(1)
         .child(
@@ -303,17 +341,18 @@ const cardHeader = (provider, { now, pending, t }) => {
               el.child(pill(provider.plan, t)),
             ),
         )
-        .when(provider.stale, (el) =>
-          el.child(div().text_size(9).text_color(t.dim).child('stale')),
+        .when(account !== null, (el) => el.child(account))
+        .when(provider.status === 'unavailable', (el) =>
+          el.child(unavailableNotice(provider, t)),
         ),
     )
-    .child(div().flex_1())
     .when(pending.has(provider.program), (el) => el.child(cardSpinner(t)))
     .when(tight !== null, (el) => el.child(tight));
 };
 
 const card = (provider, view) => {
   const { t } = view;
+  const { full, shown } = foldFull(provider.windows, view.now);
   return vFlex()
     .id(`usage-card-${provider.id}`)
     .p(10)
@@ -330,14 +369,16 @@ const card = (provider, view) => {
     )
     .when(provider.stale, (el) => el.opacity(0.82))
     .child(cardHeader(provider, view))
-    .when(provider.status === 'unavailable', (el) =>
-      el.child(unavailableNotice(provider, t)),
-    )
-    .when(provider.windows.length > 0, (el) =>
+    .when(shown.length > 0, (el) =>
       el.child(
         vFlex()
           .gap(6)
-          .children(provider.windows.map((w) => windowRow(w, view))),
+          .children(shown.map((w) => windowRow(w, view))),
+      ),
+    )
+    .when(full.length > 0, (el) =>
+      el.child(
+        fullLine({ allFull: shown.length === 0, full, id: provider.id }, t),
       ),
     )
     .when(provider.stale, (el) =>
@@ -355,7 +396,12 @@ const card = (provider, view) => {
 
 const compactRow = (provider, { now, pending, t }) => {
   const left = tightest(provider, now);
-  const tip = [provider.name, provider.plan, provider.message ?? provider.note]
+  const tip = [
+    provider.name,
+    provider.account,
+    provider.plan,
+    provider.message ?? provider.note,
+  ]
     .filter(Boolean)
     .join(' · ');
   return hFlex()
@@ -372,13 +418,29 @@ const compactRow = (provider, { now, pending, t }) => {
     .tooltip(tip)
     .child(iconTile(provider, t))
     .child(
-      div()
+      hFlex()
         .flex_1()
         .min_w(0)
-        .truncate()
-        .text_size(11.5)
-        .text_color(t.foreground)
-        .child(provider.name),
+        .gap(5)
+        .items_center()
+        .child(
+          div()
+            .min_w(0)
+            .truncate()
+            .text_size(11.5)
+            .text_color(t.foreground)
+            .child(provider.name),
+        )
+        .when(Boolean(provider.account), (el) =>
+          el.child(
+            div()
+              .min_w(0)
+              .truncate()
+              .text_size(10.5)
+              .text_color(t.dim)
+              .child(provider.account),
+          ),
+        ),
     )
     .when(pending.has(provider.program), (el) => el.child(cardSpinner(t)))
     .child(

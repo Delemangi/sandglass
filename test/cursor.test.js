@@ -174,3 +174,19 @@ describe('Cursor CLI logins in the secret store', () => {
     assert.equal(result.message, 'Sign in to Cursor');
   });
 });
+
+test('the Cursor card names the account the CLI is signed in to', async () => {
+  const host = fakeHost({
+    files: {
+      '.cursor/auth.json': { accessToken: 'c' },
+      '.cursor/cli-config.json': {
+        authInfo: { displayName: 'Ana', email: 'ana@x.y' },
+      },
+    },
+    replies: {
+      [CURSOR_URL]: json(200, { planUsage: { totalPercentUsed: 5 } }),
+    },
+  });
+  const result = await createCollectors(host).collectCursor();
+  assert.equal(result.account, 'ana@x.y');
+});

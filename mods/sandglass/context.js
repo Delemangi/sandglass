@@ -73,8 +73,11 @@ export const createContext = (host) => {
     return path.startsWith('~/') ? inHome(path.slice(2)) : trimSlashes(path);
   };
 
+  // `account` names the login a card belongs to (an email, a team, a
+  // username); the card shows it under the provider's name.
   const report = (provider, parsed) => ({
     ...provider,
+    account: parsed?.account ?? provider.account ?? null,
     message: null,
     note: parsed?.note ?? null,
     plan: parsed?.plan ?? null,

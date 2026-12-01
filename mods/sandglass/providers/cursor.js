@@ -91,6 +91,17 @@ const report = (ctx, body) => {
     : ctx.report(provider, parsed);
 };
 
+// Who the Cursor CLI is signed in as; ~/.cursor/cli-config.json holds no
+// token.
+const cursorAccount = async (ctx) => {
+  const config = await ctx.readJson(ctx.inHome('.cursor/cli-config.json'));
+  const { displayName, email } = config?.authInfo ?? {};
+  if (typeof email === 'string' && email.trim()) return email.trim();
+  return typeof displayName === 'string' && displayName.trim()
+    ? displayName.trim()
+    : null;
+};
+
 const failure = (ctx, error) =>
   error?.status === 404
     ? ctx.unavailable(provider, 'No Cursor plan found')
@@ -177,4 +188,7 @@ const collectCursor = async (ctx) => {
     : failure(ctx, asked.error);
 };
 
-export const collect = collectCursor;
+export const collect = async (ctx) => {
+  const card = await collectCursor(ctx);
+  return card ? { ...card, account: await cursorAccount(ctx) } : null;
+};

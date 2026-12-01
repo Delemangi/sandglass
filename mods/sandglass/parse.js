@@ -33,6 +33,8 @@ const CLAUDE_GPT_GROUP = /claude.*gpt/iu;
 
 const isMissing = (value) => value === null || value === undefined;
 
+const isText = (value) => typeof value === 'string' && value.trim() !== '';
+
 const asText = (value, fallback = '') =>
   isMissing(value) ? fallback : String(value);
 
@@ -218,6 +220,21 @@ const claudeNote = (body) => {
     : `Extra usage: ${used} spent`;
 };
 
+// Team and Enterprise seats: "team_standard" stays "Team"; a premium Team
+// seat ("team_tier_1") becomes "Team Premium". Other tiers only count when
+// they say "premium".
+const PREMIUM_TEAM_SEAT = /^team_tier_\d+$/u;
+const PREMIUM_SEAT = /premium/iu;
+
+export const seatPlan = (plan, seatTier) => {
+  if (!plan || typeof seatTier !== 'string') return plan;
+  if (plan !== 'Team' && plan !== 'Enterprise') return plan;
+  const premium =
+    PREMIUM_SEAT.test(seatTier) ||
+    (plan === 'Team' && PREMIUM_TEAM_SEAT.test(seatTier));
+  return premium ? `${plan} Premium` : plan;
+};
+
 export const parseClaude = (body, meta = {}) => {
   const windows = [];
   const seen = new Set();
@@ -248,7 +265,10 @@ export const parseClaude = (body, meta = {}) => {
 
   return {
     note: claudeNote(body),
-    plan: prettyPlan(body?.subscription_type ?? meta.plan),
+    plan: seatPlan(
+      prettyPlan(body?.subscription_type ?? meta.plan),
+      meta.seatTier,
+    ),
     windows: windows.length > 0 ? windows : claudeLegacyWindows(body),
   };
 };
@@ -351,7 +371,12 @@ export const parseCodex = (body) => {
     add('secondary', limit?.secondary_window, name);
   }
 
-  return { note: codexNote(body), plan: prettyPlan(body?.plan_type), windows };
+  return {
+    account: isText(body?.email) ? body.email : null,
+    note: codexNote(body),
+    plan: prettyPlan(body?.plan_type),
+    windows,
+  };
 };
 
 const COPILOT_LABELS = {
@@ -411,6 +436,7 @@ export const parseCopilot = (body) => {
     if (window) windows.push(window);
   }
   return {
+    account: isText(body?.login) ? body.login : null,
     note: copilotNote(over, windows),
     plan: prettyPlan(body?.copilot_plan),
     windows,
@@ -556,9 +582,8 @@ export const parseAntigravity = (stdout) => {
     }
   }
 
-  const allFull =
-    windows.length > 0 && windows.every((w) => w.remaining >= 99.9);
-  return { note: allFull ? 'All limits full' : null, plan: null, windows };
+  // The panel folds limits that are all full into one line itself.
+  return { note: null, plan: null, windows };
 };
 
 export const antigravityTier = (reply) => {

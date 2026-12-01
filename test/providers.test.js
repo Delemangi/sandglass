@@ -178,10 +178,10 @@ describe('Codex', () => {
     });
     const cards = await createCollectors(host).collectCodex();
     assert.deepEqual(
-      cards.map((c) => [c.id, c.name]),
+      cards.map((c) => [c.id, c.name, c.account]),
       [
-        ['codex', 'Codex · Default'],
-        ['codex-work', 'Codex · work'],
+        ['codex', 'Codex', 'Default'],
+        ['codex-work', 'Codex', 'work'],
       ],
     );
   });
@@ -818,10 +818,10 @@ describe('Claude profiles', () => {
     const host = profileHost();
     const cards = await createCollectors(host).collectClaude();
     assert.deepEqual(
-      cards.map((c) => [c.id, c.name]),
+      cards.map((c) => [c.id, c.name, c.account]),
       [
-        ['claude', 'Claude · Personal'],
-        ['claude-2', 'Claude · Acme'],
+        ['claude', 'Claude', 'Personal'],
+        ['claude-2', 'Claude', 'Acme'],
       ],
     );
     assert.deepEqual(
@@ -868,10 +868,10 @@ describe('Claude profiles', () => {
     });
     const claude = providers.filter((p) => p.program === 'claude');
     assert.deepEqual(
-      claude.map((c) => [c.id, c.name]),
+      claude.map((c) => [c.id, c.account]),
       [
-        ['claude', 'Claude · Personal'],
-        ['claude-client', 'Claude · Client'],
+        ['claude', 'Personal'],
+        ['claude-client', 'Client'],
       ],
     );
     assert.ok(removed.includes('claude-2'));
@@ -895,8 +895,8 @@ describe('Claude profiles', () => {
     });
     const cards = await createCollectors(host).collectClaude();
     assert.deepEqual(
-      cards.map((c) => c.name),
-      ['Claude · Personal', 'Claude · Acme · Ana', 'Claude · Acme · .claude-3'],
+      cards.map((c) => c.account),
+      ['Personal', 'Acme · Ana', 'Acme · .claude-3'],
     );
   });
 
