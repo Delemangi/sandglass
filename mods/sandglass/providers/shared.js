@@ -22,23 +22,31 @@ export const nodeCommands = (ctx) =>
 
 // run-hidden.js exits with this when the program cannot start.
 const NOT_STARTED = 127;
+// Herdr waits this much longer than run-hidden.js, so the helper ends a slow
+// program (and what it started) itself, and a null result means no Node.
+const HELPER_MARGIN_MS = 5_000;
 
 // Like ctx.runFirst: runs the first of `commands` that starts. On Windows it
 // goes through run-hidden.js, which sets the `env` variables and gives it a
 // hidden console. Without Node the command runs directly, without them.
 export const runHidden =
   (ctx, { env = {} } = {}) =>
-  async (commands, args, options) => {
+  async (commands, args, options = {}) => {
     if (!ctx.isWindows()) return ctx.runFirst(commands, args, options);
-    const envArgs = Object.entries(env).flatMap(([name, value]) => [
+    const helperArgs = Object.entries(env).flatMap(([name, value]) => [
       '--env',
       `${name}=${value}`,
     ]);
+    const helperOptions = { ...options };
+    if (options.timeout) {
+      helperArgs.push('--timeout', String(options.timeout));
+      helperOptions.timeout = options.timeout + HELPER_MARGIN_MS;
+    }
     for (const command of commands) {
       const result = await ctx.runFirst(
         nodeCommands(ctx),
-        [ctx.helper('run-hidden.js'), ...envArgs, command, ...args],
-        options,
+        [ctx.helper('run-hidden.js'), ...helperArgs, command, ...args],
+        helperOptions,
       );
       if (!result) return ctx.runFirst(commands, args, options);
       if (result.code !== NOT_STARTED) return result;

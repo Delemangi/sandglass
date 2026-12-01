@@ -394,11 +394,18 @@ const runHidden = (replies) => (args) => {
   const [helper, ...more] = args;
   assert.equal(helper, '/app/mods/sandglass/run-hidden.js');
   const env = {};
-  while (more[0] === '--env') {
-    const [name, value] = more[1].split('=', 2);
-    env[name] = value;
+  let deadline = null;
+  while (more[0] === '--env' || more[0] === '--timeout') {
+    if (more[0] === '--timeout') {
+      deadline = Number(more[1]);
+    } else {
+      const [name, value] = more[1].split('=', 2);
+      env[name] = value;
+    }
     more.splice(0, 2);
   }
+  // Every agy run has a deadline the helper enforces itself.
+  assert.ok(deadline > 0);
   const [program, ...rest] = more;
   if (program === 'agy' || program.endsWith('agy.exe')) {
     // agy's auto-updater would open a terminal window on Windows.

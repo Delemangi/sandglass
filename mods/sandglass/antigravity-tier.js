@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { decodeKeychainLogin } from './go-keyring.js';
+
 const HOME = os.homedir();
 const CLI_DIR = path.join(HOME, '.gemini', 'antigravity-cli');
 const TOKEN_FILE = path.join(CLI_DIR, 'antigravity-oauth-token');
@@ -26,25 +28,6 @@ const readTokenFile = () => {
   } catch {
     return null;
   }
-};
-
-const BASE64_PREFIX = 'go-keyring-base64:';
-const HEX_PREFIX = 'go-keyring-encoded:';
-
-// The CLI stores its macOS Keychain login through go-keyring, which saves it
-// as "go-keyring-base64:<base64>" (older builds: "go-keyring-encoded:<hex>").
-export const decodeKeychainLogin = (text) => {
-  const value = text.trim();
-  if (value.startsWith(BASE64_PREFIX)) {
-    // eslint-disable-next-line unicorn/prefer-uint8array-base64 -- Uint8Array.fromBase64 needs a newer Node than 24.
-    return Buffer.from(value.slice(BASE64_PREFIX.length), 'base64').toString(
-      'utf8',
-    );
-  }
-  if (value.startsWith(HEX_PREFIX)) {
-    return Buffer.from(value.slice(HEX_PREFIX.length), 'hex').toString('utf8');
-  }
-  return value;
 };
 
 const readKeychain = () => {
@@ -134,25 +117,8 @@ const lookupTier = async () => {
     : { error: 'no tier reported' };
 };
 
-// Run only as a script, so the tests can import the decoder. (Not
-// import.meta.main: that needs Node 24.2.)
-const realPath = (file) => {
-  try {
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- This script's own path.
-    return fs.realpathSync(file);
-  } catch {
-    return path.resolve(file);
-  }
-};
-
-const isScript =
-  Boolean(process.argv[1]) &&
-  realPath(process.argv[1]) === realPath(import.meta.filename);
-
-if (isScript) {
-  try {
-    print(await lookupTier());
-  } catch {
-    print({ error: 'tier unavailable' });
-  }
+try {
+  print(await lookupTier());
+} catch {
+  print({ error: 'tier unavailable' });
 }

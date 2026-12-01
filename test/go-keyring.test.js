@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { decodeKeychainLogin } from '../mods/sandglass/antigravity-tier.js';
+import { decodeKeychainLogin } from '../mods/sandglass/go-keyring.js';
 
 const LOGIN = '{"token":{"access_token":"t"}}';
 
