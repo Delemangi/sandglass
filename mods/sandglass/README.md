@@ -95,7 +95,7 @@ opened as a dialog has no props, so it shows the profiles found on its own.
 | Claude Code | `.credentials.json` in `~/.claude`, each `~/.claude-*` profile and folders from the settings; on macOS the Keychain (`Claude Code-credentials`, or with `-<first 8 hex of the folder's SHA-256>` for other profiles); cached `.claude.json` | `GET https://api.anthropic.com/api/oauth/usage` |
 | Codex | `auth.json` in `~/.codex`, each `~/.codex-*` profile and folders from the settings | `GET https://chatgpt.com/backend-api/wham/usage` |
 | GitHub Copilot | `github-copilot/apps.json` (`%LOCALAPPDATA%`, `~/Library/Application Support`, `~/.config`), `gh` hosts, or `gh auth token` | `GET https://api.github.com/copilot_internal/user` |
-| Cursor | `Cursor/auth.json` (`%APPDATA%`, `~/Library/Application Support`, `~/.config`) or `~/.cursor/auth.json`; otherwise the Cursor CLI's own login: `%APPDATA%\Cursor\auth.dpapi` (Windows, via a PowerShell helper), the Keychain (macOS), or the Secret Service (Linux, when `auth.json` says the login moved there) | `POST https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage` |
+| Cursor | `Cursor/auth.json` (`%APPDATA%`, `~/Library/Application Support`, `~/.config`) or `~/.cursor/auth.json`; otherwise the Cursor CLI's own login: `%APPDATA%\Cursor\auth.dpapi` (Windows, via a PowerShell helper), the Keychain (macOS), or the Secret Service (Linux, when `auth.json` says the login moved there) | `POST https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage`, and `GetPlanInfo` for the plan |
 | OpenCode Go | `opencode.db` credential table or `auth.json` in XDG, `%LOCALAPPDATA%`, `~/Library/Application Support`, or `~/.config` | `GET https://opencode.ai/inference/go/v1/usage` |
 | Antigravity | its own `agy` login; tier from Code Assist `loadCodeAssist` on Windows, macOS and Linux | `agy -p /usage --output-format json` |
 
@@ -143,8 +143,11 @@ pauses for five minutes instead of retrying every poll.
 - Copilot reports `premium_interactions`, with the request count left
   ("212 of 300 left"); unlimited chat/completion lanes are hidden. A negative
   remaining count is shown as "Over quota".
-- Cursor shows the included-request percentage, plus the Auto and API windows
-  when they have been used. If its local token has expired, sign in to Cursor
+- Cursor shows the included-usage percentage over its real billing cycle,
+  plus the Auto and API windows when they have been used, and the included
+  dollars left ("$12.50 of $20.00 left"). Its plan badge comes from
+  `GetPlanInfo` on the same API with the same login, looked up every 6 hours
+  and only after the usage answered; only the plan's name is kept. If its local token has expired, sign in to Cursor
   (or run `agent login` if the CLI is installed); the panel shows "Sign in to
   Cursor" until then.
 - Claude shows every window the endpoint reports, including model-scoped

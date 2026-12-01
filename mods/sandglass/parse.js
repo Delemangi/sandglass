@@ -472,15 +472,37 @@ export const parseOpenCode = (body) => {
   return { note, plan: null, windows };
 };
 
+// The billing cycle's length, when Cursor gives both ends; else a month.
+const cursorCycle = (body) => {
+  const start = epochMs(body?.billingCycleStart ?? body?.billing_cycle_start);
+  const end = epochMs(body?.billingCycleEnd ?? body?.billing_cycle_end);
+  return start !== null && end !== null && end > start
+    ? (end - start) / 1_000
+    : MONTH;
+};
+
+const dollars = (cents) => `$${(cents / 100).toFixed(2)}`;
+
+// The included usage left in dollars; Cursor counts it in cents.
+const cursorNote = (usage) => {
+  if (isMissing(usage?.limit) || isMissing(usage?.remaining)) return null;
+  const limit = Number(usage.limit);
+  const remaining = Number(usage.remaining);
+  return Number.isFinite(limit) && Number.isFinite(remaining) && limit > 0
+    ? `${dollars(Math.max(0, remaining))} of ${dollars(limit)} left`
+    : null;
+};
+
 export const parseCursor = (body) => {
   const usage =
     body?.planUsage ?? body?.plan_usage ?? body?.usage ?? body ?? {};
   const windows = [];
+  const durationSec = cursorCycle(body);
   const add = (id, label, used) => {
     const n = Number(used);
     if (!Number.isFinite(n)) return;
     const window = makeWindow({
-      durationSec: MONTH,
+      durationSec,
       id: `cursor:${id}`,
       label,
       resetsAt: body?.billingCycleEnd ?? body?.billing_cycle_end,
@@ -502,7 +524,7 @@ export const parseCursor = (body) => {
     body?.planName ??
     body?.plan?.name ??
     null;
-  return { note: null, plan: prettyPlan(plan), windows };
+  return { note: cursorNote(usage), plan: prettyPlan(plan), windows };
 };
 
 const groupLabel = (name) => {

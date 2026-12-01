@@ -217,6 +217,23 @@ test('Cursor plan usage becomes Included, Auto and API windows', () => {
   assert.equal(parsed.windows[0].resetsAt, 1_796_161_175_000);
 });
 
+test('Cursor shows the dollars left and paces over its real cycle', () => {
+  const parsed = parseCursor({
+    billingCycleEnd: '1798281902000',
+    billingCycleStart: '1795689902000',
+    planUsage: { limit: 2_000, remaining: 1_250, totalPercentUsed: 37.5 },
+  });
+  assert.equal(parsed.note, '$12.50 of $20.00 left');
+  assert.equal(parsed.windows[0].durationSec, 30 * 24 * 60 * 60);
+});
+
+test('Cursor leaves the dollar note out without a limit', () => {
+  const parsed = parseCursor({
+    planUsage: { remaining: 0, totalPercentUsed: 10 },
+  });
+  assert.equal(parsed.note, null);
+});
+
 test('Cursor keeps a single row when Auto and API are unused', () => {
   const parsed = parseCursor({
     billingCycleEnd: '1796161175000',

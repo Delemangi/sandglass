@@ -1,7 +1,8 @@
 # Reads the Cursor CLI login that the CLI keeps encrypted for this Windows
-# user (%APPDATA%\Cursor\auth.dpapi) and asks Cursor for the current usage.
-# Prints only { status, usage } (or { error }); the access token never leaves
-# this process.
+# user (%APPDATA%\Cursor\auth.dpapi) and asks Cursor for the current usage,
+# or with "plan" for the plan's name. Prints only { status, usage },
+# { status, plan } or { error }; the access token never leaves this process.
+param([ValidateSet("usage", "plan")][string]$Ask = "usage")
 $ErrorActionPreference = "Stop"
 
 function Write-Result($result) {
@@ -34,11 +35,16 @@ try {
         return
     }
 
-    # The token goes to curl on stdin, not on its command line.
-    $headers = "header = `"Authorization: Bearer $token`"`nheader = `"Content-Type: application/json`"`nheader = `"Accept: application/json`"`n"
+    # The token goes to curl on stdin, not on its command line. Without a BOM:
+    # on a UTF-8 console PowerShell 5.1 would prefix one, and curl rejects it.
+    $noBom = New-Object Text.UTF8Encoding $false
+    [Console]::InputEncoding = $noBom
+    $OutputEncoding = $noBom
+    $method = if ($Ask -eq "plan") { "GetPlanInfo" } else { "GetCurrentPeriodUsage" }
+    $headers ="header = `"Authorization: Bearer $token`"`nheader = `"Content-Type: application/json`"`nheader = `"Accept: application/json`"`n"
     $response = $headers | & $curl.Source -sS --max-time 20 --config - `
         -A "herdr-sandglass" --data-binary "{}" -w "`n%{http_code}" `
-        "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage" 2>$null
+        "https://api2.cursor.sh/aiserver.v1.DashboardService/$method" 2>$null
     $lines = @($response)
     if ($lines.Count -eq 0) {
         Write-Result @{ error = "no reply from Cursor" }
@@ -46,11 +52,18 @@ try {
     }
 
     $status = [int]$lines[-1]
-    $usage = $null
+    $body = $null
     if ($status -ge 200 -and $status -lt 300 -and $lines.Count -gt 1) {
-        $usage = ($lines[0..($lines.Count - 2)] -join "`n") | ConvertFrom-Json
+        $body = ($lines[0..($lines.Count - 2)] -join "`n") | ConvertFrom-Json
     }
-    Write-Result ([ordered]@{ status = $status; usage = $usage })
+    if ($Ask -eq "plan") {
+        # Only the plan's name; the reply also carries prices and offers.
+        $plan = if ($body) { $body.planInfo.planName } else { $null }
+        Write-Result ([ordered]@{ status = $status; plan = $plan })
+    }
+    else {
+        Write-Result ([ordered]@{ status = $status; usage = $body })
+    }
 }
 catch {
     Write-Result @{ error = "usage unavailable" }

@@ -6,6 +6,8 @@ import { fakeHost, json } from './fake-host.js';
 
 const CURSOR_URL =
   'https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage';
+const PLAN_URL =
+  'https://api2.cursor.sh/aiserver.v1.DashboardService/GetPlanInfo';
 
 const helperReply = (reply) => ({
   code: 0,
@@ -23,11 +25,30 @@ describe('Cursor CLI logins in the secret store', () => {
     });
     const result = await createCollectors(host).collectCursor();
     assert.equal(result.windows[0].remaining, 70);
-    assert.equal(
-      host.calls.exec[0].at(-1),
+    assert.deepEqual(host.calls.exec[0].slice(-2), [
       '/app/mods/sandglass/cursor-usage.ps1',
-    );
+      'usage',
+    ]);
     assert.equal(host.calls.fetch.length, 0);
+  });
+
+  test('on Windows, the helper also gives the plan, asked once', async () => {
+    const host = fakeHost({
+      commands: {
+        powershell: (args) =>
+          args.at(-1) === 'plan'
+            ? helperReply({ plan: 'Pro', status: 200 })
+            : helperReply({ status: 200, usage }),
+      },
+      files: { 'AppData/Roaming/Cursor/auth.json': MOVED },
+    });
+    const collectors = createCollectors(host);
+    const first = await collectors.collectCursor();
+    const second = await collectors.collectCursor();
+    assert.equal(first.plan, 'Pro');
+    assert.equal(second.plan, 'Pro');
+    const asks = host.calls.exec.map((call) => call.at(-1));
+    assert.deepEqual(asks, ['usage', 'plan', 'usage']);
   });
 
   test('on Windows, a rejected login asks to sign in', async () => {
@@ -172,6 +193,47 @@ describe('Cursor CLI logins in the secret store', () => {
     });
     const result = await createCollectors(host).collectCursor();
     assert.equal(result.message, 'Sign in to Cursor');
+  });
+});
+
+describe('the Cursor plan badge', () => {
+  const usage = { planUsage: { totalPercentUsed: 30 } };
+  const files = { '.cursor/auth.json': { accessToken: 'c' } };
+
+  test('comes from GetPlanInfo with the login that gave the usage', async () => {
+    const host = fakeHost({
+      files,
+      replies: {
+        [CURSOR_URL]: json(200, usage),
+        [PLAN_URL]: json(200, { planInfo: { planName: 'Pro+' } }),
+      },
+    });
+    const result = await createCollectors(host).collectCursor();
+    assert.equal(result.plan, 'Pro+');
+    assert.equal(host.calls.fetch[1].options.headers.Authorization, 'Bearer c');
+  });
+
+  test('is left out when GetPlanInfo fails', async () => {
+    const host = fakeHost({
+      files,
+      replies: { [CURSOR_URL]: json(200, usage), [PLAN_URL]: json(500, {}) },
+    });
+    const result = await createCollectors(host).collectCursor();
+    assert.equal(result.plan, null);
+    assert.equal(result.windows[0].remaining, 70);
+  });
+
+  test('is not asked for when the login is rejected', async () => {
+    const host = fakeHost({
+      files,
+      platform: 'linux',
+      replies: { [CURSOR_URL]: json(401, {}) },
+    });
+    await createCollectors(host).collectCursor();
+    assert.equal(
+      host.calls.fetch.some((call) => call.url === PLAN_URL),
+      false,
+    );
   });
 });
 
