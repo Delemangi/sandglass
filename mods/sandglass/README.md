@@ -146,10 +146,11 @@ pauses for five minutes instead of retrying every poll.
 - Cursor shows the included-usage percentage over its real billing cycle,
   plus the Auto and API windows when they have been used, and the included
   dollars left ("$12.50 of $20.00 left"). Its plan badge comes from
-  `GetPlanInfo` on the same API with the same login, looked up every 6 hours
-  and only after the usage answered; only the plan's name is kept. If its local token has expired, sign in to Cursor
-  (or run `agent login` if the CLI is installed); the panel shows "Sign in to
-  Cursor" until then.
+  `GetPlanInfo` on the same API with the same login, only after the usage
+  answered. Only the plan's name is kept, per login and account, for 6 hours
+  (30 minutes when Cursor gave none). If its local token has expired, sign in
+  to Cursor (or run `agent login` if the CLI is installed); the panel shows
+  "Sign in to Cursor" until then.
 - Claude shows every window the endpoint reports, including model-scoped
   weekly limits. Hovering a model's row shows how much of the weekly limit
   that model may use; hovering Weekly shows what each surface (Claude Code,

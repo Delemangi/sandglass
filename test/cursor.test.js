@@ -223,6 +223,41 @@ describe('the Cursor plan badge', () => {
     assert.equal(result.windows[0].remaining, 70);
   });
 
+  test('a lookup without a plan is not repeated on the next refresh', async () => {
+    const host = fakeHost({
+      files,
+      replies: { [CURSOR_URL]: json(200, usage), [PLAN_URL]: json(500, {}) },
+    });
+    const collectors = createCollectors(host);
+    await collectors.collectCursor();
+    await collectors.collectCursor();
+    const planCalls = host.calls.fetch.filter((call) => call.url === PLAN_URL);
+    assert.equal(planCalls.length, 1);
+  });
+
+  test('is asked again when the CLI signs in to another account', async () => {
+    const machine = {
+      ...files,
+      '.cursor/cli-config.json': { authInfo: { email: 'a@x.y' } },
+    };
+    const host = fakeHost({
+      files: machine,
+      replies: {
+        [CURSOR_URL]: json(200, usage),
+        [PLAN_URL]: [
+          json(200, { planInfo: { planName: 'Pro+' } }),
+          json(200, { planInfo: { planName: 'Free' } }),
+        ],
+      },
+    });
+    const collectors = createCollectors(host);
+    const first = await collectors.collectCursor();
+    machine['.cursor/cli-config.json'] = { authInfo: { email: 'b@x.y' } };
+    const second = await collectors.collectCursor();
+    assert.equal(first.plan, 'Pro+');
+    assert.equal(second.plan, 'Free');
+  });
+
   test('is not asked for when the login is rejected', async () => {
     const host = fakeHost({
       files,

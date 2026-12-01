@@ -174,13 +174,18 @@ export const createContext = (host) => {
     },
 
     readText,
-    // A slow answer kept for `ttlMs`; failures (null) are not kept.
+    // A slow answer kept for `ttlMs`, which may depend on the answer;
+    // failures (null) are not kept.
     remember: async (key, ttlMs, load) => {
       const kept = remembered.get(key);
       if (kept && now() < kept.until) return kept.value;
       const value = await load();
-      if (value === null || value === undefined) remembered.delete(key);
-      else remembered.set(key, { until: now() + ttlMs, value });
+      if (value === null || value === undefined) {
+        remembered.delete(key);
+      } else {
+        const ttl = typeof ttlMs === 'function' ? ttlMs(value) : ttlMs;
+        remembered.set(key, { until: now() + ttl, value });
+      }
       return value ?? null;
     },
 

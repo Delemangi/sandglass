@@ -16,6 +16,8 @@ const USAGE_URL = `${DASHBOARD}/GetCurrentPeriodUsage`;
 const PLAN_URL = `${DASHBOARD}/GetPlanInfo`;
 // The plan rarely changes; it is looked up every few hours.
 const PLAN_TTL_MS = 6 * 60 * 60 * 1_000;
+// A lookup that gave no plan is tried again after this long.
+const PLAN_RETRY_MS = 30 * 60 * 1_000;
 const POWERSHELL_ARGS = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File'];
 
 // The Cursor CLI's names for its login in the OS secret store.
@@ -88,17 +90,33 @@ const storedLogin = (ctx, moved) => {
   return null;
 };
 
-// `lookUpPlan` gives the plan's name; it runs only when there is usage to
-// show, and its answer is kept for a few hours.
-const report = async (ctx, body, lookUpPlan) => {
+// Who the Cursor CLI is signed in as; ~/.cursor/cli-config.json holds no
+// token.
+const cursorAccount = async (ctx) => {
+  const config = await ctx.readJson(ctx.inHome('.cursor/cli-config.json'));
+  const { displayName, email } = config?.authInfo ?? {};
+  if (typeof email === 'string' && email.trim()) return email.trim();
+  return typeof displayName === 'string' && displayName.trim()
+    ? displayName.trim()
+    : null;
+};
+
+// `lookUp.load` gives the plan's name, or '' when Cursor gave none; it runs
+// only when there is usage to show. The answer is kept per login and
+// account, a missing one for a shorter time.
+const report = async (ctx, body, lookUp) => {
   const parsed = parseCursor(body);
   if (parsed.windows.length === 0) {
     return ctx.unavailable(provider, 'No Cursor limits reported');
   }
-  const plan =
-    parsed.plan ??
-    prettyPlan(await ctx.remember('cursor-plan', PLAN_TTL_MS, lookUpPlan));
-  return ctx.report(provider, { ...parsed, plan });
+  if (parsed.plan) return ctx.report(provider, parsed);
+  const key = `cursor-plan:${lookUp.source}:${(await cursorAccount(ctx)) ?? ''}`;
+  const name = await ctx.remember(
+    key,
+    (value) => (value ? PLAN_TTL_MS : PLAN_RETRY_MS),
+    lookUp.load,
+  );
+  return ctx.report(provider, { ...parsed, plan: prettyPlan(name) });
 };
 
 const headers = (token) => ({
@@ -112,14 +130,17 @@ const post = (ctx, url, token) =>
   ctx.getJson(url, headers(token), { body: '{}', method: 'POST' });
 
 // The plan's name from the same login; a failure only leaves the badge out.
-const planWith = (ctx, token) => async () => {
-  try {
-    const body = await post(ctx, PLAN_URL, token);
-    return body?.planInfo?.planName ?? null;
-  } catch {
-    return null;
-  }
-};
+const planWith = (ctx, { source, token }) => ({
+  load: async () => {
+    try {
+      const body = await post(ctx, PLAN_URL, token);
+      return String(body?.planInfo?.planName ?? '');
+    } catch {
+      return '';
+    }
+  },
+  source,
+});
 
 const runHelper = async (ctx, ask) => {
   const result = await ctx.run(
@@ -130,23 +151,15 @@ const runHelper = async (ctx, ask) => {
   return result?.code === 0 ? parseJsonReply(result.stdout) : null;
 };
 
-const dpapiPlan = (ctx) => async () => {
-  const reply = await runHelper(ctx, 'plan');
-  return reply?.status >= 200 && reply.status < 300
-    ? (reply.plan ?? null)
-    : null;
-};
-
-// Who the Cursor CLI is signed in as; ~/.cursor/cli-config.json holds no
-// token.
-const cursorAccount = async (ctx) => {
-  const config = await ctx.readJson(ctx.inHome('.cursor/cli-config.json'));
-  const { displayName, email } = config?.authInfo ?? {};
-  if (typeof email === 'string' && email.trim()) return email.trim();
-  return typeof displayName === 'string' && displayName.trim()
-    ? displayName.trim()
-    : null;
-};
+const dpapiPlan = (ctx) => ({
+  load: async () => {
+    const reply = await runHelper(ctx, 'plan');
+    return reply?.status >= 200 && reply.status < 300
+      ? String(reply.plan ?? '')
+      : '';
+  },
+  source: 'dpapi',
+});
 
 const failure = (ctx, error) =>
   error?.status === 404
@@ -179,7 +192,7 @@ const askUsage = async (ctx, logins) => {
     try {
       const body = await post(ctx, USAGE_URL, token);
       ctx.worked(provider.id, source);
-      return { body, token };
+      return { body, source, token };
     } catch (error_) {
       error = error_;
       if (!isAuthError(error_)) break;
@@ -190,7 +203,7 @@ const askUsage = async (ctx, logins) => {
 
 const answer = (ctx, asked) =>
   asked.body
-    ? report(ctx, asked.body, planWith(ctx, asked.token))
+    ? report(ctx, asked.body, planWith(ctx, asked))
     : failure(ctx, asked.error);
 
 // No login file, or every one was rejected (an old file can outlive the CLI

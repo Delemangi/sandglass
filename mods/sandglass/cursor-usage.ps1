@@ -37,9 +37,11 @@ try {
 
     # The token goes to curl on stdin, not on its command line. Without a BOM:
     # on a UTF-8 console PowerShell 5.1 would prefix one, and curl rejects it.
+    # PowerShell 5.1 takes the BOM from the console's input encoding; with no
+    # console to set it on, there is none to add either.
     $noBom = New-Object Text.UTF8Encoding $false
-    [Console]::InputEncoding = $noBom
     $OutputEncoding = $noBom
+    try { [Console]::InputEncoding = $noBom } catch { }
     $method = if ($Ask -eq "plan") { "GetPlanInfo" } else { "GetCurrentPeriodUsage" }
     $headers ="header = `"Authorization: Bearer $token`"`nheader = `"Content-Type: application/json`"`nheader = `"Accept: application/json`"`n"
     $response = $headers | & $curl.Source -sS --max-time 20 --config - `
