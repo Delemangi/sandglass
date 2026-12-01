@@ -93,4 +93,46 @@ describe('Cursor CLI logins in the secret store', () => {
     assert.equal(await createCollectors(host).collectCursor(), null);
     assert.equal(host.calls.exec.length, 0);
   });
+
+  test('on Windows, an encrypted login is read without the auth.json marker', async () => {
+    const host = fakeHost({
+      commands: { powershell: helperReply({ status: 200, usage }) },
+      files: {
+        'AppData/Roaming/Cursor/auth.dpapi': { dpapi: 'x', version: 1 },
+      },
+    });
+    const result = await createCollectors(host).collectCursor();
+    assert.equal(result.windows[0].remaining, 70);
+  });
+
+  test('on Windows, a failing helper leaves a notice instead of no card', async () => {
+    const host = fakeHost({
+      commands: { powershell: helperReply({ error: 'curl is not available' }) },
+      files: { 'AppData/Roaming/Cursor/auth.json': MOVED },
+    });
+    const result = await createCollectors(host).collectCursor();
+    assert.equal(result.message, 'Usage unavailable (curl is not available)');
+  });
+
+  test('on Windows, an unreachable Cursor is not a sign-in problem', async () => {
+    const host = fakeHost({
+      commands: { powershell: helperReply({ status: 0, usage: null }) },
+      files: { 'AppData/Roaming/Cursor/auth.json': MOVED },
+    });
+    const result = await createCollectors(host).collectCursor();
+    assert.equal(result.message, 'Usage unavailable (network error)');
+  });
+
+  test('on macOS, a login file means the Keychain is not read', async () => {
+    const host = fakeHost({
+      commands: { '/usr/bin/security': { code: 0, stdout: 'keychain-token' } },
+      files: {
+        'Library/Application Support/Cursor/auth.json': { accessToken: 'f' },
+      },
+      platform: 'macos',
+      replies: { [CURSOR_URL]: json(200, usage) },
+    });
+    await createCollectors(host).collectCursor();
+    assert.equal(host.calls.exec.length, 0);
+  });
 });

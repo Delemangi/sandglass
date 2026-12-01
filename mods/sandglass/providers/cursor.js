@@ -21,6 +21,10 @@ const STORE_ACCOUNT = 'cursor-user';
 
 // What auth.json holds once the CLI has moved the login to the secret store.
 const IN_SECRET_STORE = 'os-secret-store';
+// The Windows file the CLI keeps its encrypted login in.
+const DPAPI_FILE = 'AppData/Roaming/Cursor/auth.dpapi';
+// cursor-usage.ps1's reply when there is no login to read.
+const NO_LOGIN = 'no Cursor login';
 
 const loginFiles = (ctx) => [
   ctx.inHome('AppData/Roaming/Cursor/auth.json'),
@@ -66,16 +70,19 @@ const cursorLogins = async (ctx) => {
     const token = auth?.accessToken ?? auth?.access_token;
     if (token) logins.push({ source: files[index], token: String(token) });
   }
-  // The CLI keeps its login in the macOS Keychain, and on Linux in the
-  // Secret Service when it moved it there. On Windows the login is
-  // encrypted for the user; see collectFromDpapi.
+  // Only without a login file: the CLI keeps its login in the macOS
+  // Keychain, and on Linux in the Secret Service when it moved it there. On
+  // Windows it is encrypted for the user; see collectFromDpapi.
   const platform = ctx.platform();
   const moved = auths.some((auth) => auth?.storedIn === IN_SECRET_STORE);
-  let stored = null;
-  if (platform === 'macos') stored = await keychainLogin(ctx);
-  else if (platform === 'linux' && moved)
-    stored = await secretServiceLogin(ctx);
-  if (stored) logins.push(stored);
+  if (logins.length === 0) {
+    let stored = null;
+    if (platform === 'macos') stored = await keychainLogin(ctx);
+    else if (platform === 'linux' && moved) {
+      stored = await secretServiceLogin(ctx);
+    }
+    if (stored) logins.push(stored);
+  }
   return { logins: uniqueLogins(logins), moved };
 };
 
@@ -106,9 +113,17 @@ const collectFromDpapi = async (ctx) => {
     { timeout: 30_000 },
   );
   const reply = result?.code === 0 ? parseJsonReply(result.stdout) : null;
-  if (!reply || reply.error) return null;
-  if (reply.status >= 200 && reply.status < 300) {
-    return reply.usage ? report(ctx, reply.usage) : null;
+  if (reply?.error === NO_LOGIN) {
+    return ctx.unavailable(provider, 'Sign in to Cursor');
+  }
+  if (!reply || reply.error) {
+    return ctx.unavailable(
+      provider,
+      `Usage unavailable (${reply?.error ?? 'helper failed'})`,
+    );
+  }
+  if (reply.status >= 200 && reply.status < 300 && reply.usage) {
+    return report(ctx, reply.usage);
   }
   return failure(ctx, { status: reply.status });
 };
@@ -118,7 +133,10 @@ const collectCursor = async (ctx) => {
   const found = await cursorLogins(ctx);
   const logins = ctx.tryOrder(provider.id, found.logins);
   if (logins.length === 0) {
-    return found.moved && ctx.isWindows() ? collectFromDpapi(ctx) : null;
+    if (!ctx.isWindows()) return null;
+    const sealed =
+      found.moved || Boolean(await ctx.readText(ctx.inHome(DPAPI_FILE)));
+    return sealed ? collectFromDpapi(ctx) : null;
   }
 
   let last = null;
