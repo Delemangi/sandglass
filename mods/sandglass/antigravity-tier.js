@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { decodeKeychainLogin } from './go-keyring.js';
+
 const HOME = os.homedir();
 const CLI_DIR = path.join(HOME, '.gemini', 'antigravity-cli');
 const TOKEN_FILE = path.join(CLI_DIR, 'antigravity-oauth-token');
@@ -35,7 +37,7 @@ const readKeychain = () => {
       ['find-generic-password', '-s', 'gemini', '-a', 'antigravity', '-w'],
       { encoding: 'utf8', timeout: 10_000 },
     );
-    return JSON.parse(text.trim());
+    return JSON.parse(decodeKeychainLogin(text));
   } catch {
     return readTokenFile();
   }

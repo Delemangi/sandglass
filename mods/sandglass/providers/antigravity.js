@@ -1,5 +1,5 @@
 import { antigravityTier, parseAntigravity, parseJsonReply } from '../parse.js';
-import { agyCommands, nodeCommands } from './shared.js';
+import { agyCommands, nodeCommands, runHidden } from './shared.js';
 
 export const provider = {
   icon: 'icons/antigravity.svg',
@@ -15,8 +15,17 @@ const ANTIGRAVITY_FALLBACK_VERSION = '1.5.20';
 const VERSION = /(?<version>\d{1,4}\.\d{1,4}\.\d{1,6})/u;
 const PLAN_TTL_MS = 6 * 60 * 60 * 1_000;
 
+// On Windows, agy's auto-updater starts a detached `agy --bg-updater` that
+// gets a console of its own, which opens a terminal window. Herdr can't set
+// environment variables, so agy runs through run-hidden.js with the updater
+// turned off for these runs only; agy started by the user still updates.
+const AGY_ENV = { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' };
+
+const runAgy = (ctx, args, options) =>
+  runHidden(ctx, { env: AGY_ENV })(agyCommands(ctx), args, options);
+
 const agyVersion = async (ctx) => {
-  const result = await ctx.runFirst(agyCommands(ctx), ['--version'], {
+  const result = await runAgy(ctx, ['--version'], {
     timeout: 10_000,
   });
   const version =
@@ -59,13 +68,9 @@ const antigravityPlan = (ctx) =>
 
 const collectAntigravity = async (ctx) => {
   const [result, plan] = await Promise.all([
-    ctx.runFirst(
-      agyCommands(ctx),
-      ['-p', '/usage', '--output-format', 'json'],
-      {
-        timeout: 30_000,
-      },
-    ),
+    runAgy(ctx, ['-p', '/usage', '--output-format', 'json'], {
+      timeout: 30_000,
+    }),
     antigravityPlan(ctx),
   ]);
   if (!result) return null;

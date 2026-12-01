@@ -102,7 +102,11 @@ opened as a dialog has no props, so it shows the profiles found on its own.
 ## Platforms
 
 - **Windows**: all providers; Antigravity tier via Credential Manager and the
-  bundled PowerShell helper.
+  bundled PowerShell helper. `agy` runs through a Node helper that turns off
+  its auto-updater for those runs (`AGY_CLI_DISABLE_AUTO_UPDATE`): the
+  updater's background process opens a terminal window. `agy` you start
+  yourself still updates. Without Node, `agy` runs directly and that window
+  can still flash about every 15 minutes.
 - **macOS**: Claude via Keychain; Antigravity tier via Keychain and the bundled
   Node helper; Copilot/Cursor use their Application Support files.
 - **Linux**: Claude from its credentials file; Antigravity tier via Secret
