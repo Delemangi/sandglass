@@ -579,12 +579,30 @@ describe('Antigravity', () => {
       status: 'ERROR',
     });
     const host = fakeHost({
-      commands: { agy: { code: 1, stdout: loggedOut } },
+      commands: {
+        agy: {
+          code: 1,
+          stderr:
+            "Error: authentication required. Run 'agy' to log in, then retry.",
+          stdout: loggedOut,
+        },
+      },
       platform: 'linux',
     });
     const result = await createCollectors(host).collectAntigravity();
     assert.equal(result.status, 'unavailable');
     assert.equal(result.message, 'Run agy to sign in');
+  });
+
+  test('an authentication timeout is not taken for a missing login', async () => {
+    const stdout =
+      '{"status":"ERROR","error":"authentication failed or timed out"}';
+    const host = fakeHost({
+      commands: { agy: { code: 1, stderr: '', stdout } },
+      platform: 'linux',
+    });
+    const result = await createCollectors(host).collectAntigravity();
+    assert.equal(result.message, 'Antigravity CLI failed (exit 1)');
   });
 
   test('a failing CLI is reported so the last reading is kept', async () => {

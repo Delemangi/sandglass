@@ -95,7 +95,5 @@ jobs:
         env:
           HERDR_APP: ${{ runner.temp }}/herdr/herdr-app/herdr-app
           HERDR_APP_HOME: ${{ runner.temp }}/herdr-home
-        run: |
-          output=$("$HERDR_APP" check mods/sandglass 2>&1) || status=$?
-          printf '%s\n' "$output"
-          printf '%s\n' "$output" | grep -q '^check passed' || exit "${status:-1}"
+        # Exits 1 when the mod fails to load.
+        run: '"$HERDR_APP" check mods/sandglass'

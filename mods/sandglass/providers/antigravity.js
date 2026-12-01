@@ -15,6 +15,9 @@ const ANTIGRAVITY_FALLBACK_VERSION = '1.5.20';
 const VERSION = /(?<version>\d{1,4}\.\d{1,4}\.\d{1,6})/u;
 const PLAN_TTL_MS = 6 * 60 * 60 * 1_000;
 const SIGN_IN = 'Run agy to sign in';
+// What agy prints to stderr with no login. Its JSON reply only says
+// "authentication failed or timed out", which a timeout also gives.
+const SIGNED_OUT = /authentication required/iu;
 
 // On Windows, agy's auto-updater starts a detached `agy --bg-updater` that
 // gets a console of its own, which opens a terminal window. Herdr can't set
@@ -75,15 +78,16 @@ const collectAntigravity = async (ctx) => {
     antigravityPlan(ctx),
   ]);
   if (!result) return null;
-  // A logged-out agy still prints its JSON reply, and exits 1.
-  const parsed = parseAntigravity(result.stdout);
-  if (parsed.needsSignIn) return ctx.unavailable(provider, SIGN_IN);
+  if (SIGNED_OUT.test(String(result.stderr ?? ''))) {
+    return ctx.unavailable(provider, SIGN_IN);
+  }
   if (result.code !== 0) {
     return ctx.unavailable(
       provider,
       `Antigravity CLI failed (exit ${result.code})`,
     );
   }
+  const parsed = parseAntigravity(result.stdout);
   if (parsed.error) {
     return ctx.unavailable(provider, `Usage unavailable (${parsed.error})`);
   }

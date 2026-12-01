@@ -65,6 +65,13 @@ const config = [
         'error',
         { patterns: [{ message: NOT_IN_QUICKJS, regex: '^node:' }] },
       ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          message: NOT_IN_QUICKJS,
+          selector: 'ImportExpression[source.value=/^node:/]',
+        },
+      ],
     },
   },
 ];
