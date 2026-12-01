@@ -3,8 +3,10 @@
 A right-side panel that shows how much of each agent plan is left: Claude Code,
 Codex, GitHub Copilot, Cursor, OpenCode Go and Antigravity. Percentages are
 **remaining**, with each limit's reset countdown and a pace mark showing where
-an even burn would be. Providers are sorted by name; each card has an icon
-tile, plan badge, tightest-limit chip and a status footer.
+an even burn would be. Cards are sorted by provider, then account; each has an
+icon tile, the provider's name, a plan badge, the tightest-limit chip and a dim
+second row naming the account. Two or more limits that are still full fold
+into one line.
 
 It reads the logins those CLIs already store, asks each provider's usage
 endpoint, and renders the answer with Herdr's own theme. Tokens are never
@@ -58,15 +60,18 @@ The panel switches to a compact icon-and-percentage list below 260 px.
 
 Every Claude Code profile on the machine gets its own card: `~/.claude` and any
 `~/.claude-<name>` folder with a login (the usual `CLAUDE_CONFIG_DIR` setup).
-With more than one, each card is named after its team, "Personal" for a
-personal plan, or its folder. Several seats on one team also show the account's
-display name ("Claude · Acme · Ana"), or the folder when there is none. A
+Each card is titled "Claude"; its second row names the account: the settings'
+label, the team's name, the email for a personal plan, or the folder. Several
+seats on one team add the person's display name ("Acme · Ana"), or the folder
+when there is none. A premium Team seat shows "Team Premium" in the badge. A
 profile whose login expired more than a day ago, with nothing cached, is
 treated as unused and hidden.
 
 Codex works the same way: `~/.codex` and any `~/.codex-<name>` folder with an
-`auth.json` (the usual `CODEX_HOME` setup) get "Codex · Default" and
-"Codex · <name>" cards.
+`auth.json` (the usual `CODEX_HOME` setup) get a card each. The second row
+shows the account's email, prefixed with "Default" or the folder's `<name>`
+when there are several. Copilot shows the GitHub username, and Cursor the
+Cursor CLI's email.
 
 The layout block's `props` can add Claude (`claude`) or Codex (`codex`)
 profiles kept elsewhere, rename cards, and hide cards or whole providers:
@@ -118,7 +123,8 @@ opened as a dialog has no props, so it shows the profiles found on its own.
   fallbacks. OpenCode Go and the non-Windows Antigravity tier need Node.js.
 
 The mod never refreshes or rewrites a login. If a token has expired, it says
-so; run the matching CLI once (`claude`, `codex`, `opencode`, `agy`) and the
+so; run the matching CLI once (`claude`, `codex`, `opencode`, `agy`, or
+`agent login` for Cursor) and the
 next refresh picks up the new login. It keeps the last good reading and marks
 it stale instead of showing zero after a network failure.
 
@@ -176,5 +182,3 @@ pauses for five minutes instead of retrying every poll.
   not included yet.
 - A Copilot CLI token stored only in the OS keyring is not read directly; the
   mod uses VS Code's `apps.json`, gh's hosts file, or `gh auth token`.
-- Tokens are not refreshed by the mod; run the owning CLI after a sign-in
-  expires.

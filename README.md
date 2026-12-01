@@ -17,6 +17,10 @@ node scripts/install.js
 herdr-app check "$HOME/.config/herdr-app/mods/sandglass"
 ```
 
+To update, pull and run the script again; it replaces the installed files
+and removes ones the mod no longer ships. Herdr picks up the new files; if the
+panel still shows the old version, reopen it or restart Herdr.
+
 The script honors `$HERDR_APP_HOME`. To dock the panel as a right rail, see
 [the mod's README](mods/sandglass/README.md#install), which also covers where
 each number comes from, platform support and caveats.
@@ -24,9 +28,12 @@ each number comes from, platform support and caveats.
 ## What it touches
 
 - **Reads** the logins the CLIs already store (credential files, the macOS
-  Keychain, Windows Credential Manager, Linux Secret Service).
-- **Calls** each provider's own usage endpoint with that login.
-- **Runs** `agy`, `gh`, `node` and, on Windows, PowerShell, when installed.
+  Keychain, Windows Credential Manager or the user's encrypted Cursor CLI
+  login, Linux Secret Service).
+- **Calls** each provider's own usage endpoint with that login, and for
+  Antigravity and Cursor the same provider's plan lookup.
+- **Runs** `agy`, `gh`, `node`, and when needed PowerShell (Windows),
+  `security` (macOS) or `secret-tool` (Linux).
 
 Tokens are never written, rendered, logged or refreshed by the mod, and go
 only to the provider they belong to.
@@ -49,7 +56,8 @@ npm run format    # ESLint with --fix
 
 CI runs ESLint and the tests through the shared
 [workflows](https://github.com/Delemangi/.github/tree/main/.github/workflows),
-plus a macOS/Windows test matrix.
+plus the tests on macOS and Windows with the latest Node LTS, on Linux, macOS
+and Windows with Node 24, and a load check in Herdr itself.
 
 ## License
 
