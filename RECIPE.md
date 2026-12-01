@@ -22,15 +22,15 @@ chip, pace-marked remaining bars and reset countdowns.
   Codex email (with its folder when there are several logins), the GitHub
   username, the Cursor CLI's email. A card without a reading shows its problem
   as one amber line there. Two or more limits that are still full fold into
-  one line ("3 more limits full"; hover lists them). The chip is green above 45%, amber to 20%, and red-outlined at 20% or
-  below. During a refresh, a spinner shows on each card whose provider is
+  one line ("3 more limits full"; hover lists them). The chip is green above
+  45%, amber to 20%, and red-outlined at 20% or below. During a refresh, a spinner shows on each card whose provider is
   still being read; a card updates as soon as its own provider answers.
 - Each limit row: short label, 5 px bar, pace tick, `N% left`, and a reset
   countdown. Hovering the bar or percentage shows the absolute reset time and
   how much of the window has elapsed.
 - A pinned 26 px footer: status dot and “Local logins · refresh 5m”.
-- Below 260 px the cards collapse to one row each: icon tile, provider name and
-  the tightest percentage chip.
+- Below 260 px the cards collapse to one row each: icon tile, provider name,
+  the dim account and the tightest percentage chip.
 
 ## How it behaves
 
@@ -55,7 +55,7 @@ chip, pace-marked remaining bars and reset countdowns.
 - A provider that fails or is missing from a refresh keeps its last reading,
   marked stale, for up to 30 minutes. A refresh that reads nothing at all
   (offline) keeps every card.
-- `stale` appears under the provider name; the header counts stale providers.
+- `stale` appears on the account row; the header counts stale providers.
 - Hovering a bar/percentage gives the full label, absolute reset, and pace; the
   footer explains that values come from local logins.
 
@@ -85,10 +85,11 @@ chip, pace-marked remaining bars and reset countdowns.
   by `find-profiles.js`, and `props.claude` folders), each with its own
   `.credentials.json` (or the macOS Keychain for the default) +
   `/api/oauth/usage`, and its `.claude.json` cache as an expired-token
-  fallback. Labels: `props` label, team name, "Personal", or folder.
+  fallback. Account row: `props` label, team name, email for a personal plan,
+  "Personal", or folder; shared teams add the person's name.
 - Settings: the layout block's `props` (`claude`, `codex`, `hide`); see the mod
   README.
-- A card title too long for the card shows in full on hover.
+- An account too long for the card shows in full on hover.
 - Codex: one card per profile (`~/.codex`, `~/.codex-*`, `props.codex`), each
   `auth.json` + `chatgpt.com/backend-api/wham/usage`.
 - Copilot: `github-copilot/apps.json`/gh hosts + `copilot_internal/user`.

@@ -27,5 +27,8 @@
     "validate": "npm run check && npm run lint && npm test"
   },
   "type": "module",
-  "version": "0.0.0"
+  "version": "0.0.0",
+  "overrides": {
+    "minimatch": "^11.0.1"
+  }
 }
