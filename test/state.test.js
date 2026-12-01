@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 
 import {
   cachedProviders,
+  foldFull,
   isStale,
   KEEP_MISSING_MS,
   levelOf,
@@ -226,5 +227,41 @@ test('cachedProviders keeps only well-formed entries', () => {
       providers: [provider('a'), { id: 1 }, null, { id: 'b' }],
     }).map((p) => p.id),
     ['a'],
+  );
+});
+
+const limit = (id, remaining) => ({ id, remaining, resetsAt: null });
+
+test('foldFull folds two or more full limits into one line', () => {
+  const w = limit;
+  assert.deepEqual(foldFull([w('a', 100), w('b', 40)], NOW).full, []);
+  const some = foldFull([w('a', 100), w('b', 100), w('c', 40)], NOW);
+  assert.deepEqual(
+    some.full.map((x) => x.id),
+    ['a', 'b'],
+  );
+  assert.deepEqual(
+    some.shown.map((x) => x.id),
+    ['c'],
+  );
+  const all = foldFull([w('a', 100), w('b', 99.7)], NOW);
+  assert.deepEqual(all.shown, []);
+  assert.equal(all.full.length, 2);
+  const reset = { id: 'r', remaining: 100, resetsAt: NOW - 1 };
+  assert.equal(foldFull([reset, w('a', 100)], NOW).full.length, 0);
+});
+
+test('sortProviders puts cards with nothing to show last, then by account', () => {
+  const card = (id, overrides) =>
+    provider(id, { name: 'Claude', ...overrides });
+  const sorted = sortProviders([
+    card('c', { account: 'Zed' }),
+    card('x', { account: 'Acme', status: 'unavailable', windows: [] }),
+    card('a', { account: 'Acme' }),
+    provider('codex', { name: 'Codex' }),
+  ]);
+  assert.deepEqual(
+    sorted.map((p) => p.id),
+    ['a', 'c', 'codex', 'x'],
   );
 });

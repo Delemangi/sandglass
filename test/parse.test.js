@@ -12,6 +12,7 @@ import {
   parseJsonReply,
   parseOpenCode,
   prettyPlan,
+  seatPlan,
 } from '../mods/sandglass/parse.js';
 
 test('epochMs accepts ISO, epoch seconds and epoch milliseconds', () => {
@@ -310,23 +311,6 @@ test('Antigravity groups and dead reset times', () => {
   assert.equal(parsed.note, null);
 });
 
-test('Antigravity all-full state is summarized', () => {
-  const stdout = JSON.stringify({
-    command: {
-      data: {
-        groups: [
-          {
-            buckets: [{ id: 'w', remaining_fraction: 1, window: 'weekly' }],
-            name: 'Gemini Models',
-          },
-        ],
-      },
-    },
-    status: 'SUCCESS',
-  });
-  assert.equal(parseAntigravity(stdout).note, 'All limits full');
-});
-
 test('parseJsonReply skips banners and rejects garbage', () => {
   assert.deepEqual(parseJsonReply('banner\n{"a":1}'), { a: 1 });
   assert.equal(parseJsonReply('no json here'), null);
@@ -478,4 +462,26 @@ test('Copilot shows no count when the reply has none', () => {
   });
   assert.equal(parsed.windows[0].note, null);
   assert.equal(parsed.windows[0].remaining, 70);
+});
+
+test('seatPlan tells premium team seats apart', () => {
+  assert.equal(seatPlan('Team', 'team_standard'), 'Team');
+  assert.equal(seatPlan('Team', 'team_tier_1'), 'Team Premium');
+  assert.equal(
+    seatPlan('Enterprise', 'enterprise_premium'),
+    'Enterprise Premium',
+  );
+  assert.equal(seatPlan('Team', null), 'Team');
+  assert.equal(seatPlan('Max', 'team_tier_1'), 'Max');
+  assert.equal(
+    parseClaude({ subscription_type: 'team' }, { seatTier: 'team_tier_1' })
+      .plan,
+    'Team Premium',
+  );
+});
+
+test('Codex and Copilot name the account they belong to', () => {
+  assert.equal(parseCodex({ email: 'a@b.c', rate_limit: {} }).account, 'a@b.c');
+  assert.equal(parseCodex({ rate_limit: {} }).account, null);
+  assert.equal(parseCopilot({ login: 'octo' }).account, 'octo');
 });

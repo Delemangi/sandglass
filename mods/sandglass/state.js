@@ -88,10 +88,18 @@ export const pace = (w, now) => {
     : (1 - elapsed) * 100;
 };
 
-const sortKey = (provider) => String(provider.name ?? '').toLowerCase();
+const sortKey = (provider) =>
+  `${String(provider.name ?? '')}\0${String(provider.account ?? '')}`.toLowerCase();
+
+// Cards that only say what is wrong (a login to refresh) go after the ones
+// with readings.
+const needsAttention = (provider) =>
+  provider.status === 'unavailable' && !provider.stale ? 1 : 0;
 
 // Plain code-point order: Herdr's QuickJS runtime has no Intl.
 const byName = (a, b) => {
+  const rank = needsAttention(a) - needsAttention(b);
+  if (rank !== 0) return rank;
   const left = sortKey(a);
   const right = sortKey(b);
   if (left < right) return -1;
@@ -99,6 +107,18 @@ const byName = (a, b) => {
 };
 
 export const sortProviders = (providers) => providers.toSorted(byName);
+
+const FULL = 99.5;
+
+// Two or more limits that are still full fold into one line; `shown` are the
+// rows to draw and `full` the folded ones.
+export const foldFull = (windows, now) => {
+  const isFull = (w) => w.remaining >= FULL && !hasReset(w, now);
+  const full = windows.filter((w) => isFull(w));
+  return full.length < 2
+    ? { full: [], shown: windows }
+    : { full, shown: windows.filter((w) => !isFull(w)) };
+};
 
 export const cachedProviders = (cached) =>
   Array.isArray(cached?.providers)

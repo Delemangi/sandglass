@@ -65,29 +65,23 @@ const claudeOauth = async (ctx, profile) => {
     : null;
 };
 
-// The card's label: the settings' label, the team's name, "Personal" for a
+const text = (value) => (typeof value === 'string' ? value.trim() : '');
+
+// The login's label: the settings' label, the team's name, the email for a
 // personal plan (its organization name holds the email), or the folder name.
 const labelFor = (profile, account) => {
   if (profile.label) return profile.label;
-  const organization = account?.organizationName;
-  if (
-    typeof organization === 'string' &&
-    organization &&
-    !organization.includes('@')
-  ) {
-    return organization;
-  }
+  const organization = text(account?.organizationName);
+  if (organization && !organization.includes('@')) return organization;
+  const email = text(account?.emailAddress);
+  if (email) return email;
   if (PERSONAL_PLANS.has(account?.organizationType)) return 'Personal';
   return baseName(profile.dir);
 };
 
-const displayName = (account) =>
-  typeof account?.displayName === 'string' ? account.displayName.trim() : '';
-
-// Card names, in profile order. Several seats on one team share its name, so
-// each gets its account's display name too (or its folder, without one).
-const cardNames = (profiles, documents) => {
-  if (profiles.length < 2) return profiles.map(() => provider.name);
+// What each card's second row says, in profile order. Several seats on one
+// team share its name, so each also gets its display name (or its folder).
+const accountNames = (profiles, documents) => {
   const labels = profiles.map((profile, i) =>
     labelFor(profile, documents[i]?.oauthAccount),
   );
@@ -95,10 +89,9 @@ const cardNames = (profiles, documents) => {
   for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
   return labels.map((label, i) => {
     const shared = counts.get(label) > 1 && !profiles[i].label;
-    if (!shared) return `${provider.name} · ${label}`;
-    const person = displayName(documents[i]?.oauthAccount);
-    const detail = person || baseName(profiles[i].dir);
-    return `${provider.name} · ${label} · ${detail}`;
+    if (!shared) return label;
+    const person = text(documents[i]?.oauthAccount?.displayName);
+    return `${label} · ${person || baseName(profiles[i].dir)}`;
   });
 };
 
@@ -109,7 +102,10 @@ const claudeCache = (ctx, card, { document, plan }) => {
   if (!Number.isFinite(at) || ctx.now() - at > CLAUDE_CACHE_MAX_AGE_MS) {
     return null;
   }
-  const parsed = parseClaude(cached.utilization, { plan });
+  const parsed = parseClaude(cached.utilization, {
+    plan,
+    seatTier: document?.oauthAccount?.seatTier,
+  });
   if (parsed.windows.length === 0) return null;
   return {
     ...ctx.report(card, parsed),
@@ -118,9 +114,9 @@ const claudeCache = (ctx, card, { document, plan }) => {
   };
 };
 
-const collectProfile = async (ctx, profile, { document, name }) => {
+const collectProfile = async (ctx, profile, { account, document }) => {
   const oauth = await claudeOauth(ctx, profile);
-  const card = { ...provider, id: profile.id, name };
+  const card = { ...provider, account, id: profile.id };
   if (ctx.isCooling(card.id)) return ctx.rateLimited(card);
   if (!oauth?.accessToken) {
     return profile.isDefault
@@ -147,7 +143,8 @@ const collectProfile = async (ctx, profile, { document, name }) => {
         'User-Agent': USER_AGENT,
       },
     );
-    return ctx.report(card, parseClaude(body, { plan }));
+    const seatTier = document?.oauthAccount?.seatTier;
+    return ctx.report(card, parseClaude(body, { plan, seatTier }));
   } catch (error) {
     const cached = isAuthError(error)
       ? claudeCache(ctx, card, { document, plan })
@@ -156,16 +153,19 @@ const collectProfile = async (ctx, profile, { document, name }) => {
   }
 };
 
-// One card per profile; a single profile is just "Claude".
+// One card per profile, each named by its login.
 export const collect = async (ctx) => {
   const profiles = await claudeProfiles(ctx);
   const documents = await Promise.all(
     profiles.map((profile) => ctx.readJson(profile.cacheFile)),
   );
-  const names = cardNames(profiles, documents);
+  const accounts = accountNames(profiles, documents);
   return Promise.all(
     profiles.map((profile, i) =>
-      collectProfile(ctx, profile, { document: documents[i], name: names[i] }),
+      collectProfile(ctx, profile, {
+        account: accounts[i],
+        document: documents[i],
+      }),
     ),
   );
 };
