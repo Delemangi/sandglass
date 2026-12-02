@@ -48,7 +48,16 @@ existing `panel` block, so it stays on the far right):
 }
 ```
 
-The hide button in the panel's header hides it. "Toggle Sandglass" in the
+The hide button in the panel's header hides it. The right end of the status
+bar holds one chip per card: its icon and lowest limit left ("15%", colored
+like the cards). Hovering a chip shows the account and every limit with its
+reset; clicking the strip shows or hides the panel, and it stays when the
+panel is hidden. It sizes itself to its chips (at most 560 px), dropping the
+healthiest when there is no room. **Add to layout** places it too, and "Add
+Sandglass status bar" in the palette adds it to a layout that already has the
+panel. To show each card's weekly limit instead (the lowest limit for cards
+without one), set the strip block's props to
+`{ "button": true, "show": "weekly" }`. "Toggle Sandglass" in the
 command palette (`ctrl-shift-p`) shows or hides the panel, as does
 `ctrl-shift-u` (`cmd-shift-u` on macOS) when the install script or Herdr's
 agent added it (the repo's `keys.json`). To bind it yourself, add
@@ -95,7 +104,7 @@ profiles kept elsewhere, rename cards, and hide cards or whole providers:
 
 `hide` takes a card id (`claude`, `claude-2`, `codex`, `opencode-go`, ...) or a
 provider (`claude`, `copilot`, `cursor`, `opencode`, `antigravity`). The panel
-opened as a dialog has no props, so it shows the profiles found on its own.
+opened as a dialog has no props of its own; it uses the docked panel's.
 
 ## Where the numbers come from
 

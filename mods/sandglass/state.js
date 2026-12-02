@@ -114,3 +114,67 @@ export const cachedProviders = (cached) =>
         (p) => typeof p?.id === 'string' && Array.isArray(p.windows),
       )
     : [];
+
+// What the panel shares with the status-bar strip: each card that has a
+// reading, in panel order, with only what the strip draws.
+export const stripCards = (providers) =>
+  sortProviders(providers)
+    .filter((p) => (p.windows ?? []).length > 0)
+    .map((p) => ({
+      account: p.account ?? null,
+      icon: p.icon ?? null,
+      id: p.id,
+      name: p.name,
+      stale: Boolean(p.stale),
+      tint: Boolean(p.tint),
+      windows: p.windows.map((w) => ({
+        durationSec: w.durationSec ?? null,
+        label: w.label,
+        remaining: w.remaining,
+        resetsAt: w.resetsAt ?? null,
+      })),
+    }));
+
+const WEEK_SEC = 7 * 24 * 3_600;
+const WEEKLY = /week|\bwk\b/iu;
+
+const isWeekly = (w) => w.durationSec === WEEK_SEC || WEEKLY.test(w.label);
+
+// The number a chip shows: the card's lowest limit, or with `show: 'weekly'`
+// its lowest weekly limit (the lowest of any when it has none). Null when
+// every limit has reset.
+// A card's limits with a reading that hasn't reset yet.
+export const liveWindows = (card, now) =>
+  card.windows.filter((w) => Number.isFinite(w.remaining) && !hasReset(w, now));
+
+export const chipValue = (card, show, now) => {
+  const live = liveWindows(card, now);
+  const weekly = show === 'weekly' ? live.filter((w) => isWeekly(w)) : [];
+  const pool = weekly.length > 0 ? weekly : live;
+  return pool.length === 0
+    ? null
+    : Math.round(Math.min(...pool.map((w) => w.remaining)));
+};
+
+// Rough width of a chip in px: icon, gap, "NN%".
+export const chipWidth = (value) => 13 + 4 + String(value).length * 7 + 9;
+export const CHIP_GAP = 12;
+export const STRIP_PADDING = 20;
+
+// The chips that fit in `maxPx`, dropping the healthiest first and keeping
+// the panel's order; always at least the lowest one.
+const stripWidth = (list) => {
+  let sum = STRIP_PADDING + CHIP_GAP * Math.max(0, list.length - 1);
+  for (const c of list) sum += chipWidth(c.value);
+  return sum;
+};
+
+export const fitChips = (chips, maxPx) => {
+  let kept = chips;
+  while (kept.length > 1 && stripWidth(kept) > maxPx) {
+    let best = kept[0];
+    for (const c of kept) if (c.value > best.value) best = c;
+    kept = kept.filter((c) => c !== best);
+  }
+  return { chips: kept, width: stripWidth(kept) };
+};

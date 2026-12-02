@@ -3,14 +3,18 @@ import { describe, test } from 'node:test';
 
 import {
   cachedProviders,
+  chipValue,
+  fitChips,
   isStale,
   KEEP_MISSING_MS,
   levelOf,
+  liveWindows,
   mergeProgram,
   mergeProviders,
   pace,
   sortProviders,
   staleCount,
+  stripCards,
   tightest,
 } from '../mods/sandglass/state.js';
 
@@ -241,5 +245,84 @@ test('sortProviders puts cards with nothing to show last, then by account', () =
   assert.deepEqual(
     sorted.map((p) => p.id),
     ['a', 'c', 'codex', 'x'],
+  );
+});
+
+const chipCard = (id, windows) => ({
+  account: null,
+  icon: null,
+  id,
+  name: id,
+  stale: false,
+  tint: false,
+  windows,
+});
+const lim = (label, remaining, durationSec = null) => ({
+  durationSec,
+  label,
+  remaining,
+  resetsAt: null,
+});
+
+test('stripCards keeps cards with readings, in panel order', () => {
+  const cards = stripCards([
+    provider('b', { name: 'Codex' }),
+    provider('a', { name: 'Antigravity' }),
+    provider('x', { name: 'Cursor', status: 'unavailable', windows: [] }),
+  ]);
+  assert.deepEqual(
+    cards.map((c) => c.id),
+    ['a', 'b'],
+  );
+  assert.deepEqual(Object.keys(cards[0].windows[0]).toSorted(), [
+    'durationSec',
+    'label',
+    'remaining',
+    'resetsAt',
+  ]);
+});
+
+test('chipValue shows the lowest, or the lowest weekly limit', () => {
+  const c = chipCard('claude', [
+    lim('5-hour', 45.4, 18_000),
+    lim('Weekly', 73, 604_800),
+    lim('Wk · Fable', 90),
+  ]);
+  assert.equal(chipValue(c, 'lowest', NOW), 45);
+  assert.equal(chipValue(c, 'weekly', NOW), 73);
+  const monthly = chipCard('opencode', [lim('Monthly', 15, 2_592_000)]);
+  assert.equal(chipValue(monthly, 'weekly', NOW), 15);
+  const reset = chipCard('r', [{ ...lim('5-hour', 5), resetsAt: NOW - 1 }]);
+  assert.equal(chipValue(reset, 'lowest', NOW), null);
+  const broken = chipCard('b', [lim('Weekly', null), lim('5-hour', 40)]);
+  assert.equal(chipValue(broken, 'lowest', NOW), 40);
+});
+
+test('liveWindows drops reset and unread limits', () => {
+  const c = chipCard('m', [
+    { ...lim('5-hour', 5), resetsAt: NOW - 1 },
+    lim('Weekly', null),
+    lim('Monthly', 60),
+  ]);
+  assert.deepEqual(
+    liveWindows(c, NOW).map((w) => w.label),
+    ['Monthly'],
+  );
+});
+
+test('fitChips drops the healthiest chips first', () => {
+  const chips = [
+    { id: 'a', value: 100 },
+    { id: 'b', value: 15 },
+    { id: 'c', value: 45 },
+  ];
+  assert.equal(fitChips(chips, 1_000).chips.length, 3);
+  assert.deepEqual(
+    fitChips(chips, 140).chips.map((c) => c.id),
+    ['b', 'c'],
+  );
+  assert.deepEqual(
+    fitChips(chips, 10).chips.map((c) => c.id),
+    ['b'],
   );
 });

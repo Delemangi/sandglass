@@ -8,6 +8,7 @@ import {
   isShipped,
   withBlockAdded,
   withBlockId,
+  withButtonAdded,
 } from '../mods/sandglass/layout.js';
 
 const tree = (blockId, extra = []) => ({
@@ -142,4 +143,57 @@ test('a row of terminal blocks counts as the work row', () => {
   const added = withBlockAdded(layoutTree, 'sandglass', 'sandglass');
   assert.equal(added.children[1].children.at(-1).id, 'sandglass');
   assert.equal(added.children.length, 2);
+});
+
+test('the button goes beside the status bar, once', () => {
+  const status = {
+    content: { mod: 'workspace-status' },
+    id: 'status',
+    size: { px: 28 },
+    type: 'block',
+  };
+  const layoutTree = {
+    children: [
+      {
+        children: [{ id: 'main', type: 'block' }, status],
+        id: 'work',
+        type: 'column',
+      },
+    ],
+    id: 'root',
+    type: 'row',
+  };
+  const added = withButtonAdded(layoutTree, 'sandglass', 'sandglass-button');
+  const row = added.children[0].children[1];
+  assert.deepEqual(row.size, { px: 28 });
+  assert.equal(row.type, 'row');
+  assert.deepEqual(row.children[0].size, { weight: 1 });
+  assert.deepEqual(row.children[1].content, {
+    mod: 'sandglass',
+    props: { button: true },
+  });
+  assert.equal(withButtonAdded(added, 'sandglass', 'sandglass-button'), null);
+  assert.equal(
+    withButtonAdded({ id: 'root', type: 'row' }, 'sandglass', 'b'),
+    null,
+  );
+});
+
+test('the status-bar strip is not taken for the panel', () => {
+  const strip = {
+    content: { mod: 'sandglass', props: { button: true } },
+    id: 'sandglass-button',
+    type: 'block',
+  };
+  const layoutTree = {
+    children: [strip, { id: 'main', type: 'block' }],
+    id: 'root',
+    type: 'row',
+  };
+  assert.equal(blockIdOf(layoutTree, 'sandglass'), null);
+  assert.equal(hasBlock(layoutTree, 'sandglass'), false);
+  assert.equal(withBlockId(layoutTree, 'sandglass', 'sandglass'), null);
+  const panel = { content: { mod: 'sandglass' }, id: 'p', type: 'block' };
+  const both = { ...layoutTree, children: [strip, panel] };
+  assert.equal(blockIdOf(both, 'sandglass'), 'p');
 });
