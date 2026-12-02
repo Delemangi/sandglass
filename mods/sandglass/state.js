@@ -143,8 +143,12 @@ const isWeekly = (w) => w.durationSec === WEEK_SEC || WEEKLY.test(w.label);
 // The number a chip shows: the card's lowest limit, or with `show: 'weekly'`
 // its lowest weekly limit (the lowest of any when it has none). Null when
 // every limit has reset.
+// A card's limits with a reading that hasn't reset yet.
+export const liveWindows = (card, now) =>
+  card.windows.filter((w) => Number.isFinite(w.remaining) && !hasReset(w, now));
+
 export const chipValue = (card, show, now) => {
-  const live = card.windows.filter((w) => !hasReset(w, now));
+  const live = liveWindows(card, now);
   const weekly = show === 'weekly' ? live.filter((w) => isWeekly(w)) : [];
   const pool = weekly.length > 0 ? weekly : live;
   return pool.length === 0

@@ -8,6 +8,7 @@ import {
   isStale,
   KEEP_MISSING_MS,
   levelOf,
+  liveWindows,
   mergeProgram,
   mergeProviders,
   pace,
@@ -293,6 +294,20 @@ test('chipValue shows the lowest, or the lowest weekly limit', () => {
   assert.equal(chipValue(monthly, 'weekly', NOW), 15);
   const reset = chipCard('r', [{ ...lim('5-hour', 5), resetsAt: NOW - 1 }]);
   assert.equal(chipValue(reset, 'lowest', NOW), null);
+  const broken = chipCard('b', [lim('Weekly', null), lim('5-hour', 40)]);
+  assert.equal(chipValue(broken, 'lowest', NOW), 40);
+});
+
+test('liveWindows drops reset and unread limits', () => {
+  const c = chipCard('m', [
+    { ...lim('5-hour', 5), resetsAt: NOW - 1 },
+    lim('Weekly', null),
+    lim('Monthly', 60),
+  ]);
+  assert.deepEqual(
+    liveWindows(c, NOW).map((w) => w.label),
+    ['Monthly'],
+  );
 });
 
 test('fitChips drops the healthiest chips first', () => {

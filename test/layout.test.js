@@ -178,3 +178,22 @@ test('the button goes beside the status bar, once', () => {
     null,
   );
 });
+
+test('the status-bar strip is not taken for the panel', () => {
+  const strip = {
+    content: { mod: 'sandglass', props: { button: true } },
+    id: 'sandglass-button',
+    type: 'block',
+  };
+  const layoutTree = {
+    children: [strip, { id: 'main', type: 'block' }],
+    id: 'root',
+    type: 'row',
+  };
+  assert.equal(blockIdOf(layoutTree, 'sandglass'), null);
+  assert.equal(hasBlock(layoutTree, 'sandglass'), false);
+  assert.equal(withBlockId(layoutTree, 'sandglass', 'sandglass'), null);
+  const panel = { content: { mod: 'sandglass' }, id: 'p', type: 'block' };
+  const both = { ...layoutTree, children: [strip, panel] };
+  assert.equal(blockIdOf(both, 'sandglass'), 'p');
+});

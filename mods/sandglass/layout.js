@@ -8,6 +8,10 @@ const childrenOf = (node) => [
   ...(Array.isArray(node?.floating) ? node.floating : []),
 ];
 
+// The panel's block: one showing the mod that isn't the status-bar strip.
+const isPanel = (node, mod) =>
+  node.content?.mod === mod && node.content?.props?.button !== true;
+
 const walk = (node, visit) => {
   if (!node || typeof node !== 'object') return;
   visit(node);
@@ -22,7 +26,7 @@ export const withBlockId = (tree, mod, id) => {
   let taken = false;
   walk(tree, (node) => {
     if (node.id === id) taken = true;
-    if (!block && node.content?.mod === mod) block = node;
+    if (!block && isPanel(node, mod)) block = node;
   });
   if (!block || taken) return null;
 
@@ -51,7 +55,7 @@ export const copyName = (name) => `${name}-sandglass`;
 export const blockIdOf = (tree, mod) => {
   let id = null;
   walk(tree, (node) => {
-    if (id === null && node.content?.mod === mod) id = String(node.id ?? '');
+    if (id === null && isPanel(node, mod)) id = String(node.id ?? '');
   });
   return id;
 };

@@ -37,6 +37,7 @@ import {
   fitChips,
   isStale,
   levelOf,
+  liveWindows,
   mergeProgram,
   pace,
   sortProviders,
@@ -153,17 +154,22 @@ const togglePanel = () => {
   else run('mod.open', { name: MOD });
 };
 
-// Palette commands for this mod, read by the panel and dialog copies.
+// Palette commands for this mod, read by the panel and dialog copies. Each
+// command asks for the next one; closing the copy cancels the wait.
 const listenForCommands = (cx) => {
-  cx.spawn(async () => {
-    for (;;) {
-      const command = await nextCommand();
-      if (command === 'add-button') addButton();
+  const listen = async () => {
+    let command;
+    try {
+      command = await nextCommand();
+    } catch {
+      return;
     }
-  });
+    if (command === 'add-button') addButton();
+    // Not awaited, so the waits don't pile up into one chain.
+    if (typeof command === 'string') void listen();
+  };
+  cx.spawn(listen);
 };
-
-const LEVEL_COLOR = { low: 'ansi1', mid: 'ansi3', ok: 'ansi2' };
 
 const OPENERS = {
   macos: 'open',
@@ -197,7 +203,7 @@ const providerIcon = (provider, size, t) => {
 // A chip's hover: the entry's account and every limit with its reset.
 const chipTip = (entry, now) => {
   const head = [entry.name, entry.account].filter(Boolean).join(' · ');
-  const lines = entry.windows.map((w) => {
+  const lines = liveWindows(entry, now).map((w) => {
     const reset = w.resetsAt ? `, resets in ${resetIn(w.resetsAt, now)}` : '';
     return `${w.label}: ${Math.round(w.remaining)}% left${reset}`;
   });
@@ -214,7 +220,7 @@ const stripChip = ({ entry, value }, t, now) =>
     .child(providerIcon(entry, 13, t))
     .child(
       div()
-        .text_color(entry.stale ? t.muted : t[LEVEL_COLOR[levelOf(value)]])
+        .text_color(entry.stale ? t.muted : levelColor(value, t))
         .child(`${value}%`),
     );
 
@@ -672,9 +678,9 @@ export default class AgentUsage extends View {
   fit(width) {
     const px = Math.ceil(width);
     if (Math.abs(px - (this.fitted ?? 0)) < 4) return;
-    this.fitted = px;
     try {
       run('layout.resize', { id: BUTTON_ID, px });
+      this.fitted = px;
     } catch {
       // The strip keeps its layout width.
     }
@@ -842,10 +848,10 @@ export default class AgentUsage extends View {
   // Shares the cards with the status-bar strip when they changed.
   publishStrip() {
     const next = stripCards(this.providers);
-    if (JSON.stringify(next) === JSON.stringify(shared(STRIP_KEY) ?? null)) {
-      return;
-    }
-    setShared(STRIP_KEY, next);
+    // A copy with nothing read yet (a fresh dialog) leaves the last cards.
+    const same =
+      JSON.stringify(next) === JSON.stringify(shared(STRIP_KEY) ?? null);
+    if (!same && next.length > 0) setShared(STRIP_KEY, next);
   }
 
   refresh(cx, manual = false) {
