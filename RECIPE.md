@@ -72,19 +72,21 @@ chip, pace-marked remaining bars and reset countdowns.
   staleness, ordering), `providers/` (one file per CLI; `index.js` runs them),
   `context.js` (machine access, 429 cooldowns), `parse.js` (pure response
   parsers), `format.js` (countdowns and stamps), `layout.js` (names the mod's
-  block), `opencode-usage.js` (Node SQLite helper), `find-profiles.js` (lists
-  `~/.claude-*` profiles), `antigravity-tier.ps1` (Windows Credential Manager
-  and Code Assist tier), `cursor-usage.ps1` (Windows: the Cursor CLI's
-  encrypted login, its usage and plan name), `antigravity-tier.js` (macOS
-  Keychain/Linux Secret Service and Code Assist tier, with `go-keyring.js`
-  decoding the Keychain value), `run-hidden.js` (Windows: runs `agy` with its
-  auto-updater off and a time limit), `sha256.js` (names macOS Claude
-  profiles' Keychain items), `mod.json`, `refresh.svg`, `codex.svg` (Herdr's
-  Codex icon without its white tile).
+  block, or adds it to a layout without one), `opencode-usage.js` (Node
+  SQLite helper), `find-profiles.js` (lists `~/.claude-*` profiles),
+  `antigravity-tier.ps1` (Windows Credential Manager and Code Assist tier),
+  `cursor-usage.ps1` (Windows: the Cursor CLI's encrypted login, its usage
+  and plan name), `antigravity-tier.js` (macOS Keychain/Linux Secret Service
+  and Code Assist tier, with `go-keyring.js` decoding the Keychain value),
+  `run-hidden.js` (Windows: runs `agy` with its auto-updater off and a time
+  limit), `sha256.js` (names macOS Claude profiles' Keychain items),
+  `mod.json`, `refresh.svg`, `codex.svg` (Herdr's Codex icon without its
+  white tile).
 - Herdr: `View`, `div`/`h_flex`/`v_flex`, `theme()`, `window()`,
   `cx.timer.every`, `cx.spawn`, `checking()`, `knownAgents()`, `layout()`,
-  `run('layout.set')`, `readTextFile`, `exec` (also to open usage pages),
-  `fetch`.
+  `layouts()`, `shared('layout')`, `props()`, `closeOverlay`, `run`
+  (`layout.set`, `layout.clone`, `layout.switch`, `layout.hide`),
+  `readTextFile`, `exec` (also to open usage pages), `fetch`.
 - Claude Code: one card per profile (`~/.claude`, `~/.claude-*` folders found
   by `find-profiles.js`, and `props.claude` folders), each with its own
   `.credentials.json` (or the macOS Keychain for the default) +
