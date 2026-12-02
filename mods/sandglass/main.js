@@ -10,8 +10,10 @@ import {
   knownAgents,
   layout,
   layouts,
+  nextCommand,
   readTextFile,
   run,
+  setShared,
   shared,
   theme,
   window,
@@ -25,16 +27,21 @@ import {
   isShipped,
   withBlockAdded,
   withBlockId,
+  withButtonAdded,
 } from './layout.js';
 import { createCollectors, usageUrlOf } from './providers/index.js';
 import {
   cachedProviders,
+  CHIP_GAP,
+  chipValue,
+  fitChips,
   isStale,
   levelOf,
   mergeProgram,
   pace,
   sortProviders,
   staleCount,
+  stripCards,
   tightest,
 } from './state.js';
 
@@ -49,6 +56,12 @@ const CLOSE_ICON = 'mods/workspace-chrome/x.svg';
 const REFRESH_ICON = 'mods/sandglass/refresh.svg';
 const MOD = 'sandglass';
 const BLOCK_ID = 'sandglass';
+const BUTTON_ID = 'sandglass-button';
+const BUTTON_ICON = 'mods/sandglass/sandglass.svg';
+// The cards' limits, published by the panel for the status-bar strip.
+const STRIP_KEY = 'sandglass.strip';
+// The widest the strip makes its block, in px.
+const STRIP_MAX_PX = 560;
 // How long to wait for a cloned layout to become the shown one.
 const SWITCH_WAIT_MS = 3_000;
 const SWITCH_STEP_MS = 100;
@@ -117,11 +130,40 @@ const addToLayout = async (later) => {
   if (hasBlock(layout(), MOD)) return null;
   const added = withBlockAdded(layout(), MOD, BLOCK_ID);
   if (!added) return 'No place for the panel in this layout; see the README.';
-  run('layout.set', { layout: added });
+  run('layout.set', {
+    layout: withButtonAdded(added, MOD, BUTTON_ID) ?? added,
+  });
   return hasBlock(layout(), MOD)
     ? null
     : "Herdr didn't take the change; see the README.";
 };
+
+// Adds the status-bar button to the shown personal layout.
+const addButton = () => {
+  if (isShipped(shownLayout())) return;
+  const next = withButtonAdded(layout(), MOD, BUTTON_ID);
+  if (next) run('layout.set', { layout: next });
+};
+
+// The button shows or hides the docked panel, or opens it as a dialog when
+// this layout has none.
+const togglePanel = () => {
+  const id = dockedId();
+  if (id) run('layout.toggle', { id });
+  else run('mod.open', { name: MOD });
+};
+
+// Palette commands for this mod, read by the panel and dialog copies.
+const listenForCommands = (cx) => {
+  cx.spawn(async () => {
+    for (;;) {
+      const command = await nextCommand();
+      if (command === 'add-button') addButton();
+    }
+  });
+};
+
+const LEVEL_COLOR = { low: 'ansi1', mid: 'ansi3', ok: 'ansi2' };
 
 const OPENERS = {
   macos: 'open',
@@ -151,6 +193,30 @@ const providerIcon = (provider, size, t) => {
   const color = provider.id === 'copilot' ? t.ansi5 : t.foreground;
   return svg(provider.icon).size(size).flex_none().text_color(color);
 };
+
+// A chip's hover: the entry's account and every limit with its reset.
+const chipTip = (entry, now) => {
+  const head = [entry.name, entry.account].filter(Boolean).join(' · ');
+  const lines = entry.windows.map((w) => {
+    const reset = w.resetsAt ? `, resets in ${resetIn(w.resetsAt, now)}` : '';
+    return `${w.label}: ${Math.round(w.remaining)}% left${reset}`;
+  });
+  return [`${head}${entry.stale ? ' (stale)' : ''}`, ...lines].join('\n');
+};
+
+const stripChip = ({ entry, value }, t, now) =>
+  hFlex()
+    .id(`sandglass-chip-${entry.id}`)
+    .gap(4)
+    .items_center()
+    .flex_none()
+    .tooltip(chipTip(entry, now))
+    .child(providerIcon(entry, 13, t))
+    .child(
+      div()
+        .text_color(entry.stale ? t.muted : t[LEVEL_COLOR[levelOf(value)]])
+        .child(`${value}%`),
+    );
 
 const iconTile = (provider, t) =>
   div()
@@ -602,6 +668,18 @@ export default class AgentUsage extends View {
       );
   }
 
+  // Sizes the strip's block to its chips (once per change).
+  fit(width) {
+    const px = Math.ceil(width);
+    if (Math.abs(px - (this.fitted ?? 0)) < 4) return;
+    this.fitted = px;
+    try {
+      run('layout.resize', { id: BUTTON_ID, px });
+    } catch {
+      // The strip keeps its layout width.
+    }
+  }
+
   footer(t, now, narrow) {
     const stale = isStale(this.at, now);
     const muted = this.loading || this.providers.length === 0;
@@ -717,9 +795,18 @@ export default class AgentUsage extends View {
 
   init(props, cx) {
     const given = props ?? herdrProps();
-    if (given && typeof given === 'object') block.props = given;
+    // The status-bar button only reads what the panel publishes.
+    this.button = given?.button === true;
+    if (this.button) {
+      this.show = given.show === 'weekly' ? 'weekly' : 'lowest';
+      return;
+    }
     // Set when the panel is open as a dialog (palette → "Sandglass").
     this.overlay = typeof given?.overlay === 'string' ? given.overlay : null;
+    // Copies share this module, so only the docked panel's props are settings.
+    if (given && typeof given === 'object' && !this.overlay) {
+      block.props = given;
+    }
     this.width = 300;
     this.providers = [];
     this.at = 0;
@@ -733,6 +820,7 @@ export default class AgentUsage extends View {
     if (checking()) return;
 
     nameBlock();
+    listenForCommands(cx);
     this.refresh(cx);
     // eslint-disable-next-line unicorn/no-array-method-this-argument -- Herdr's timer, not Array#every.
     cx.timer.every(POLL_MS, (later) => this.refresh(later));
@@ -745,9 +833,19 @@ export default class AgentUsage extends View {
       const cached = JSON.parse(raw);
       this.providers = cachedProviders(cached);
       if (Number.isFinite(cached?.at)) this.at = cached.at;
+      this.publishStrip();
     } catch {
       // A malformed cache is simply ignored.
     }
+  }
+
+  // Shares the cards with the status-bar strip when they changed.
+  publishStrip() {
+    const next = stripCards(this.providers);
+    if (JSON.stringify(next) === JSON.stringify(shared(STRIP_KEY) ?? null)) {
+      return;
+    }
+    setShared(STRIP_KEY, next);
   }
 
   refresh(cx, manual = false) {
@@ -803,6 +901,7 @@ export default class AgentUsage extends View {
       } finally {
         // Also keeps the cards that answered before a failure.
         this.saveCache();
+        this.publishStrip();
         this.loading = false;
         this.pending = new Set();
         later.notify();
@@ -812,6 +911,7 @@ export default class AgentUsage extends View {
 
   render() {
     const t = theme();
+    if (this.button) return this.strip(t);
     const now = Date.now();
     const width = this.width || 300;
     const narrow = width < COMPACT_WIDTH;
@@ -847,5 +947,42 @@ export default class AgentUsage extends View {
     } catch {
       // The panel still works from memory if storage is full.
     }
+  }
+
+  // The status-bar strip: one chip per card (the lowest limit, or the
+  // weekly one with `show: "weekly"`), sized to fit; clicking toggles the
+  // panel. It reads what the panel publishes and polls nothing itself.
+  strip(t) {
+    const now = Date.now();
+    const cards = shared(STRIP_KEY);
+    const all = (Array.isArray(cards) ? cards : [])
+      .map((entry) => ({ entry, value: chipValue(entry, this.show, now) }))
+      .filter((c) => c.value !== null);
+    const { chips, width } = fitChips(all, STRIP_MAX_PX);
+    this.fit(chips.length > 0 ? width : 40);
+    const dropped = all.length - chips.length;
+    return hFlex()
+      .id('sandglass-strip')
+      .size_full()
+      .px(10)
+      .gap(CHIP_GAP)
+      .items_center()
+      .justify_end()
+      .bg(t.chrome)
+      .border_t(1)
+      .border_color(t.border)
+      .text_size(11.8)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .on_click(() => togglePanel())
+      .when(chips.length === 0, (el) =>
+        el
+          .tooltip('Show or hide Sandglass')
+          .child(svg(BUTTON_ICON).size(13).text_color(t.muted)),
+      )
+      .children(chips.map((c) => stripChip(c, t, now)))
+      .when(dropped > 0, (el) =>
+        el.tooltip(`${dropped} healthier cards hidden for room`),
+      );
   }
 }

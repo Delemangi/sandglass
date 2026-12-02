@@ -114,3 +114,49 @@ export const withBlockAdded = (tree, mod, id) => {
   };
   return add(tree);
 };
+
+// The status-bar button: a small copy of the mod showing the lowest limit,
+// beside Herdr's status bar at the bottom of the work column.
+const STATUS_MOD = 'workspace-status';
+
+const buttonBlock = (mod, id) => ({
+  content: { mod, props: { button: true } },
+  id,
+  size: { px: 64 },
+  type: 'block',
+});
+
+// The layout with the button beside the status bar (the bar and the button
+// share a new row of the bar's height), or null when the id is taken or there
+// is no status bar in a column.
+export const withButtonAdded = (tree, mod, id) => {
+  let taken = false;
+  let bar = null;
+  walk(tree, (node) => {
+    if (node.id === id) taken = true;
+    if (bar || node.type !== 'column') return;
+    bar =
+      childrenOf(node).find(
+        (child) => child?.type === 'block' && child.content?.mod === STATUS_MOD,
+      ) ?? null;
+  });
+  if (taken || !bar) return null;
+
+  const place = (node) => {
+    if (!node || typeof node !== 'object') return node;
+    if (node === bar) {
+      return {
+        children: [{ ...bar, size: { weight: 1 } }, buttonBlock(mod, id)],
+        id: `${id}-row`,
+        resizable: false,
+        size: bar.size,
+        type: 'row',
+      };
+    }
+    const out = { ...node };
+    if (Array.isArray(node.children)) out.children = node.children.map(place);
+    if (Array.isArray(node.floating)) out.floating = node.floating.map(place);
+    return out;
+  };
+  return place(tree);
+};

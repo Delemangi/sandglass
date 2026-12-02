@@ -14,6 +14,14 @@ chip, pace-marked remaining bars and reset countdowns.
 - When the shown layout has no Sandglass block (the dialog on Herdr's own
   layouts), a notice with **Add to a copy** (shipped layouts: `layout.clone`
   to `<name>-sandglass`, then add the block) or **Add to layout**.
+- A status-bar strip (a `sandglass-button` block with `props: {button: true}`
+  beside `workspace-status`, sharing a new row): one chip per card, its icon
+  and lowest limit left (or weekly, with `show: "weekly"`), colored by level;
+  hover lists every limit and reset. It reads the cards the panel publishes
+  with `setShared('sandglass.strip')` and polls nothing itself. It resizes its
+  block to fit (`layout.resize`, at most 560 px), dropping the healthiest
+  chips first. Clicking toggles the panel, or opens the dialog when the layout
+  has none.
 - A scrollable stack of cards, sorted by provider name, then account:
   Antigravity, Claude, Codex, Copilot, Cursor, OpenCode Go. Cards with only a
   problem to report (a login to refresh) come last.
@@ -80,13 +88,14 @@ chip, pace-marked remaining bars and reset countdowns.
   and Code Assist tier, with `go-keyring.js` decoding the Keychain value),
   `run-hidden.js` (Windows: runs `agy` with its auto-updater off and a time
   limit), `sha256.js` (names macOS Claude profiles' Keychain items),
-  `mod.json`, `refresh.svg`, `codex.svg` (Herdr's Codex icon without its
-  white tile).
+  `mod.json`, `refresh.svg`, `sandglass.svg` (the empty strip's icon),
+  `codex.svg` (Herdr's Codex icon without its white tile).
 - Herdr: `View`, `div`/`h_flex`/`v_flex`, `theme()`, `window()`,
   `cx.timer.every`, `cx.spawn`, `checking()`, `knownAgents()`, `layout()`,
-  `layouts()`, `shared('layout')`, `props()`, `closeOverlay`, `run`
-  (`layout.set`, `layout.clone`, `layout.switch`, `layout.hide`),
-  `readTextFile`, `exec` (also to open usage pages), `fetch`.
+  `layouts()`, `shared`/`setShared`, `nextCommand`, `props()`, `closeOverlay`,
+  `run` (`layout.set`, `layout.clone`, `layout.switch`, `layout.hide`,
+  `layout.toggle`, `layout.resize`), `readTextFile`, `exec` (also to open
+  usage pages), `fetch`.
 - Claude Code: one card per profile (`~/.claude`, `~/.claude-*` folders found
   by `find-profiles.js`, and `props.claude` folders), each with its own
   `.credentials.json` (or the macOS Keychain for the default) +
