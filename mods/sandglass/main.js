@@ -25,6 +25,7 @@ import {
   blockIdOf,
   copyName,
   hasBlock,
+  hasNode,
   isShipped,
   withBlockAdded,
   withBlockId,
@@ -47,8 +48,8 @@ import {
   tightest,
 } from './state.js';
 import {
+  iconTile,
   levelColor,
-  providerIcon,
   runOutText,
   soonestRunOut,
   stripChip,
@@ -147,15 +148,22 @@ const addToLayout = async (later) => {
     : "Herdr didn't take the change; see the README.";
 };
 
-// Adds the status-bar button; on Herdr's own layouts, "Add to a copy".
-const addButton = async (later, overlay) => {
+// Adds the status-bar button; on Herdr's own layouts, to the personal copy
+// with the panel. Resolves to null when it is there, else why it isn't: it
+// needs Herdr's status bar, which Herdr's own layouts lost in 0.1.19.
+const addButton = async (later) => {
+  const tree = layout();
+  if (hasNode(tree, BUTTON_ID)) return null;
+  if (!withButtonAdded(tree, MOD, BUTTON_ID)) {
+    return 'This layout has no status bar for the Sandglass strip.';
+  }
   if (isShipped(shownLayout())) {
     const error = await addToLayout(later);
-    if (overlay && error === null) closeOverlay(overlay);
-    return;
+    if (error) return error;
   }
   const next = withButtonAdded(layout(), MOD, BUTTON_ID);
   if (next) run('layout.set', { layout: next });
+  return null;
 };
 
 // The button shows or hides the docked panel, or opens it as a dialog when
@@ -168,7 +176,7 @@ const togglePanel = () => {
 
 // Palette commands for this mod, read by the panel and dialog copies. Each
 // command asks for the next one; closing the copy cancels the wait.
-const listenForCommands = (cx, overlay) => {
+const listenForCommands = (cx, overlay, view) => {
   const listen = async (later) => {
     let command;
     try {
@@ -176,7 +184,15 @@ const listenForCommands = (cx, overlay) => {
     } catch {
       return;
     }
-    if (command === 'add-button') await addButton(later, overlay);
+    if (command === 'add-button') {
+      const error = await addButton(later);
+      if (overlay && error === null) closeOverlay(overlay);
+      // The dialog's notice says why; the docked panel has none.
+      if (overlay && error) {
+        view.dockError = error;
+        later.notify();
+      }
+    }
     // Not awaited, so the waits don't pile up into one chain.
     if (typeof command === 'string') void listen(later);
   };
@@ -195,19 +211,6 @@ const openUrl = async (url) => {
     // No browser opener on this machine; the click does nothing.
   }
 };
-
-const iconTile = (provider, t) =>
-  div()
-    .size(24)
-    .flex_none()
-    .flex()
-    .items_center()
-    .justify_center()
-    .rounded(6)
-    .bg(t.raised)
-    .border(1)
-    .border_color(t.border)
-    .child(providerIcon(provider, 15, t));
 
 const pill = (text, t) =>
   div()
@@ -816,7 +819,7 @@ export default class AgentUsage extends View {
     if (checking()) return;
 
     nameBlock();
-    listenForCommands(cx, this.overlay);
+    listenForCommands(cx, this.overlay, this);
     this.refresh(cx);
     // eslint-disable-next-line unicorn/no-array-method-this-argument -- Herdr's timer, not Array#every.
     cx.timer.every(POLL_MS, (later) => this.refresh(later));

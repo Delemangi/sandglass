@@ -5,6 +5,7 @@ import {
   blockIdOf,
   copyName,
   hasBlock,
+  hasNode,
   isShipped,
   withBlockAdded,
   withBlockId,
@@ -196,4 +197,13 @@ test('the status-bar strip is not taken for the panel', () => {
   const panel = { content: { mod: 'sandglass' }, id: 'p', type: 'block' };
   const both = { ...layoutTree, children: [strip, panel] };
   assert.equal(blockIdOf(both, 'sandglass'), 'p');
+});
+
+test('hasNode finds a node by id anywhere in the tree', () => {
+  const nested = {
+    children: [{ children: [{ id: 'deep', type: 'block' }], type: 'column' }],
+    type: 'row',
+  };
+  assert.ok(hasNode(nested, 'deep'));
+  assert.ok(!hasNode(nested, 'missing'));
 });
