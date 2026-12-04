@@ -66,8 +66,9 @@ places it too, and "Add Sandglass status bar" in the palette adds it while the
 panel (or its dialog) is shown; on Herdr's own layouts it makes the personal
 copy first. The strip sits beside Herdr's status bar (`workspace-status`),
 which Herdr's own layouts dropped in 0.1.19: on those, and copies of them,
-the dialog says there is no status bar instead. To show each card's weekly limit instead (the lowest limit for cards
-without one), set the strip block's props to
+the dialog says there is no status bar instead. To show each card's weekly
+limit instead (the lowest limit for cards without one), set the strip block's
+props to
 `{ "button": true, "show": "weekly" }`. "Toggle Sandglass" in the
 command palette (`ctrl-shift-p`) shows or hides the panel, as does
 `ctrl-shift-u` (`cmd-shift-u` on macOS) when the install script or Herdr's
