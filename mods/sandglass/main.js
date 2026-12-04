@@ -48,6 +48,7 @@ import {
   tightest,
 } from './state.js';
 import {
+  backLabel,
   iconTile,
   levelColor,
   runOutText,
@@ -323,6 +324,9 @@ const windowRow = (w, { barWidth, now, t }) => {
   const left = passed ? 0 : w.remaining;
   const color = passed ? t.dim : levelColor(left, t);
   const details = windowDetails(w, left, now);
+  // An empty limit shows when it is back in place of its bar.
+  const empty = Boolean(w.resetsAt) && !passed && left <= 0;
+  const slot = { hint: details, left, now, t, w, width: barWidth };
   // A limit that runs out early gets the strip's amber dot beside its name.
   const out = passed ? null : runsOutIn(w, now);
   return vFlex()
@@ -355,7 +359,7 @@ ${runOutText(out, now)}`,
               el.child(div().size(5).flex_none().rounded(3).bg(t.ansi3)),
             ),
         )
-        .child(bar({ hint: details, left, now, t, w, width: barWidth }))
+        .child(empty ? backLabel(slot) : bar(slot))
         .child(
           div()
             .w(52)

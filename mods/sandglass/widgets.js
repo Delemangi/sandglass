@@ -2,7 +2,7 @@
 import { h_flex as hFlex } from 'gpui-base';
 import { div, image, svg } from 'gpui-kit';
 
-import { resetIn } from './format.js';
+import { backAt, resetIn } from './format.js';
 import { levelOf, liveWindows, runsOutIn } from './state.js';
 
 export const levelColor = (left, t) => {
@@ -35,6 +35,17 @@ export const iconTile = (provider, t) =>
     .border_color(t.border)
     .child(providerIcon(provider, 15, t));
 
+// In place of an empty limit's bar: when it is back ("Back at 22:40").
+export const backLabel = ({ hint, now, t, w, width }) =>
+  div()
+    .w(width)
+    .flex_none()
+    .truncate()
+    .text_size(10)
+    .text_color(t.ansi1)
+    .tooltip(hint)
+    .child(`Back ${backAt(w.resetsAt, now)}`);
+
 // "Runs out in 4h 10m", for a limit used faster than it lasts.
 export const runOutText = (inMs, now) =>
   `Runs out in ${resetIn(now + Math.max(60_000, inMs), now)} at this pace`;
@@ -55,7 +66,9 @@ const chipTip = (entry, now) => {
     const reset = w.resetsAt ? `, resets in ${resetIn(w.resetsAt, now)}` : '';
     const out = runsOutIn(w, now);
     const warn = out === null ? '' : ` (${runOutText(out, now).toLowerCase()})`;
-    return `${w.label}: ${Math.round(w.remaining)}% left${reset}${warn}`;
+    return w.remaining <= 0 && w.resetsAt
+      ? `${w.label}: 0% left, back ${backAt(w.resetsAt, now)}`
+      : `${w.label}: ${Math.round(w.remaining)}% left${reset}${warn}`;
   });
   return [`${head}${entry.stale ? ' (stale)' : ''}`, ...lines].join('\n');
 };

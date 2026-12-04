@@ -6,7 +6,9 @@ Codex, GitHub Copilot, Cursor, OpenCode Go and Antigravity. Percentages are
 an even burn would be. A limit used fast enough to run out well before its
 reset gets an amber dot beside its name; hovering it says when ("Runs out in
 2h 10m at this pace", from how much was used since the window began; not in
-the first tenth of a window, or under 5% used). Cards are sorted by provider,
+the first tenth of a window, or under 5% used). A limit at 0% shows when it
+is back by the clock in place of its bar ("Back 22:40", "Back Sat 09:05",
+"Back Dec 11"). Cards are sorted by provider,
 then account; each has an icon tile, the provider's name, a plan badge, the
 tightest-limit chip and a dim second row naming the account, then one row per
 limit.
@@ -64,8 +66,9 @@ places it too, and "Add Sandglass status bar" in the palette adds it while the
 panel (or its dialog) is shown; on Herdr's own layouts it makes the personal
 copy first. The strip sits beside Herdr's status bar (`workspace-status`),
 which Herdr's own layouts dropped in 0.1.19: on those, and copies of them,
-the dialog says there is no status bar instead. To show each card's weekly limit instead (the lowest limit for cards
-without one), set the strip block's props to
+the dialog says there is no status bar instead. To show each card's weekly
+limit instead (the lowest limit for cards without one), set the strip block's
+props to
 `{ "button": true, "show": "weekly" }`. "Toggle Sandglass" in the
 command palette (`ctrl-shift-p`) shows or hides the panel, as does
 `ctrl-shift-u` (`cmd-shift-u` on macOS) when the install script or Herdr's

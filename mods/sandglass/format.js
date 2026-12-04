@@ -29,3 +29,37 @@ export const stamp = (at) => {
     ? ''
     : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+const DAY_MS = 86_400_000;
+
+const dayStart = (at) => {
+  const d = new Date(at);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+};
+
+// When a used-up limit is back, by the local clock, short enough for the bar's
+// place: "22:40" today, "Fri 09:00" within a week, else "Dec 12".
+export const backAt = (at, now = Date.now()) => {
+  const d = new Date(at);
+  if (!at || Number.isNaN(d.getTime())) return '';
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const days = Math.round((dayStart(at) - dayStart(now)) / DAY_MS);
+  if (days <= 0) return time;
+  if (days < 7) return `${DAYS[d.getDay()]} ${time}`;
+  return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
+};
