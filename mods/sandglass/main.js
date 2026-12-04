@@ -1,5 +1,5 @@
 import { h_flex as hFlex, v_flex as vFlex } from 'gpui-base';
-import { div, image, svg, View } from 'gpui-kit';
+import { div, svg, View } from 'gpui-kit';
 import {
   appHome,
   checking,
@@ -38,14 +38,21 @@ import {
   fitChips,
   isStale,
   levelOf,
-  liveWindows,
   mergeProgram,
   pace,
+  runsOutIn,
   sortProviders,
   staleCount,
   stripCards,
   tightest,
 } from './state.js';
+import {
+  levelColor,
+  providerIcon,
+  runOutText,
+  soonestRunOut,
+  stripChip,
+} from './widgets.js';
 
 const CACHE_KEY = 'sandglass.cache.v1';
 const POLL_MS = 5 * 60 * 1_000;
@@ -188,46 +195,6 @@ const openUrl = async (url) => {
   }
 };
 
-const levelColor = (left, t) => {
-  const level = levelOf(left);
-  if (level === 'low') return t.ansi1;
-  if (level === 'mid') return t.ansi3;
-  return t.ansi2;
-};
-
-const providerIcon = (provider, size, t) => {
-  if (!provider.icon) {
-    return div().size(size).flex_none().rounded(3).bg(t.raised);
-  }
-  if (!provider.tint) return image(provider.icon).w(size).h(size).flex_none();
-  const color = provider.id === 'copilot' ? t.ansi5 : t.foreground;
-  return svg(provider.icon).size(size).flex_none().text_color(color);
-};
-
-// A chip's hover: the entry's account and every limit with its reset.
-const chipTip = (entry, now) => {
-  const head = [entry.name, entry.account].filter(Boolean).join(' · ');
-  const lines = liveWindows(entry, now).map((w) => {
-    const reset = w.resetsAt ? `, resets in ${resetIn(w.resetsAt, now)}` : '';
-    return `${w.label}: ${Math.round(w.remaining)}% left${reset}`;
-  });
-  return [`${head}${entry.stale ? ' (stale)' : ''}`, ...lines].join('\n');
-};
-
-const stripChip = ({ entry, value }, t, now) =>
-  hFlex()
-    .id(`sandglass-chip-${entry.id}`)
-    .gap(4)
-    .items_center()
-    .flex_none()
-    .tooltip(chipTip(entry, now))
-    .child(providerIcon(entry, 13, t))
-    .child(
-      div()
-        .text_color(entry.stale ? t.muted : levelColor(value, t))
-        .child(`${value}%`),
-    );
-
 const iconTile = (provider, t) =>
   div()
     .size(24)
@@ -328,6 +295,7 @@ const bar = ({ hint, left, now, t, w, width }) => {
 
 const windowDetails = (w, left, now) => {
   const expected = pace(w, now);
+  const out = runsOutIn(w, now);
   return [
     `${w.label}: ${Math.round(left)}% remaining`,
     ...(w.details ?? []),
@@ -335,6 +303,7 @@ const windowDetails = (w, left, now) => {
     expected === null
       ? null
       : `Pace mark: ${Math.round(100 - expected)}% of the window elapsed`,
+    out === null ? null : `${runOutText(out, now)}, before it resets`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -392,6 +361,15 @@ const windowRow = (w, { barWidth, now, t }) => {
     )
     .when(Boolean(w.note) && !passed, (el) =>
       el.child(div().text_size(9.5).text_color(t.dim).child(w.note)),
+    )
+    .when(!passed && runsOutIn(w, now) !== null, (el) =>
+      el.child(
+        div()
+          .pl(62)
+          .text_size(9.5)
+          .text_color(t.ansi3)
+          .child(runOutText(runsOutIn(w, now), now)),
+      ),
     );
 };
 
@@ -968,7 +946,12 @@ export default class AgentUsage extends View {
     const now = Date.now();
     const cards = shared(STRIP_KEY);
     const all = (Array.isArray(cards) ? cards : [])
-      .map((entry) => ({ entry, value: chipValue(entry, this.show, now) }))
+      .map((entry) => ({
+        entry,
+        label: entry.label ?? null,
+        value: chipValue(entry, this.show, now),
+        warn: !entry.stale && soonestRunOut(entry, now) !== null,
+      }))
       .filter((c) => c.value !== null);
     const { chips, width } = fitChips(all, STRIP_MAX_PX);
     this.fit(chips.length > 0 ? width : 40);

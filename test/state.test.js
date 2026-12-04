@@ -3,7 +3,9 @@ import { describe, test } from 'node:test';
 
 import {
   cachedProviders,
+  chipLabel,
   chipValue,
+  chipWidth,
   fitChips,
   isStale,
   KEEP_MISSING_MS,
@@ -12,6 +14,7 @@ import {
   mergeProgram,
   mergeProviders,
   pace,
+  runsOutIn,
   sortProviders,
   staleCount,
   stripCards,
@@ -325,4 +328,61 @@ test('fitChips drops the healthiest chips first', () => {
     fitChips(chips, 10).chips.map((c) => c.id),
     ['b'],
   );
+});
+
+describe('runsOutIn', () => {
+  const HOUR = 3_600_000;
+  const fiveHour = (remaining, hoursLeft) => ({
+    durationSec: 5 * 3_600,
+    remaining,
+    resetsAt: NOW + hoursLeft * HOUR,
+  });
+
+  test('a limit used faster than it lasts runs out before its reset', () => {
+    // 2h in, 60% used: 40% more lasts another 1h 20m, before the 3h reset.
+    assert.equal(Math.round(runsOutIn(fiveHour(40, 3), NOW) / 60_000), 80);
+  });
+
+  test('a limit on pace, empty, barely used or just started says nothing', () => {
+    assert.equal(runsOutIn(fiveHour(70, 3), NOW), null);
+    assert.equal(runsOutIn(fiveHour(0, 3), NOW), null);
+    assert.equal(runsOutIn(fiveHour(97, 1), NOW), null);
+    assert.equal(runsOutIn(fiveHour(50, 4.8), NOW), null);
+    assert.equal(runsOutIn({ remaining: 10 }, NOW), null);
+    // 2h in, 41% used: runs out 2m before the reset, as good as on pace.
+    assert.equal(runsOutIn(fiveHour(59, 3), NOW), null);
+  });
+});
+
+test('chipLabel names cards that share a provider', () => {
+  assert.equal(chipLabel({ account: 'x@iu.org · Desktop app' }), 'Desktop');
+  assert.equal(chipLabel({ account: 'CC Red · Stefan Milev' }), 'Stefan');
+  assert.equal(chipLabel({ account: 'me@example.com', plan: 'Pro' }), 'Pro');
+  assert.equal(chipLabel({ account: 'Default · me@example.com' }), 'me');
+  assert.equal(chipLabel({ account: 'Acme' }), 'Acme');
+  assert.equal(chipLabel({ account: null }), null);
+});
+
+const stripCard = (id, program, account) => ({
+  account,
+  id,
+  name: id,
+  program,
+  windows: [{ label: 'Weekly', remaining: 50 }],
+});
+
+test('stripCards labels only providers with several cards', () => {
+  const cards = stripCards([
+    stripCard('claude', 'claude', 'CC Red · Red'),
+    stripCard('claude-2', 'claude', 'Acme'),
+    stripCard('codex', 'codex', 'me@example.com'),
+  ]);
+  assert.deepEqual(
+    cards.map((c) => c.label),
+    ['Red', 'Acme', null],
+  );
+});
+
+test('chipWidth makes room for a label and a run-out dot', () => {
+  assert.ok(chipWidth(50, 'Desktop', true) > chipWidth(50) + 40);
 });

@@ -6,7 +6,7 @@ behavior and `mods/sandglass/README.md` for provider details.
 ## Runtimes
 
 - `main.js` and every module it imports (`state.js`, `providers/`, `context.js`,
-  `parse.js`, `format.js`, `layout.js`) run in Herdr's QuickJS runtime, not
+  `parse.js`, `format.js`, `layout.js`, `widgets.js`) run in Herdr's QuickJS runtime, not
   Node. There is no `Temporal`, `Intl`, `AbortSignal`, `structuredClone` or
   `node:*` module there. `toSorted`, `replaceAll`, `Object.groupBy`, `fetch` and
   `localStorage` are available.

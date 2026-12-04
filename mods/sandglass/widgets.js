@@ -1,0 +1,69 @@
+// Small pieces shared by the panel and the status-bar strip.
+import { h_flex as hFlex } from 'gpui-base';
+import { div, image, svg } from 'gpui-kit';
+
+import { resetIn } from './format.js';
+import { levelOf, liveWindows, runsOutIn } from './state.js';
+
+export const levelColor = (left, t) => {
+  const level = levelOf(left);
+  if (level === 'low') return t.ansi1;
+  if (level === 'mid') return t.ansi3;
+  return t.ansi2;
+};
+
+export const providerIcon = (provider, size, t) => {
+  if (!provider.icon) {
+    return div().size(size).flex_none().rounded(3).bg(t.raised);
+  }
+  if (!provider.tint) return image(provider.icon).w(size).h(size).flex_none();
+  const color = provider.id === 'copilot' ? t.ansi5 : t.foreground;
+  return svg(provider.icon).size(size).flex_none().text_color(color);
+};
+
+// "Runs out in 4h 10m", for a limit used faster than it lasts.
+export const runOutText = (inMs, now) =>
+  `Runs out in ${resetIn(now + Math.max(60_000, inMs), now)} at this pace`;
+
+// The soonest a card's limit runs out at its pace, in ms, or null.
+export const soonestRunOut = (entry, now) => {
+  const times = liveWindows(entry, now)
+    .map((w) => runsOutIn(w, now))
+    .filter((ms) => ms !== null);
+  return times.length > 0 ? Math.min(...times) : null;
+};
+
+// A chip's hover: the entry's account and every limit with its reset, and
+// when one runs out at its pace.
+const chipTip = (entry, now) => {
+  const head = [entry.name, entry.account].filter(Boolean).join(' · ');
+  const lines = liveWindows(entry, now).map((w) => {
+    const reset = w.resetsAt ? `, resets in ${resetIn(w.resetsAt, now)}` : '';
+    const out = runsOutIn(w, now);
+    const warn = out === null ? '' : ` (${runOutText(out, now).toLowerCase()})`;
+    return `${w.label}: ${Math.round(w.remaining)}% left${reset}${warn}`;
+  });
+  return [`${head}${entry.stale ? ' (stale)' : ''}`, ...lines].join('\n');
+};
+
+// One card on the strip: icon, a short label when its provider has several
+// cards, the percentage, and an amber dot when a limit runs out early.
+export const stripChip = ({ entry, label, value, warn }, t, now) =>
+  hFlex()
+    .id(`sandglass-chip-${entry.id}`)
+    .gap(4)
+    .items_center()
+    .flex_none()
+    .tooltip(chipTip(entry, now))
+    .child(providerIcon(entry, 13, t))
+    .when(Boolean(label), (el) =>
+      el.child(div().text_size(10.5).text_color(t.muted).child(label)),
+    )
+    .child(
+      div()
+        .text_color(entry.stale ? t.muted : levelColor(value, t))
+        .child(`${value}%`),
+    )
+    .when(warn, (el) =>
+      el.child(div().size(5).flex_none().rounded(3).bg(t.ansi3)),
+    );

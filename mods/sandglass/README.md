@@ -3,9 +3,12 @@
 A right-side panel that shows how much of each agent plan is left: Claude Code,
 Codex, GitHub Copilot, Cursor, OpenCode Go and Antigravity. Percentages are
 **remaining**, with each limit's reset countdown and a pace mark showing where
-an even burn would be. Cards are sorted by provider, then account; each has an
-icon tile, the provider's name, a plan badge, the tightest-limit chip and a dim
-second row naming the account, then one row per limit.
+an even burn would be. A limit used fast enough to run out well before its
+reset gets an amber "Runs out in 2h 10m at this pace" line under its bar
+(from how much was used since the window began; not in the first tenth of a
+window, or under 5% used). Cards are sorted by provider, then account; each
+has an icon tile, the provider's name, a plan badge, the tightest-limit chip
+and a dim second row naming the account, then one row per limit.
 
 It reads the logins those CLIs already store, asks each provider's usage
 endpoint, and renders the answer with Herdr's own theme. Tokens are never
@@ -50,7 +53,9 @@ existing `panel` block, so it stays on the far right):
 
 The hide button in the panel's header hides it. The right end of the status
 bar holds one chip per card: its icon and lowest limit left ("15%", colored
-like the cards). Hovering a chip shows the account and every limit with its
+like the cards). When a provider has several cards, each chip adds a short
+name ("Red", "Pro", "Desktop") from its account row or plan, and an amber dot
+marks a card with a limit that runs out early. Hovering a chip shows the account and every limit with its
 reset; clicking the strip shows or hides the panel, and it stays when the
 panel is hidden. It sizes itself to its chips (at most 560 px), dropping the
 healthiest when there is no room. **Add to layout** places it too, and "Add
