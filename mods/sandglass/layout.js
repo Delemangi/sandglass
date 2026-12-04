@@ -62,6 +62,14 @@ export const blockIdOf = (tree, mod) => {
 
 export const hasBlock = (tree, mod) => blockIdOf(tree, mod) !== null;
 
+export const hasNode = (tree, id) => {
+  let found = false;
+  walk(tree, (node) => {
+    if (node.id === id) found = true;
+  });
+  return found;
+};
+
 // The block the README describes: 300 px on the right of the work area.
 const panelBlock = (mod, id) => ({
   background: 'chrome',

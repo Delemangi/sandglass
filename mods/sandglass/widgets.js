@@ -21,6 +21,20 @@ export const providerIcon = (provider, size, t) => {
   return svg(provider.icon).size(size).flex_none().text_color(color);
 };
 
+// A card's provider icon on a small raised tile.
+export const iconTile = (provider, t) =>
+  div()
+    .size(24)
+    .flex_none()
+    .flex()
+    .items_center()
+    .justify_center()
+    .rounded(6)
+    .bg(t.raised)
+    .border(1)
+    .border_color(t.border)
+    .child(providerIcon(provider, 15, t));
+
 // "Runs out in 4h 10m", for a limit used faster than it lasts.
 export const runOutText = (inMs, now) =>
   `Runs out in ${resetIn(now + Math.max(60_000, inMs), now)} at this pace`;

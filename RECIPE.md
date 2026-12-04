@@ -155,8 +155,10 @@ chip, pace-marked remaining bars and reset countdowns.
   Free/Standard/Pro/Ultra, so add new tiers there.
 - `mod.json` asks for `"place": "right"` and `"size": 300`, which Herdr
   applies once, on a personal layout. Shipped layouts do not dock mods.
-- Built for Herdr 0.1.18; the generated `herdr.d.ts` is authoritative and older
-  versions may lack `window`, `fetch` or `checking`.
+- Built for Herdr 0.1.20 (works from 0.1.18); the generated `herdr.d.ts` is
+  authoritative and older versions may lack `window`, `fetch` or
+  `checking`. Herdr's own layouts have had no `workspace-status` block
+  since 0.1.19, so the strip is only added to layouts that keep one.
 - Only this computer's default provider config directories are read; remote
   spaces and custom profile dirs are not enumerated.
 - At 300 px the label column is 56 px and long labels truncate; use the short
