@@ -25,14 +25,17 @@ export const desktopPlan = (entry) => {
 // The login with the user:profile scope that lasts longest: { token, plan },
 // { expired: true, plan } when every one has expired, or null when there is
 // none.
-export const pickLogin = (cache, now) => {
+// With `account`, only that account's logins count: the cache can still hold
+// an account the app was signed in to before.
+export const pickLogin = (cache, now, account = '') => {
   if (!cache || typeof cache !== 'object') return null;
   const logins = Object.entries(cache)
     .filter(
       ([key, entry]) =>
         typeof entry?.token === 'string' &&
         entry.token !== '' &&
-        scopesOf(key).includes(SCOPE),
+        scopesOf(key).includes(SCOPE) &&
+        (!account || key.startsWith(`acct:${account}|`)),
     )
     .map(([, entry]) => entry)
     .toSorted((a, b) => Number(b.expiresAt ?? 0) - Number(a.expiresAt ?? 0));

@@ -43,3 +43,19 @@ test('desktopPlan names Max 20x from the rate-limit tier', () => {
   assert.equal(desktopPlan({ subscriptionType: 'max' }), 'max');
   assert.equal(desktopPlan({}), null);
 });
+
+test('pickLogin keeps to the signed-in account', () => {
+  const cache = {
+    [`acct:new|b:c:${URL}:user:profile`]: {
+      expiresAt: NOW + 1e6,
+      token: 'new',
+    },
+    [`acct:old|b:c:${URL}:user:profile`]: {
+      expiresAt: NOW + 9e9,
+      token: 'old',
+    },
+  };
+  assert.equal(pickLogin(cache, NOW, 'new').token, 'new');
+  assert.equal(pickLogin(cache, NOW, 'gone'), null);
+  assert.equal(pickLogin(cache, NOW).token, 'old');
+});

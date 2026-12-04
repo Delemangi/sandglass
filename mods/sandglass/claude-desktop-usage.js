@@ -50,7 +50,7 @@ const windowsKey = (dir) => {
     '$b=[Convert]::FromBase64String([Console]::In.ReadToEnd().Trim());' +
     "[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Unprotect($b[5..($b.Length-1)],$null,'CurrentUser'))";
   const powershell = path.join(
-    process.env.SystemRoot ?? 'C:Windows',
+    process.env.SystemRoot ?? String.raw`C:\Windows`,
     'System32',
     'WindowsPowerShell',
     'v1.0',
@@ -110,15 +110,19 @@ const readCache = () => {
   const dir = appDir();
   const config = readJson(path.join(dir, 'config.json'));
   const sealed = config?.['oauth:tokenCacheV2'] ?? config?.['oauth:tokenCache'];
-  if (typeof sealed !== 'string' || !sealed) return null;
+  if (typeof sealed !== 'string' || !sealed) return {};
   // eslint-disable-next-line unicorn/prefer-uint8array-base64 -- Uint8Array.fromBase64 needs a newer Node than 24.
   const blob = Buffer.from(sealed, 'base64');
-  if (blob.subarray(0, 3).toString('latin1') !== PREFIX) return null;
+  if (blob.subarray(0, 3).toString('latin1') !== PREFIX) return {};
   const text =
     process.platform === 'darwin'
       ? macDecrypt(blob, macKey())
       : windowsDecrypt(blob, windowsKey(dir));
-  return JSON.parse(text);
+  const account = config?.lastKnownAccountUuid;
+  return {
+    account: typeof account === 'string' ? account : '',
+    cache: JSON.parse(text),
+  };
 };
 
 const ask = async (url, token) => {
@@ -154,15 +158,15 @@ const main = async () => {
   if (process.platform !== 'win32' && process.platform !== 'darwin') {
     return { error: 'unsupported platform' };
   }
-  let cache;
+  let read;
   try {
-    cache = readCache();
+    read = readCache();
   } catch (error) {
     return {
       error: error instanceof KeychainError ? 'keychain' : 'login unreadable',
     };
   }
-  const login = pickLogin(cache, Date.now());
+  const login = pickLogin(read.cache, Date.now(), read.account);
   if (!login) return { error: 'no login' };
   if (login.expired) return { error: 'expired', plan: login.plan };
 

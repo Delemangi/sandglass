@@ -165,9 +165,9 @@ const DESKTOP_SIGN_IN = 'Open the Claude app to refresh its login';
 // The account's names rarely change; a failed lookup is retried sooner.
 const PROFILE_TTL_MS = 6 * 60 * 60 * 1_000;
 const PROFILE_RETRY_MS = 30 * 60 * 1_000;
-// macOS asks before handing over the app's key; after a refusal (or a locked
-// Keychain, or a prompt left unanswered) it isn't asked again for this long, so a denied prompt doesn't
-// come back every refresh.
+// macOS asks before handing over the app's key. After a refusal, a locked
+// Keychain or a prompt left unanswered it isn't asked again for this long, so
+// a denied prompt doesn't come back every refresh.
 const KEYCHAIN_PAUSE_MS = 60 * 60 * 1_000;
 const KEYCHAIN_MESSAGE = 'Allow Keychain access to "Claude Safe Storage"';
 const keychainPaused = new WeakMap();
