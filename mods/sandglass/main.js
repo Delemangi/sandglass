@@ -27,13 +27,7 @@ import {
   shownLayout,
   togglePanel,
 } from './actions.js';
-import {
-  card,
-  compactRow,
-  emptyBody,
-  MARK_SLOT,
-  SPINNER_ICON,
-} from './cards.js';
+import { card, compactRow, emptyBody, SPINNER_ICON } from './cards.js';
 import { ago, stamp } from './format.js';
 import { copyName, isShipped } from './layout.js';
 import { createCollectors } from './providers/index.js';
@@ -413,7 +407,7 @@ export default class AgentUsage extends View {
     const width = this.width || 300;
     const narrow = width < COMPACT_WIDTH;
     const blockId = dockedId();
-    const barWidth = Math.max(38, Math.min(220, width - 218 - MARK_SLOT));
+    const barWidth = Math.max(38, Math.min(220, width - 218));
     const view = { barWidth, now, pending: this.pending, t };
     return vFlex()
       .id('sandglass-root')

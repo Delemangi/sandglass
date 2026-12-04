@@ -54,7 +54,7 @@ export const runOutText = (inMs, now) =>
 export const spareText = (w, untilMs, now) =>
   `Resets in ${resetIn(now + untilMs, now)} with ${Math.round(w.remaining)}% left; anything unused is lost`;
 
-// The dot beside a limit's name, if any: amber when it runs out before its
+// How a limit's name is marked, if at all: amber when it runs out before its
 // reset, teal when it resets soon with much of it unused.
 export const limitMark = (w, now, t) => {
   const out = runsOutIn(w, now);

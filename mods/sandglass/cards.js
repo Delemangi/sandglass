@@ -16,9 +16,6 @@ import {
   spareText,
 } from './widgets.js';
 
-// Room after a limit's name for its dot, in px; the bar gives it up.
-export const MARK_SLOT = 7;
-
 // Herdr's built-in spinner, shared by its own mods.
 export const SPINNER_ICON = 'mods/workspace-chrome/spinner.svg';
 
@@ -138,8 +135,8 @@ const windowRow = (w, { barWidth, now, t }) => {
   // An empty limit shows when it is back in place of its bar.
   const empty = Boolean(w.resetsAt) && !passed && left <= 0;
   const slot = { hint: details, left, now, t, w, width: barWidth };
-  // A dot beside the name: amber when it runs out early, teal when much of
-  // it will go unused.
+  // The name turns amber when the limit runs out early, teal when much of it
+  // will go unused.
   const mark = passed ? null : limitMark(w, now, t);
   return vFlex()
     .gap(2)
@@ -148,30 +145,19 @@ const windowRow = (w, { barWidth, now, t }) => {
         .gap(6)
         .items_center()
         .child(
-          // The name keeps 56 px, and its dot sits right after it, away from
-          // the bar.
-          hFlex()
-            .w(56 + MARK_SLOT)
+          div()
+            .w(56)
             .flex_none()
-            .gap(MARK_SLOT - 5)
-            .items_center()
+            .truncate()
             .text_size(10.5)
-            .text_color(t.muted)
+            .text_color(mark === null ? t.muted : mark.color)
             .tooltip(
               mark === null
                 ? w.label
                 : `${w.label}
 ${mark.text}`,
             )
-            .child(
-              div()
-                .max_w(56)
-                .truncate()
-                .child(w.short ?? w.label),
-            )
-            .when(mark !== null, (el) =>
-              el.child(div().size(5).flex_none().rounded(3).bg(mark.color)),
-            ),
+            .child(w.short ?? w.label),
         )
         .child(empty ? backLabel(slot) : bar(slot))
         .child(
