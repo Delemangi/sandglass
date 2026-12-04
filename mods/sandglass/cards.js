@@ -148,10 +148,12 @@ const windowRow = (w, { barWidth, now, t }) => {
         .gap(6)
         .items_center()
         .child(
-          // The name keeps 56 px; the dot has its own column after it.
+          // The name keeps 56 px, and its dot sits right after it, away from
+          // the bar.
           hFlex()
             .w(56 + MARK_SLOT)
             .flex_none()
+            .gap(MARK_SLOT - 5)
             .items_center()
             .text_size(10.5)
             .text_color(t.muted)
@@ -163,8 +165,7 @@ ${mark.text}`,
             )
             .child(
               div()
-                .w(56)
-                .flex_none()
+                .max_w(56)
                 .truncate()
                 .child(w.short ?? w.label),
             )
