@@ -1,11 +1,12 @@
 import { h_flex as hFlex, v_flex as vFlex } from 'gpui-base';
-import { div, image, svg, View } from 'gpui-kit';
+import { div, svg, View } from 'gpui-kit';
 import {
   appHome,
   checking,
   closeOverlay,
   exec,
   props as herdrProps,
+  settings as herdrSettings,
   home,
   knownAgents,
   layout,
@@ -37,14 +38,21 @@ import {
   fitChips,
   isStale,
   levelOf,
-  liveWindows,
   mergeProgram,
   pace,
+  runsOutIn,
   sortProviders,
   staleCount,
   stripCards,
   tightest,
 } from './state.js';
+import {
+  levelColor,
+  providerIcon,
+  runOutText,
+  soonestRunOut,
+  stripChip,
+} from './widgets.js';
 
 const CACHE_KEY = 'sandglass.cache.v1';
 const POLL_MS = 5 * 60 * 1_000;
@@ -139,9 +147,13 @@ const addToLayout = async (later) => {
     : "Herdr didn't take the change; see the README.";
 };
 
-// Adds the status-bar button to the shown personal layout.
-const addButton = () => {
-  if (isShipped(shownLayout())) return;
+// Adds the status-bar button; on Herdr's own layouts, "Add to a copy".
+const addButton = async (later, overlay) => {
+  if (isShipped(shownLayout())) {
+    const error = await addToLayout(later);
+    if (overlay && error === null) closeOverlay(overlay);
+    return;
+  }
   const next = withButtonAdded(layout(), MOD, BUTTON_ID);
   if (next) run('layout.set', { layout: next });
 };
@@ -156,17 +168,17 @@ const togglePanel = () => {
 
 // Palette commands for this mod, read by the panel and dialog copies. Each
 // command asks for the next one; closing the copy cancels the wait.
-const listenForCommands = (cx) => {
-  const listen = async () => {
+const listenForCommands = (cx, overlay) => {
+  const listen = async (later) => {
     let command;
     try {
       command = await nextCommand();
     } catch {
       return;
     }
-    if (command === 'add-button') addButton();
+    if (command === 'add-button') await addButton(later, overlay);
     // Not awaited, so the waits don't pile up into one chain.
-    if (typeof command === 'string') void listen();
+    if (typeof command === 'string') void listen(later);
   };
   cx.spawn(listen);
 };
@@ -183,46 +195,6 @@ const openUrl = async (url) => {
     // No browser opener on this machine; the click does nothing.
   }
 };
-
-const levelColor = (left, t) => {
-  const level = levelOf(left);
-  if (level === 'low') return t.ansi1;
-  if (level === 'mid') return t.ansi3;
-  return t.ansi2;
-};
-
-const providerIcon = (provider, size, t) => {
-  if (!provider.icon) {
-    return div().size(size).flex_none().rounded(3).bg(t.raised);
-  }
-  if (!provider.tint) return image(provider.icon).w(size).h(size).flex_none();
-  const color = provider.id === 'copilot' ? t.ansi5 : t.foreground;
-  return svg(provider.icon).size(size).flex_none().text_color(color);
-};
-
-// A chip's hover: the entry's account and every limit with its reset.
-const chipTip = (entry, now) => {
-  const head = [entry.name, entry.account].filter(Boolean).join(' · ');
-  const lines = liveWindows(entry, now).map((w) => {
-    const reset = w.resetsAt ? `, resets in ${resetIn(w.resetsAt, now)}` : '';
-    return `${w.label}: ${Math.round(w.remaining)}% left${reset}`;
-  });
-  return [`${head}${entry.stale ? ' (stale)' : ''}`, ...lines].join('\n');
-};
-
-const stripChip = ({ entry, value }, t, now) =>
-  hFlex()
-    .id(`sandglass-chip-${entry.id}`)
-    .gap(4)
-    .items_center()
-    .flex_none()
-    .tooltip(chipTip(entry, now))
-    .child(providerIcon(entry, 13, t))
-    .child(
-      div()
-        .text_color(entry.stale ? t.muted : levelColor(value, t))
-        .child(`${value}%`),
-    );
 
 const iconTile = (provider, t) =>
   div()
@@ -324,6 +296,7 @@ const bar = ({ hint, left, now, t, w, width }) => {
 
 const windowDetails = (w, left, now) => {
   const expected = pace(w, now);
+  const out = runsOutIn(w, now);
   return [
     `${w.label}: ${Math.round(left)}% remaining`,
     ...(w.details ?? []),
@@ -331,6 +304,7 @@ const windowDetails = (w, left, now) => {
     expected === null
       ? null
       : `Pace mark: ${Math.round(100 - expected)}% of the window elapsed`,
+    out === null ? null : `${runOutText(out, now)}, before it resets`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -346,6 +320,8 @@ const windowRow = (w, { barWidth, now, t }) => {
   const left = passed ? 0 : w.remaining;
   const color = passed ? t.dim : levelColor(left, t);
   const details = windowDetails(w, left, now);
+  // A limit that runs out early gets the strip's amber dot beside its name.
+  const out = passed ? null : runsOutIn(w, now);
   return vFlex()
     .gap(2)
     .child(
@@ -353,14 +329,28 @@ const windowRow = (w, { barWidth, now, t }) => {
         .gap(6)
         .items_center()
         .child(
-          div()
+          hFlex()
             .w(56)
             .flex_none()
-            .truncate()
+            .gap(4)
+            .items_center()
             .text_size(10.5)
             .text_color(t.muted)
-            .tooltip(w.label)
-            .child(w.short ?? w.label),
+            .tooltip(
+              out === null
+                ? w.label
+                : `${w.label}
+${runOutText(out, now)}`,
+            )
+            .child(
+              div()
+                .min_w(0)
+                .truncate()
+                .child(w.short ?? w.label),
+            )
+            .when(out !== null, (el) =>
+              el.child(div().size(5).flex_none().rounded(3).bg(t.ansi3)),
+            ),
         )
         .child(bar({ hint: details, left, now, t, w, width: barWidth }))
         .child(
@@ -826,7 +816,7 @@ export default class AgentUsage extends View {
     if (checking()) return;
 
     nameBlock();
-    listenForCommands(cx);
+    listenForCommands(cx, this.overlay);
     this.refresh(cx);
     // eslint-disable-next-line unicorn/no-array-method-this-argument -- Herdr's timer, not Array#every.
     cx.timer.every(POLL_MS, (later) => this.refresh(later));
@@ -930,7 +920,9 @@ export default class AgentUsage extends View {
       .min_h(0)
       .bg(t.chrome)
       .on_size_change((size, later) => {
-        const next = Math.round(size.width);
+        // Reported in window px; the layout is in px before the zoom.
+        const zoom = Number(herdrSettings()?.zoom) || 1;
+        const next = Math.round(size.width / zoom);
         if (Math.abs(next - this.width) < 4) {
           return;
         }
@@ -962,7 +954,12 @@ export default class AgentUsage extends View {
     const now = Date.now();
     const cards = shared(STRIP_KEY);
     const all = (Array.isArray(cards) ? cards : [])
-      .map((entry) => ({ entry, value: chipValue(entry, this.show, now) }))
+      .map((entry) => ({
+        entry,
+        label: entry.label ?? null,
+        value: chipValue(entry, this.show, now),
+        warn: !entry.stale && soonestRunOut(entry, now) !== null,
+      }))
       .filter((c) => c.value !== null);
     const { chips, width } = fitChips(all, STRIP_MAX_PX);
     this.fit(chips.length > 0 ? width : 40);

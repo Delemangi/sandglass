@@ -17,7 +17,9 @@ chip, pace-marked remaining bars and reset countdowns.
 - A status-bar strip (a `sandglass-button` block with `props: {button: true}`
   beside `workspace-status`, sharing a new row): one chip per card, its icon
   and lowest limit left (or weekly, with `show: "weekly"`), colored by level;
-  hover lists every limit and reset. It reads the cards the panel publishes
+  a short name when the provider has several cards (`chipLabel`), and an
+  amber dot when a limit runs out before its reset at its pace
+  (`runsOutIn`); hover lists every limit and reset. It reads the cards the panel publishes
   with `setShared('sandglass.strip')` and polls nothing itself. It resizes its
   block to fit (`layout.resize`, at most 560 px), dropping the healthiest
   chips first. Clicking toggles the panel, or opens the dialog when the layout
@@ -87,7 +89,8 @@ chip, pace-marked remaining bars and reset countdowns.
   and plan name), `antigravity-tier.js` (macOS Keychain/Linux Secret Service
   and Code Assist tier, with `go-keyring.js` decoding the Keychain value),
   `run-hidden.js` (Windows: runs `agy` with its auto-updater off and a time
-  limit), `claude-desktop-usage.js` (the Claude desktop app's encrypted
+  limit), `widgets.js` (level colors, provider icons and the strip's
+  chips), `claude-desktop-usage.js` (the Claude desktop app's encrypted
   login and its usage, with `desktop-login.js` picking the token),
   `sha256.js` (names macOS Claude profiles' Keychain items),
   `mod.json`, `refresh.svg`, `sandglass.svg` (the empty strip's icon),

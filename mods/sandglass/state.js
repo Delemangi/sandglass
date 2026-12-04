@@ -79,6 +79,35 @@ export const tightest = (provider, now) => {
   return lefts.length > 0 ? Math.min(...lefts) : null;
 };
 
+// When a limit runs out if it keeps being used as fast as it has been since
+// the window began: ms from now, or null when it lasts until its reset (or
+// it is too early in the window, or too little used, to tell).
+const RUN_OUT_MIN_ELAPSED = 0.1;
+const RUN_OUT_MIN_USED = 5;
+// Only a run-out this much of the window before the reset is worth a
+// warning; closer than that is as good as on pace.
+const RUN_OUT_MARGIN = 0.1;
+
+export const runsOutIn = (w, now) => {
+  if (!w.durationSec || !w.resetsAt || !Number.isFinite(w.remaining)) {
+    return null;
+  }
+  const untilReset = w.resetsAt - now;
+  const elapsedMs = w.durationSec * 1_000 - untilReset;
+  const used = 100 - w.remaining;
+  // An empty limit has already run out; its red 0% says so.
+  if (
+    untilReset <= 0 ||
+    w.remaining <= 0 ||
+    elapsedMs < w.durationSec * 1_000 * RUN_OUT_MIN_ELAPSED ||
+    used < RUN_OUT_MIN_USED
+  )
+    return null;
+  const inMs = (w.remaining / used) * elapsedMs;
+  const margin = w.durationSec * 1_000 * RUN_OUT_MARGIN;
+  return inMs < untilReset - margin ? inMs : null;
+};
+
 // Where an even burn would leave the window now, as percent remaining.
 export const pace = (w, now) => {
   if (!w.durationSec || !w.resetsAt) return null;
@@ -115,25 +144,80 @@ export const cachedProviders = (cached) =>
       )
     : [];
 
+// A short name for a card on the strip, shown when its provider has several
+// cards: "Desktop" for the Claude app, the person on a shared team
+// ("CC Red · Red" → "Red"), the plan for a personal login, else the
+// account's first word. Names two cards would share fall back to the
+// account's first word, then to the card's id.
+const LABEL_MAX = 10;
+const DESKTOP_ID = 'claude-desktop';
+const WORD_END = /[\s.@+]/u;
+const firstWord = (text) => {
+  const trimmed = String(text).trim();
+  const end = trimmed.search(WORD_END);
+  return end === -1 ? trimmed : trimmed.slice(0, end);
+};
+
+export const chipLabel = (card) => {
+  const account = String(card.account ?? '');
+  if (card.id === DESKTOP_ID) return 'Desktop';
+  const parts = account.split(' · ');
+  if (parts.length > 1) return firstWord(parts.at(-1)).slice(0, LABEL_MAX);
+  if (account.includes('@') && card.plan) {
+    return firstWord(card.plan).slice(0, LABEL_MAX);
+  }
+  return firstWord(account).slice(0, LABEL_MAX) || null;
+};
+
+const accountWord = (card) => {
+  const account = String(card.account ?? '');
+  return firstWord(account.split(' · ').at(-1)).slice(0, LABEL_MAX) || null;
+};
+
+// Each card's name on the strip, by id; none for a provider with one card.
+const NAMERS = [chipLabel, accountWord, (p) => p.id];
+
+const labelsFor = (providers) => {
+  const labels = new Map();
+  const groups = Object.groupBy(providers, (p) => String(p.program));
+  for (const group of Object.values(groups)) {
+    if (group.length < 2) continue;
+    for (const namer of NAMERS) {
+      // Kept names count too, so a fallback can't repeat one.
+      const names = group.map((p) => labels.get(p.id) ?? namer(p));
+      for (const [i, p] of group.entries()) {
+        const name = names[i];
+        const unique = names.filter((n) => n === name).length === 1;
+        if (unique && name && !labels.has(p.id)) labels.set(p.id, name);
+      }
+    }
+  }
+  return (p) => labels.get(p.id) ?? null;
+};
+
 // What the panel shares with the status-bar strip: each card that has a
 // reading, in panel order, with only what the strip draws.
-export const stripCards = (providers) =>
-  sortProviders(providers)
-    .filter((p) => (p.windows ?? []).length > 0)
-    .map((p) => ({
-      account: p.account ?? null,
-      icon: p.icon ?? null,
-      id: p.id,
-      name: p.name,
-      stale: Boolean(p.stale),
-      tint: Boolean(p.tint),
-      windows: p.windows.map((w) => ({
-        durationSec: w.durationSec ?? null,
-        label: w.label,
-        remaining: w.remaining,
-        resetsAt: w.resetsAt ?? null,
-      })),
-    }));
+export const stripCards = (providers) => {
+  const shown = sortProviders(providers).filter(
+    (p) => (p.windows ?? []).length > 0,
+  );
+  const labelOf = labelsFor(shown);
+  return shown.map((p) => ({
+    account: p.account ?? null,
+    icon: p.icon ?? null,
+    id: p.id,
+    label: labelOf(p),
+    name: p.name,
+    stale: Boolean(p.stale),
+    tint: Boolean(p.tint),
+    windows: p.windows.map((w) => ({
+      durationSec: w.durationSec ?? null,
+      label: w.label,
+      remaining: w.remaining,
+      resetsAt: w.resetsAt ?? null,
+    })),
+  }));
+};
 
 const WEEK_SEC = 7 * 24 * 3_600;
 const WEEKLY = /week|\bwk\b/iu;
@@ -156,8 +240,14 @@ export const chipValue = (card, show, now) => {
     : Math.round(Math.min(...pool.map((w) => w.remaining)));
 };
 
-// Rough width of a chip in px: icon, gap, "NN%".
-export const chipWidth = (value) => 13 + 4 + String(value).length * 7 + 9;
+// Rough width of a chip in px: icon, gap, label, "NN%", a run-out dot.
+export const chipWidth = (value, label = null, warn = false) =>
+  13 +
+  4 +
+  (label ? String(label).length * 6 + 4 : 0) +
+  String(value).length * 7 +
+  9 +
+  (warn ? 8 : 0);
 export const CHIP_GAP = 12;
 export const STRIP_PADDING = 20;
 
@@ -165,7 +255,7 @@ export const STRIP_PADDING = 20;
 // the panel's order; always at least the lowest one.
 const stripWidth = (list) => {
   let sum = STRIP_PADDING + CHIP_GAP * Math.max(0, list.length - 1);
-  for (const c of list) sum += chipWidth(c.value);
+  for (const c of list) sum += chipWidth(c.value, c.label, c.warn);
   return sum;
 };
 

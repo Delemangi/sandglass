@@ -14,9 +14,10 @@ export const provider = {
 };
 
 const CLAUDE_CACHE_MAX_AGE_MS = 2 * 60 * 60 * 1_000;
-// A profile whose login expired longer ago than this, with nothing cached, is
+// A profile whose login expired longer ago than this (a week, so seats used
+// now and then keep their sign-in card), with nothing cached, is
 // treated as unused and gets no card.
-const UNUSED_AFTER_MS = 24 * 60 * 60 * 1_000;
+const UNUSED_AFTER_MS = 7 * 24 * 60 * 60 * 1_000;
 const PERSONAL_PLANS = new Set(['claude_free', 'claude_max', 'claude_pro']);
 
 // Every Claude profile, with where Claude Code caches its usage.
