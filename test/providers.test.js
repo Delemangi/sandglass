@@ -839,7 +839,23 @@ describe('Claude profiles', () => {
     );
   });
 
-  test('a login expired for over a day gets no card', async () => {
+  test('a login expired for over a week gets no card', async () => {
+    const host = profileHost({
+      files: {
+        '.claude-2/.credentials.json': profileLogin(
+          'two',
+          NOW - 8 * 86_400_000,
+        ),
+      },
+    });
+    const cards = await createCollectors(host).collectClaude();
+    assert.deepEqual(
+      cards.filter(Boolean).map((c) => c.id),
+      ['claude'],
+    );
+  });
+
+  test('a login expired days ago still asks to sign in', async () => {
     const host = profileHost({
       files: {
         '.claude-2/.credentials.json': profileLogin(
@@ -849,10 +865,8 @@ describe('Claude profiles', () => {
       },
     });
     const cards = await createCollectors(host).collectClaude();
-    assert.deepEqual(
-      cards.filter(Boolean).map((c) => c.id),
-      ['claude'],
-    );
+    const two = cards.find((c) => c?.id === 'claude-2');
+    assert.equal(two.message, 'Run Claude Code to refresh the login');
   });
 
   test('settings add a folder, label it, and hide another', async () => {

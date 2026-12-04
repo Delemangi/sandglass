@@ -6,6 +6,7 @@ import {
   closeOverlay,
   exec,
   props as herdrProps,
+  settings as herdrSettings,
   home,
   knownAgents,
   layout,
@@ -139,9 +140,12 @@ const addToLayout = async (later) => {
     : "Herdr didn't take the change; see the README.";
 };
 
-// Adds the status-bar button to the shown personal layout.
-const addButton = () => {
-  if (isShipped(shownLayout())) return;
+// Adds the status-bar button; on Herdr's own layouts, "Add to a copy".
+const addButton = async (later) => {
+  if (isShipped(shownLayout())) {
+    await addToLayout(later);
+    return;
+  }
   const next = withButtonAdded(layout(), MOD, BUTTON_ID);
   if (next) run('layout.set', { layout: next });
 };
@@ -157,16 +161,16 @@ const togglePanel = () => {
 // Palette commands for this mod, read by the panel and dialog copies. Each
 // command asks for the next one; closing the copy cancels the wait.
 const listenForCommands = (cx) => {
-  const listen = async () => {
+  const listen = async (later) => {
     let command;
     try {
       command = await nextCommand();
     } catch {
       return;
     }
-    if (command === 'add-button') addButton();
+    if (command === 'add-button') await addButton(later);
     // Not awaited, so the waits don't pile up into one chain.
-    if (typeof command === 'string') void listen();
+    if (typeof command === 'string') void listen(later);
   };
   cx.spawn(listen);
 };
@@ -930,7 +934,9 @@ export default class AgentUsage extends View {
       .min_h(0)
       .bg(t.chrome)
       .on_size_change((size, later) => {
-        const next = Math.round(size.width);
+        // Reported in window px; the layout is in px before the zoom.
+        const zoom = Number(herdrSettings()?.zoom) || 1;
+        const next = Math.round(size.width / zoom);
         if (Math.abs(next - this.width) < 4) {
           return;
         }

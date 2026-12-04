@@ -54,8 +54,8 @@ like the cards). Hovering a chip shows the account and every limit with its
 reset; clicking the strip shows or hides the panel, and it stays when the
 panel is hidden. It sizes itself to its chips (at most 560 px), dropping the
 healthiest when there is no room. **Add to layout** places it too, and "Add
-Sandglass status bar" in the palette adds it to a layout that already has the
-panel. To show each card's weekly limit instead (the lowest limit for cards
+Sandglass status bar" in the palette adds it while the panel (or its dialog)
+is shown; on Herdr's own layouts it makes the personal copy with both. To show each card's weekly limit instead (the lowest limit for cards
 without one), set the strip block's props to
 `{ "button": true, "show": "weekly" }`. "Toggle Sandglass" in the
 command palette (`ctrl-shift-p`) shows or hides the panel, as does
@@ -77,7 +77,7 @@ Each card is titled "Claude"; its second row names the account: the settings'
 label, the team's name, the email for a personal plan, or the folder. Several
 seats on one team add the person's display name ("Acme · Ana"), or the folder
 when there is none. A premium Team seat shows "Team Premium" in the badge. A
-profile whose login expired more than a day ago, with nothing cached, is
+profile whose login expired more than a week ago, with nothing cached, is
 treated as unused and hidden.
 
 The Claude desktop app (Windows and macOS) adds one more card, "… · Desktop
