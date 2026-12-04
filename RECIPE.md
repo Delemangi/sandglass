@@ -87,7 +87,9 @@ chip, pace-marked remaining bars and reset countdowns.
   and plan name), `antigravity-tier.js` (macOS Keychain/Linux Secret Service
   and Code Assist tier, with `go-keyring.js` decoding the Keychain value),
   `run-hidden.js` (Windows: runs `agy` with its auto-updater off and a time
-  limit), `sha256.js` (names macOS Claude profiles' Keychain items),
+  limit), `claude-desktop-usage.js` (the Claude desktop app's encrypted
+  login and its usage, with `desktop-login.js` picking the token),
+  `sha256.js` (names macOS Claude profiles' Keychain items),
   `mod.json`, `refresh.svg`, `sandglass.svg` (the empty strip's icon),
   `codex.svg` (Herdr's Codex icon without its white tile).
 - Herdr: `View`, `div`/`h_flex`/`v_flex`, `theme()`, `window()`,
@@ -102,6 +104,11 @@ chip, pace-marked remaining bars and reset countdowns.
   `/api/oauth/usage`, and its `.claude.json` cache as an expired-token
   fallback. Account row: `props` label, team name, email for a personal plan,
   "Personal", or folder; shared teams add the person's name.
+- Claude desktop app: one more card ("… · Desktop app") when the app's
+  `config.json` names an account no profile uses. The helper decrypts its
+  Electron safeStorage token cache (Windows: the DPAPI-sealed key in
+  `Local State`; macOS: the "Claude Safe Storage" Keychain item) and asks
+  `/api/oauth/usage`, and `/api/oauth/profile` for the account's name.
 - Settings: the layout block's `props` (`claude`, `codex`, `hide`); see the mod
   README.
 - An account too long for the card shows in full on hover.
@@ -134,6 +141,9 @@ chip, pace-marked remaining bars and reset countdowns.
   `.credentials.json`: `Claude Code-credentials` for `~/.claude`, and
   `Claude Code-credentials-<first 8 hex of SHA-256 of the folder>` for others.
   Those profiles are found by their `.claude.json`.
+- The desktop app's token is only read, never refreshed: when it expires the
+  card asks to open the app. On macOS a refused or locked Keychain pauses the
+  desktop card for an hour so the prompt doesn't return every refresh.
 - Tokens are never persisted in the panel cache; keep it that way.
 - The tier lookup calls `daily-cloudcode-pa.googleapis.com`, the host `agy`
   itself uses, and sends `agy --version` in its User-Agent (1.5.20 when that

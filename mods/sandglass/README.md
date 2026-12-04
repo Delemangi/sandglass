@@ -80,6 +80,16 @@ when there is none. A premium Team seat shows "Team Premium" in the badge. A
 profile whose login expired more than a day ago, with nothing cached, is
 treated as unused and hidden.
 
+The Claude desktop app (Windows and macOS) adds one more card, "… · Desktop
+app", when it is signed in to an account no Claude Code profile shows. The app
+keeps its login encrypted; a bundled Node helper decrypts it, asks for the
+usage, and prints only the usage and the account's name. The token is only
+read: when it expires the card says to open the Claude app, which renews it.
+On macOS the key is in the "Claude Safe Storage" Keychain item, and macOS asks
+once whether to allow that (choose Always Allow); after a refusal, or a
+prompt left unanswered for 25 seconds, the card waits an hour before
+asking again. Hide it with `"hide": ["claude-desktop"]`.
+
 Codex works the same way: `~/.codex` and any `~/.codex-<name>` folder with an
 `auth.json` (the usual `CODEX_HOME` setup) get a card each. The second row
 shows the account's email, prefixed with "Default" or the folder's `<name>`
@@ -102,7 +112,7 @@ profiles kept elsewhere, rename cards, and hide cards or whole providers:
 }
 ```
 
-`hide` takes a card id (`claude`, `claude-2`, `codex`, `opencode-go`, ...) or a
+`hide` takes a card id (`claude`, `claude-2`, `claude-desktop`, `codex`, `opencode-go`, ...) or a
 provider (`claude`, `copilot`, `cursor`, `opencode`, `antigravity`). The panel
 opened as a dialog has no props of its own; it uses the docked panel's.
 
@@ -111,6 +121,7 @@ opened as a dialog has no props of its own; it uses the docked panel's.
 | Provider | Login read | Usage request |
 |---|---|---|
 | Claude Code | `.credentials.json` in `~/.claude`, each `~/.claude-*` profile and folders from the settings; on macOS the Keychain (`Claude Code-credentials`, or with `-<first 8 hex of the folder's SHA-256>` for other profiles); cached `.claude.json` | `GET https://api.anthropic.com/api/oauth/usage` |
+| Claude desktop app | `config.json` in `%APPDATA%Claude` or `~/Library/Application Support/Claude`, decrypted with the key in `Local State` (DPAPI) or the "Claude Safe Storage" Keychain item | `GET https://api.anthropic.com/api/oauth/usage`, and `/api/oauth/profile` for the account's name |
 | Codex | `auth.json` in `~/.codex`, each `~/.codex-*` profile and folders from the settings | `GET https://chatgpt.com/backend-api/wham/usage` |
 | GitHub Copilot | `github-copilot/apps.json` (`%LOCALAPPDATA%`, `~/Library/Application Support`, `~/.config`), `gh` hosts, or `gh auth token` | `GET https://api.github.com/copilot_internal/user` |
 | Cursor | `Cursor/auth.json` (`%APPDATA%`, `~/Library/Application Support`, `~/.config`) or `~/.cursor/auth.json`; otherwise the Cursor CLI's own login: `%APPDATA%\Cursor\auth.dpapi` (Windows, via a PowerShell helper), the Keychain (macOS), or the Secret Service (Linux, when `auth.json` says the login moved there) | `POST https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage`, and `GetPlanInfo` for the plan |

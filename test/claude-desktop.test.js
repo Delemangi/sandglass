@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+import { createCollectors } from '../mods/sandglass/providers/index.js';
+import { fakeHost, RATE_LIMITED } from './fake-host.js';
+
+const KEYCHAIN = 'Allow Keychain access to "Claude Safe Storage"';
+const SIGN_IN = 'Open the Claude app to refresh its login';
+
+const claudeUsage = {
+  limits: [{ kind: 'session', percent: 25, resets_at: '2026-11-29T22:00:00Z' }],
+};
+
+const profile = {
+  profile: { email: 'me@example.com', organization: 'me@example.com’s Org' },
+  status: 200,
+};
+
+const desktopConfig = (accountUuid = 'desktop-account') => ({
+  'AppData/Roaming/Claude/config.json': {
+    lastKnownAccountUuid: accountUuid,
+    'oauth:tokenCacheV2': 'sealed',
+  },
+});
+
+// claude-desktop-usage.js's replies by what it is asked.
+const helper = (replies) => ({
+  node: (args) => ({ code: 0, stdout: JSON.stringify(replies[args.at(-1)]) }),
+});
+
+const helperRuns = (host) =>
+  host.calls.exec.filter((call) =>
+    call.some((arg) => arg.endsWith('claude-desktop-usage.js')),
+  ).length;
+
+const desktopCard = async (collectors) => {
+  const cards = await collectors.collectClaude();
+  return cards.find((card) => card?.id === 'claude-desktop');
+};
+
+const desktop = (host) => desktopCard(createCollectors(host));
+
+describe('Claude desktop app', () => {
+  test('an account no profile uses gets its own card', async () => {
+    const host = fakeHost({
+      commands: helper({
+        profile,
+        usage: { plan: 'max20x', status: 200, usage: claudeUsage },
+      }),
+      files: desktopConfig(),
+    });
+    const card = await desktop(host);
+    assert.equal(card.status, 'ok');
+    assert.equal(card.plan, 'Max 20x');
+    assert.equal(card.account, 'me@example.com · Desktop app');
+    assert.equal(card.windows[0].remaining, 75);
+    assert.equal(host.calls.fetch.length, 0);
+  });
+
+  test('the account a profile already shows gets no card', async () => {
+    const host = fakeHost({
+      commands: helper({ profile, usage: { status: 200, usage: claudeUsage } }),
+      files: {
+        ...desktopConfig('same'),
+        '.claude.json': { oauthAccount: { accountUuid: 'same' } },
+      },
+    });
+    assert.equal(await desktop(host), undefined);
+    const asked = host.calls.exec.flat();
+    assert.ok(asked.every((arg) => !arg.endsWith('claude-desktop-usage.js')));
+  });
+
+  test('an expired or rejected login asks to open the app', async () => {
+    for (const usage of [{ error: 'expired' }, { status: 401 }]) {
+      const host = fakeHost({
+        commands: helper({ profile, usage }),
+        files: desktopConfig(),
+      });
+      const card = await desktop(host);
+      assert.equal(card.status, 'unavailable');
+      assert.equal(card.message, SIGN_IN);
+    }
+  });
+
+  test('a 429 pauses the desktop card', async () => {
+    const host = fakeHost({
+      commands: helper({ profile, usage: { status: 429 } }),
+      files: desktopConfig(),
+    });
+    const collectors = createCollectors(host);
+    await desktopCard(collectors);
+    const calls = host.calls.exec.length;
+    const card = await desktopCard(collectors);
+    assert.match(card.message, RATE_LIMITED);
+    assert.equal(host.calls.exec.length, calls);
+  });
+
+  test('a refused Keychain is not asked again for an hour', async () => {
+    const host = fakeHost({
+      commands: helper({ profile, usage: { error: 'keychain' } }),
+      files: {
+        'Library/Application Support/Claude/config.json':
+          desktopConfig()['AppData/Roaming/Claude/config.json'],
+      },
+      platform: 'macos',
+    });
+    const collectors = createCollectors(host);
+    const first = await desktopCard(collectors);
+    assert.equal(first.message, KEYCHAIN);
+    const calls = helperRuns(host);
+    const second = await desktopCard(collectors);
+    assert.equal(second.message, KEYCHAIN);
+    assert.equal(helperRuns(host), calls);
+    host.advance(60 * 60 * 1_000 + 1);
+    await desktopCard(collectors);
+    assert.ok(helperRuns(host) > calls);
+  });
+
+  test('no app login, or Linux, means no card', async () => {
+    const none = fakeHost({
+      commands: helper({ profile, usage: { error: 'no login' } }),
+      files: desktopConfig(),
+    });
+    assert.equal(await desktop(none), undefined);
+    const linux = fakeHost({ files: desktopConfig(), platform: 'linux' });
+    assert.equal(await desktop(linux), undefined);
+  });
+});

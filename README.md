@@ -1,8 +1,8 @@
 # Sandglass
 
 A native right-side [Herdr](https://herdr.dev) panel that shows how much of each
-coding-agent plan is left for Claude Code, Codex, GitHub Copilot, Cursor,
-OpenCode Go and Antigravity.
+coding-agent plan is left for Claude Code (and the Claude desktop app), Codex,
+GitHub Copilot, Cursor, OpenCode Go and Antigravity.
 
 ![The panel in Herdr](preview.png)
 
