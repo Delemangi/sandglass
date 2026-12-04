@@ -12,8 +12,9 @@ behavior and `mods/sandglass/README.md` for provider details.
   `localStorage` are available.
 - `herdr`, `gpui-kit` and `gpui-base` are provided by Herdr at runtime. The
   authoritative API is the `herdr.d.ts` shipped with the installed app.
-- `opencode-usage.js`, `antigravity-tier.js` (with `go-keyring.js`) and
-  `run-hidden.js` run under Node 24+;
+- `opencode-usage.js`, `antigravity-tier.js` (with `go-keyring.js`),
+  `claude-desktop-usage.js` (with `desktop-login.js`) and `run-hidden.js`
+  run under Node 24+;
   `antigravity-tier.ps1` and `cursor-usage.ps1` run under Windows
   PowerShell 5.1.
 - `mods/sandglass/package.json` marks the helpers as ES modules once the

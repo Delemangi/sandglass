@@ -2,7 +2,7 @@ import { isAuthError } from '../context.js';
 import { epochMs, parseClaude, parseJsonReply } from '../parse.js';
 import { sha256Hex } from '../sha256.js';
 import { baseName, findProfiles } from './profiles.js';
-import { USER_AGENT } from './shared.js';
+import { nodeCommands, USER_AGENT } from './shared.js';
 
 export const provider = {
   icon: 'icons/claude.svg',
@@ -153,19 +153,113 @@ const collectProfile = async (ctx, profile, { account, document }) => {
   }
 };
 
-// One card per profile, each named by its login.
+// The Claude desktop app's login gets its own card when it is an account no
+// Claude Code profile uses. claude-desktop-usage.js decrypts it and asks for
+// the usage itself, so the token stays in that process.
+export const DESKTOP_ID = 'claude-desktop';
+const DESKTOP_CONFIG = {
+  macos: 'Library/Application Support/Claude/config.json',
+  windows: 'AppData/Roaming/Claude/config.json',
+};
+const DESKTOP_SIGN_IN = 'Open the Claude app to refresh its login';
+// The account's names rarely change; a failed lookup is retried sooner.
+const PROFILE_TTL_MS = 6 * 60 * 60 * 1_000;
+const PROFILE_RETRY_MS = 30 * 60 * 1_000;
+// macOS asks before handing over the app's key. After a refusal, a locked
+// Keychain or a prompt left unanswered it isn't asked again for this long, so
+// a denied prompt doesn't come back every refresh.
+const KEYCHAIN_PAUSE_MS = 60 * 60 * 1_000;
+const KEYCHAIN_MESSAGE = 'Allow Keychain access to "Claude Safe Storage"';
+const keychainPaused = new WeakMap();
+
+const runDesktop = async (ctx, ask) => {
+  const result = await ctx.runFirst(
+    nodeCommands(ctx),
+    [ctx.helper('claude-desktop-usage.js'), ask],
+    // Room for macOS's Keychain prompt and the request.
+    { timeout: 45_000 },
+  );
+  return result?.code === 0 ? parseJsonReply(result.stdout) : null;
+};
+
+const isOk = (status) => status >= 200 && status < 300;
+
+// The account's label like a profile's (team name, else email), and "Desktop
+// app" so it isn't mistaken for a Claude Code profile.
+const desktopAccount = async (ctx, accountUuid) => {
+  const label = await ctx.remember(
+    `claude-desktop-profile:${accountUuid}`,
+    (value) => (value ? PROFILE_TTL_MS : PROFILE_RETRY_MS),
+    async () => {
+      const reply = await runDesktop(ctx, 'profile');
+      if (!isOk(reply?.status) || !reply.profile) return '';
+      const { email, organization, organizationType } = reply.profile;
+      return labelFor(
+        { dir: '' },
+        {
+          emailAddress: email,
+          organizationName: organization,
+          organizationType,
+        },
+      );
+    },
+  );
+  return label ? `${label} · Desktop app` : 'Desktop app';
+};
+
+export const usesDesktopAccount = (documents, accountUuid) =>
+  documents.some((d) => d?.oauthAccount?.accountUuid === accountUuid);
+
+const collectDesktop = async (ctx, documents) => {
+  const file = DESKTOP_CONFIG[ctx.platform()];
+  if (!file) return null;
+  const config = await ctx.readJson(ctx.inHome(file));
+  const accountUuid = text(config?.lastKnownAccountUuid);
+  const sealed = config?.['oauth:tokenCacheV2'] ?? config?.['oauth:tokenCache'];
+  if (!accountUuid || !sealed || usesDesktopAccount(documents, accountUuid))
+    return null;
+
+  const card = { ...provider, account: 'Desktop app', id: DESKTOP_ID };
+  if (ctx.now() < (keychainPaused.get(ctx) ?? 0)) {
+    return ctx.unavailable(card, KEYCHAIN_MESSAGE);
+  }
+  if (ctx.isCooling(card.id)) return ctx.rateLimited(card);
+  const reply = await runDesktop(ctx, 'usage');
+  if (!reply || reply.error === 'no login') return null;
+  if (reply.error === 'keychain') {
+    keychainPaused.set(ctx, ctx.now() + KEYCHAIN_PAUSE_MS);
+    return ctx.unavailable(card, KEYCHAIN_MESSAGE);
+  }
+  if (reply.error === 'expired') return ctx.unavailable(card, DESKTOP_SIGN_IN);
+  if (reply.error) {
+    return ctx.unavailable(card, `Usage unavailable (${reply.error})`);
+  }
+  if (!isOk(reply.status) || !reply.usage) {
+    return ctx.failed(card, { status: reply.status }, DESKTOP_SIGN_IN);
+  }
+  // Named once the login works, so a refused login isn't asked twice.
+  const named = { ...card, account: await desktopAccount(ctx, accountUuid) };
+  return ctx.report(named, parseClaude(reply.usage, { plan: reply.plan }));
+};
+
+// One card per profile, each named by its login, and one for the desktop
+// app's login.
 export const collect = async (ctx) => {
   const profiles = await claudeProfiles(ctx);
   const documents = await Promise.all(
     profiles.map((profile) => ctx.readJson(profile.cacheFile)),
   );
   const accounts = accountNames(profiles, documents);
-  return Promise.all(
-    profiles.map((profile, i) =>
-      collectProfile(ctx, profile, {
-        account: accounts[i],
-        document: documents[i],
-      }),
+  const [cards, desktop] = await Promise.all([
+    Promise.all(
+      profiles.map((profile, i) =>
+        collectProfile(ctx, profile, {
+          account: accounts[i],
+          document: documents[i],
+        }),
+      ),
     ),
-  );
+    collectDesktop(ctx, documents),
+  ]);
+  return desktop ? [...cards, desktop] : cards;
 };
