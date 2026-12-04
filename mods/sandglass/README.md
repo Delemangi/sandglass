@@ -6,7 +6,9 @@ Codex, GitHub Copilot, Cursor, OpenCode Go and Antigravity. Percentages are
 an even burn would be. A limit used fast enough to run out well before its
 reset gets an amber dot beside its name; hovering it says when ("Runs out in
 2h 10m at this pace", from how much was used since the window began; not in
-the first tenth of a window, or under 5% used). A limit at 0% shows when it
+the first tenth of a window, or under 5% used). A limit of a day or longer
+that resets within its last 15% with at least 40% left gets a teal dot
+instead: hovering it says how much will go unused. A limit at 0% shows when it
 is back by the clock in place of its bar ("Back 22:40", "Back Sat 09:05",
 "Back Dec 11"). Cards are sorted by provider,
 then account; each has an icon tile, the provider's name, a plan badge, the

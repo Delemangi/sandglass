@@ -112,6 +112,29 @@ export const runsOutIn = (w, now) => {
   return inMs < untilReset - margin ? inMs : null;
 };
 
+// A long limit (a day or more) about to reset with much of it unused: ms until
+// the reset, or null. Only in the window's last stretch, and never for a limit
+// that runs out first.
+const SPARE_MIN_SEC = 24 * 3_600;
+const SPARE_LAST = 0.15;
+const SPARE_MIN_LEFT = 40;
+
+export const unusedAtReset = (w, now) => {
+  if (!w.resetsAt || !w.durationSec || w.durationSec < SPARE_MIN_SEC) {
+    return null;
+  }
+  const untilReset = w.resetsAt - now;
+  if (
+    !Number.isFinite(w.remaining) ||
+    w.remaining < SPARE_MIN_LEFT ||
+    untilReset <= 0 ||
+    untilReset > w.durationSec * 1_000 * SPARE_LAST
+  ) {
+    return null;
+  }
+  return runsOutIn(w, now) === null ? untilReset : null;
+};
+
 // Where an even burn would leave the window now, as percent remaining.
 export const pace = (w, now) => {
   if (!w.durationSec || !w.resetsAt) return null;

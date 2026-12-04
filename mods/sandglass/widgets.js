@@ -3,7 +3,7 @@ import { h_flex as hFlex } from 'gpui-base';
 import { div, image, svg } from 'gpui-kit';
 
 import { backAt, resetIn } from './format.js';
-import { levelOf, liveWindows, runsOutIn } from './state.js';
+import { levelOf, liveWindows, runsOutIn, unusedAtReset } from './state.js';
 
 export const levelColor = (left, t) => {
   const level = levelOf(left);
@@ -49,6 +49,19 @@ export const backLabel = ({ hint, now, t, w, width }) =>
 // "Runs out in 4h 10m", for a limit used faster than it lasts.
 export const runOutText = (inMs, now) =>
   `Runs out in ${resetIn(now + Math.max(60_000, inMs), now)} at this pace`;
+
+// The dot beside a limit's name, if any: amber when it runs out before its
+// reset, teal when it resets soon with much of it unused.
+export const limitMark = (w, now, t) => {
+  const out = runsOutIn(w, now);
+  if (out !== null) return { color: t.ansi3, text: runOutText(out, now) };
+  const spare = unusedAtReset(w, now);
+  if (spare === null) return null;
+  return {
+    color: t.ansi6,
+    text: `Resets in ${resetIn(now + spare, now)} with ${Math.round(w.remaining)}% left; anything unused is lost`,
+  };
+};
 
 // The soonest a card's limit runs out at its pace, in ms, or null.
 export const soonestRunOut = (entry, now) => {

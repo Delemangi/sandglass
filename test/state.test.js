@@ -14,6 +14,7 @@ import {
   sortProviders,
   staleCount,
   tightest,
+  unusedAtReset,
 } from '../mods/sandglass/state.js';
 
 const NOW = Date.parse('2026-11-29T20:00:00Z');
@@ -295,5 +296,32 @@ describe('runsOutIn', () => {
     assert.equal(runsOutIn({ remaining: 10 }, NOW), null);
     // 2h in, 41% used: runs out 2m before the reset, as good as on pace.
     assert.equal(runsOutIn(fiveHour(59, 3), NOW), null);
+  });
+});
+
+describe('unusedAtReset', () => {
+  const HOUR = 3_600_000;
+  const weekly = (remaining, hoursLeft) => ({
+    durationSec: 7 * 24 * 3_600,
+    remaining,
+    resetsAt: NOW + hoursLeft * HOUR,
+  });
+
+  test('a weekly limit resetting tonight with most of it left says so', () => {
+    assert.equal(unusedAtReset(weekly(62, 9), NOW), 9 * HOUR);
+  });
+
+  test('early in the week, mostly used, short limits or reset say nothing', () => {
+    assert.equal(unusedAtReset(weekly(71, 5 * 24), NOW), null);
+    assert.equal(unusedAtReset(weekly(20, 9), NOW), null);
+    assert.equal(
+      unusedAtReset(
+        { durationSec: 5 * 3_600, remaining: 90, resetsAt: NOW + HOUR },
+        NOW,
+      ),
+      null,
+    );
+    assert.equal(unusedAtReset(weekly(62, -1), NOW), null);
+    assert.equal(unusedAtReset({ remaining: 90 }, NOW), null);
   });
 });
