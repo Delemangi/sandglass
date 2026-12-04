@@ -148,9 +148,10 @@ const addToLayout = async (later) => {
 };
 
 // Adds the status-bar button; on Herdr's own layouts, "Add to a copy".
-const addButton = async (later) => {
+const addButton = async (later, overlay) => {
   if (isShipped(shownLayout())) {
-    await addToLayout(later);
+    const error = await addToLayout(later);
+    if (overlay && error === null) closeOverlay(overlay);
     return;
   }
   const next = withButtonAdded(layout(), MOD, BUTTON_ID);
@@ -167,7 +168,7 @@ const togglePanel = () => {
 
 // Palette commands for this mod, read by the panel and dialog copies. Each
 // command asks for the next one; closing the copy cancels the wait.
-const listenForCommands = (cx) => {
+const listenForCommands = (cx, overlay) => {
   const listen = async (later) => {
     let command;
     try {
@@ -175,7 +176,7 @@ const listenForCommands = (cx) => {
     } catch {
       return;
     }
-    if (command === 'add-button') await addButton(later);
+    if (command === 'add-button') await addButton(later, overlay);
     // Not awaited, so the waits don't pile up into one chain.
     if (typeof command === 'string') void listen(later);
   };
@@ -808,7 +809,7 @@ export default class AgentUsage extends View {
     if (checking()) return;
 
     nameBlock();
-    listenForCommands(cx);
+    listenForCommands(cx, this.overlay);
     this.refresh(cx);
     // eslint-disable-next-line unicorn/no-array-method-this-argument -- Herdr's timer, not Array#every.
     cx.timer.every(POLL_MS, (later) => this.refresh(later));

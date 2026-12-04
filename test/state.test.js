@@ -355,7 +355,10 @@ describe('runsOutIn', () => {
 });
 
 test('chipLabel names cards that share a provider', () => {
-  assert.equal(chipLabel({ account: 'x@iu.org · Desktop app' }), 'Desktop');
+  assert.equal(
+    chipLabel({ account: 'x@iu.org · Desktop app', id: 'claude-desktop' }),
+    'Desktop',
+  );
   assert.equal(chipLabel({ account: 'CC Red · Stefan Milev' }), 'Stefan');
   assert.equal(chipLabel({ account: 'me@example.com', plan: 'Pro' }), 'Pro');
   assert.equal(chipLabel({ account: 'Default · me@example.com' }), 'me');
@@ -380,6 +383,19 @@ test('stripCards labels only providers with several cards', () => {
   assert.deepEqual(
     cards.map((c) => c.label),
     ['Red', 'Acme', null],
+  );
+});
+
+test('stripCards gives cards that would share a name another one', () => {
+  const cards = stripCards([
+    { ...stripCard('claude', 'claude', 'ana@example.com'), plan: 'Pro' },
+    { ...stripCard('claude-2', 'claude', 'bo@example.com'), plan: 'Pro' },
+    { ...stripCard('claude-3', 'claude', 'Acme · Ana'), plan: 'Team' },
+  ]);
+  assert.deepEqual(
+    cards.map((c) => c.label),
+    // Two Pro logins fall back to their email; the team seat keeps its person.
+    ['ana', 'bo', 'Ana'],
   );
 });
 

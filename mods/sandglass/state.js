@@ -147,8 +147,10 @@ export const cachedProviders = (cached) =>
 // A short name for a card on the strip, shown when its provider has several
 // cards: "Desktop" for the Claude app, the person on a shared team
 // ("CC Red · Red" → "Red"), the plan for a personal login, else the
-// account's first word.
+// account's first word. Names two cards would share fall back to the
+// account's first word, then to the card's id.
 const LABEL_MAX = 10;
+const DESKTOP_ID = 'claude-desktop';
 const WORD_END = /[\s.@+]/u;
 const firstWord = (text) => {
   const trimmed = String(text).trim();
@@ -158,7 +160,7 @@ const firstWord = (text) => {
 
 export const chipLabel = (card) => {
   const account = String(card.account ?? '');
-  if (account.endsWith('Desktop app')) return 'Desktop';
+  if (card.id === DESKTOP_ID) return 'Desktop';
   const parts = account.split(' · ');
   if (parts.length > 1) return firstWord(parts.at(-1)).slice(0, LABEL_MAX);
   if (account.includes('@') && card.plan) {
@@ -167,12 +169,30 @@ export const chipLabel = (card) => {
   return firstWord(account).slice(0, LABEL_MAX) || null;
 };
 
+const accountWord = (card) => {
+  const account = String(card.account ?? '');
+  return firstWord(account.split(' · ').at(-1)).slice(0, LABEL_MAX) || null;
+};
+
+// Each card's name on the strip, by id; none for a provider with one card.
+const NAMERS = [chipLabel, accountWord, (p) => p.id];
+
 const labelsFor = (providers) => {
-  const counts = new Map();
-  for (const p of providers) {
-    counts.set(p.program, (counts.get(p.program) ?? 0) + 1);
+  const labels = new Map();
+  const groups = Object.groupBy(providers, (p) => String(p.program));
+  for (const group of Object.values(groups)) {
+    if (group.length < 2) continue;
+    for (const namer of NAMERS) {
+      // Kept names count too, so a fallback can't repeat one.
+      const names = group.map((p) => labels.get(p.id) ?? namer(p));
+      for (const [i, p] of group.entries()) {
+        const name = names[i];
+        const unique = names.filter((n) => n === name).length === 1;
+        if (unique && name && !labels.has(p.id)) labels.set(p.id, name);
+      }
+    }
   }
-  return (p) => (counts.get(p.program) > 1 ? chipLabel(p) : null);
+  return (p) => labels.get(p.id) ?? null;
 };
 
 // What the panel shares with the status-bar strip: each card that has a
