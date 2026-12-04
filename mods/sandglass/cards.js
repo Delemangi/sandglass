@@ -13,6 +13,7 @@ import {
   levelColor,
   limitMark,
   runOutText,
+  spareText,
 } from './widgets.js';
 
 // Room after a limit's name for its dot, in px; the bar gives it up.
@@ -109,6 +110,7 @@ export const bar = ({ hint, left, now, t, w, width }) => {
 const windowDetails = (w, left, now) => {
   const expected = pace(w, now);
   const out = runsOutIn(w, now);
+  const spare = unusedAtReset(w, now);
   return [
     `${w.label}: ${Math.round(left)}% remaining`,
     ...(w.details ?? []),
@@ -117,9 +119,7 @@ const windowDetails = (w, left, now) => {
       ? null
       : `Pace mark: ${Math.round(100 - expected)}% of the window elapsed`,
     out === null ? null : `${runOutText(out, now)}, before it resets`,
-    out === null && unusedAtReset(w, now) !== null
-      ? 'Resets soon with much of it unused'
-      : null,
+    spare === null ? null : spareText(w, spare, now),
   ]
     .filter(Boolean)
     .join('\n');

@@ -50,17 +50,19 @@ export const backLabel = ({ hint, now, t, w, width }) =>
 export const runOutText = (inMs, now) =>
   `Runs out in ${resetIn(now + Math.max(60_000, inMs), now)} at this pace`;
 
+// "Resets in 9h 12m with 62% left; …", for a long limit about to reset.
+export const spareText = (w, untilMs, now) =>
+  `Resets in ${resetIn(now + untilMs, now)} with ${Math.round(w.remaining)}% left; anything unused is lost`;
+
 // The dot beside a limit's name, if any: amber when it runs out before its
 // reset, teal when it resets soon with much of it unused.
 export const limitMark = (w, now, t) => {
   const out = runsOutIn(w, now);
   if (out !== null) return { color: t.ansi3, text: runOutText(out, now) };
   const spare = unusedAtReset(w, now);
-  if (spare === null) return null;
-  return {
-    color: t.ansi6,
-    text: `Resets in ${resetIn(now + spare, now)} with ${Math.round(w.remaining)}% left; anything unused is lost`,
-  };
+  return spare === null
+    ? null
+    : { color: t.ansi6, text: spareText(w, spare, now) };
 };
 
 // The soonest a card's limit runs out at its pace, in ms, or null.
