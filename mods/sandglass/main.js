@@ -320,6 +320,8 @@ const windowRow = (w, { barWidth, now, t }) => {
   const left = passed ? 0 : w.remaining;
   const color = passed ? t.dim : levelColor(left, t);
   const details = windowDetails(w, left, now);
+  // A limit that runs out early gets the strip's amber dot beside its name.
+  const out = passed ? null : runsOutIn(w, now);
   return vFlex()
     .gap(2)
     .child(
@@ -327,14 +329,28 @@ const windowRow = (w, { barWidth, now, t }) => {
         .gap(6)
         .items_center()
         .child(
-          div()
+          hFlex()
             .w(56)
             .flex_none()
-            .truncate()
+            .gap(4)
+            .items_center()
             .text_size(10.5)
             .text_color(t.muted)
-            .tooltip(w.label)
-            .child(w.short ?? w.label),
+            .tooltip(
+              out === null
+                ? w.label
+                : `${w.label}
+${runOutText(out, now)}`,
+            )
+            .child(
+              div()
+                .min_w(0)
+                .truncate()
+                .child(w.short ?? w.label),
+            )
+            .when(out !== null, (el) =>
+              el.child(div().size(5).flex_none().rounded(3).bg(t.ansi3)),
+            ),
         )
         .child(bar({ hint: details, left, now, t, w, width: barWidth }))
         .child(
@@ -362,15 +378,6 @@ const windowRow = (w, { barWidth, now, t }) => {
     )
     .when(Boolean(w.note) && !passed, (el) =>
       el.child(div().text_size(9.5).text_color(t.dim).child(w.note)),
-    )
-    .when(!passed && runsOutIn(w, now) !== null, (el) =>
-      el.child(
-        div()
-          .pl(62)
-          .text_size(9.5)
-          .text_color(t.ansi3)
-          .child(runOutText(runsOutIn(w, now), now)),
-      ),
     );
 };
 

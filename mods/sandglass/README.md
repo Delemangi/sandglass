@@ -4,9 +4,9 @@ A right-side panel that shows how much of each agent plan is left: Claude Code,
 Codex, GitHub Copilot, Cursor, OpenCode Go and Antigravity. Percentages are
 **remaining**, with each limit's reset countdown and a pace mark showing where
 an even burn would be. A limit used fast enough to run out well before its
-reset gets an amber "Runs out in 2h 10m at this pace" line under its bar
-(from how much was used since the window began; not in the first tenth of a
-window, or under 5% used). Cards are sorted by provider, then account; each
+reset gets an amber dot beside its name; hovering it says when ("Runs out in
+2h 10m at this pace", from how much was used since the window began; not in
+the first tenth of a window, or under 5% used). Cards are sorted by provider, then account; each
 has an icon tile, the provider's name, a plan badge, the tightest-limit chip
 and a dim second row naming the account, then one row per limit.
 
