@@ -78,8 +78,11 @@ chip, pace-marked remaining bars and reset countdowns.
 - A personal `main-panels` layout: a 300 px `sandglass` block (min 250, max
   420) as the last child of `work-body`, after the Files/Changes panel. It can
   also be opened with `mod.open`, as a dialog, or as a pane.
-- `mods/sandglass/`: `main.js` (view and polling), `state.js` (merging,
-  staleness, ordering), `providers/` (one file per CLI; `index.js` runs them),
+- `mods/sandglass/`: `main.js` (view and polling), `cards.js` (the
+  panel's cards and compact list), `actions.js` (layout changes, palette
+  commands, opening usage pages), `state.js` (merging, staleness,
+  ordering, run-out estimate), `strip.js` (the status-bar chips' cards,
+  values, names and fit), `providers/` (one file per CLI; `index.js` runs them),
   `context.js` (machine access, 429 cooldowns), `parse.js` (pure response
   parsers), `format.js` (countdowns and stamps), `layout.js` (names the mod's
   block, or adds it to a layout without one), `opencode-usage.js` (Node

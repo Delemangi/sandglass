@@ -1,0 +1,381 @@
+// The panel's cards: one per login, with a row per limit, and the compact
+// list used when the panel is narrow.
+import { h_flex as hFlex, v_flex as vFlex } from 'gpui-base';
+import { div, svg } from 'gpui-kit';
+
+import { openUrl } from './actions.js';
+import { resetIn, stamp } from './format.js';
+import { usageUrlOf } from './providers/index.js';
+import { levelOf, pace, runsOutIn, tightest } from './state.js';
+import { backLabel, iconTile, levelColor, runOutText } from './widgets.js';
+
+// Herdr's built-in spinner, shared by its own mods.
+export const SPINNER_ICON = 'mods/workspace-chrome/spinner.svg';
+
+const pill = (text, t) =>
+  div()
+    .h(17)
+    .max_w(84)
+    .px(5)
+    .flex_none()
+    .flex()
+    .items_center()
+    .rounded(4)
+    .bg(t.raised)
+    .text_size(9.5)
+    .text_color(t.muted)
+    .truncate()
+    .tooltip(String(text))
+    .child(String(text).toUpperCase());
+
+// Shown on a card while its provider is being read.
+const cardSpinner = (t) =>
+  svg(SPINNER_ICON)
+    .size(12)
+    .flex_none()
+    .text_color(t.dim)
+    .spin(900)
+    .tooltip('Refreshing');
+
+export const chip = (provider, t, now) => {
+  const left = tightest(provider, now);
+  if (left === null) return null;
+  const color = levelColor(left, t);
+  const label = `${Math.round(left)}%`;
+  return div()
+    .h(18)
+    .px(6)
+    .flex_none()
+    .flex()
+    .items_center()
+    .rounded(5)
+    .bg(t.raised)
+    .when(levelOf(left) === 'low', (el) => el.border(1).border_color(color))
+    .text_color(color)
+    .text_size(9.5)
+    .font_semibold()
+    .tooltip(`Tightest limit: ${label} remaining`)
+    .child(label);
+};
+
+export const bar = ({ hint, left, now, t, w, width }) => {
+  const fill = Math.max(0, Math.min(100, left));
+  const expected = pace(w, now);
+  const marker =
+    expected === null
+      ? null
+      : Math.max(0, Math.min(width - 2, Math.round((width * expected) / 100)));
+  return div()
+    .relative()
+    .w(width)
+    .h(5)
+    .flex_none()
+    .rounded(3)
+    .bg(t.border)
+    .tooltip(hint)
+    .child(
+      div()
+        .absolute()
+        .left(0)
+        .top(0)
+        .h(5)
+        .rounded(3)
+        .w(Math.max(fill > 0 ? 2 : 0, Math.round((width * fill) / 100)))
+        .bg(levelColor(fill, t)),
+    )
+    .when(marker !== null, (el) =>
+      el.child(
+        div()
+          .absolute()
+          .top(-2)
+          .h(9)
+          .w(1)
+          .left(marker)
+          .bg(t.foreground)
+          .opacity(0.35),
+      ),
+    );
+};
+
+const windowDetails = (w, left, now) => {
+  const expected = pace(w, now);
+  const out = runsOutIn(w, now);
+  return [
+    `${w.label}: ${Math.round(left)}% remaining`,
+    ...(w.details ?? []),
+    w.resetsAt ? `Resets ${stamp(w.resetsAt)}` : null,
+    expected === null
+      ? null
+      : `Pace mark: ${Math.round(100 - expected)}% of the window elapsed`,
+    out === null ? null : `${runOutText(out, now)}, before it resets`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+};
+
+const resetTooltip = (w, passed) => {
+  if (passed) return 'Window reset; refresh for a new reading';
+  return w.resetsAt ? `Resets ${stamp(w.resetsAt)}` : '';
+};
+
+const windowRow = (w, { barWidth, now, t }) => {
+  const passed = Boolean(w.resetsAt) && w.resetsAt <= now;
+  const left = passed ? 0 : w.remaining;
+  const color = passed ? t.dim : levelColor(left, t);
+  const details = windowDetails(w, left, now);
+  // An empty limit shows when it is back in place of its bar.
+  const empty = Boolean(w.resetsAt) && !passed && left <= 0;
+  const slot = { hint: details, left, now, t, w, width: barWidth };
+  // A limit that runs out early gets the strip's amber dot beside its name.
+  const out = passed ? null : runsOutIn(w, now);
+  return vFlex()
+    .gap(2)
+    .child(
+      hFlex()
+        .gap(6)
+        .items_center()
+        .child(
+          hFlex()
+            .w(56)
+            .flex_none()
+            .gap(4)
+            .items_center()
+            .text_size(10.5)
+            .text_color(t.muted)
+            .tooltip(
+              out === null
+                ? w.label
+                : `${w.label}
+${runOutText(out, now)}`,
+            )
+            .child(
+              div()
+                .min_w(0)
+                .truncate()
+                .child(w.short ?? w.label),
+            )
+            .when(out !== null, (el) =>
+              el.child(div().size(5).flex_none().rounded(3).bg(t.ansi3)),
+            ),
+        )
+        .child(empty ? backLabel(slot) : bar(slot))
+        .child(
+          div()
+            .w(52)
+            .flex_none()
+            .whitespace_nowrap()
+            .text_right()
+            .text_size(11)
+            .text_color(color)
+            .tooltip(details)
+            .child(passed ? 'reset' : `${Math.round(left)}% left`),
+        )
+        .child(
+          div()
+            .w(42)
+            .flex_none()
+            .whitespace_nowrap()
+            .text_right()
+            .text_size(10)
+            .text_color(t.dim)
+            .tooltip(resetTooltip(w, passed))
+            .child(passed ? '' : resetIn(w.resetsAt, now)),
+        ),
+    )
+    .when(Boolean(w.note) && !passed, (el) =>
+      el.child(div().text_size(9.5).text_color(t.dim).child(w.note)),
+    );
+};
+
+// One amber line under the card's name when it has no reading to show.
+const unavailableNotice = (provider, t) =>
+  div()
+    .min_w(0)
+    .truncate()
+    .text_size(10.5)
+    .text_color(t.ansi3)
+    .tooltip(
+      provider.id === 'cursor'
+        ? 'Sign in to Cursor, or run `agent login` if the CLI is installed.'
+        : (provider.message ?? 'Usage unavailable'),
+    )
+    .child(provider.message ?? 'Usage unavailable');
+
+// The card's second row: which login it is, and whether it is stale.
+const accountLine = (provider, t) => {
+  const parts = [provider.account, provider.stale ? 'stale' : null].filter(
+    Boolean,
+  );
+  return parts.length === 0
+    ? null
+    : div()
+        .id(`usage-account-${provider.id}`)
+        .min_w(0)
+        .truncate()
+        .text_size(10.5)
+        .text_color(t.dim)
+        .tooltip(
+          [
+            provider.account,
+            provider.stale ? (provider.message ?? 'Stale reading') : null,
+          ]
+            .filter(Boolean)
+            .join('\n'),
+        )
+        .child(parts.join(' · '));
+};
+
+const cardHeader = (provider, { now, pending, t }) => {
+  const tight = chip(provider, t, now);
+  const account = accountLine(provider, t);
+  return hFlex()
+    .gap(8)
+    .items_center()
+    .child(iconTile(provider, t))
+    .child(
+      vFlex()
+        .flex_1()
+        .min_w(0)
+        .gap(1)
+        .child(
+          hFlex()
+            .gap(5)
+            .items_center()
+            .child(
+              div()
+                .id(`usage-name-${provider.id}`)
+                .min_w(0)
+                .truncate()
+                .font_semibold()
+                .text_size(12.5)
+                .text_color(t.foreground)
+                .tooltip(provider.name)
+                .child(provider.name),
+            )
+            .when(Boolean(provider.plan), (el) =>
+              el.child(pill(provider.plan, t)),
+            ),
+        )
+        .when(account !== null, (el) => el.child(account))
+        .when(provider.status === 'unavailable', (el) =>
+          el.child(unavailableNotice(provider, t)),
+        ),
+    )
+    .when(pending.has(provider.program), (el) => el.child(cardSpinner(t)))
+    .when(tight !== null, (el) => el.child(tight));
+};
+
+export const card = (provider, view) => {
+  const { t } = view;
+  return vFlex()
+    .id(`usage-card-${provider.id}`)
+    .p(10)
+    .gap(6)
+    .rounded(8)
+    .bg(t.surface)
+    .border(1)
+    .border_color(t.border)
+    .when(Boolean(usageUrlOf(provider.id)), (el) =>
+      el
+        .cursor_pointer()
+        .hover((s) => s.border_color(t.accent))
+        .on_click(() => openUrl(usageUrlOf(provider.id))),
+    )
+    .when(provider.stale, (el) => el.opacity(0.82))
+    .child(cardHeader(provider, view))
+    .when(provider.windows.length > 0, (el) =>
+      el.child(
+        vFlex()
+          .gap(6)
+          .children(provider.windows.map((w) => windowRow(w, view))),
+      ),
+    )
+    .when(provider.stale, (el) =>
+      el.child(
+        div()
+          .text_size(9.5)
+          .text_color(t.ansi3)
+          .child(provider.message ?? 'Stale reading'),
+      ),
+    )
+    .when(!provider.stale && Boolean(provider.note), (el) =>
+      el.child(div().text_size(9.5).text_color(t.dim).child(provider.note)),
+    );
+};
+
+export const compactRow = (provider, { now, pending, t }) => {
+  const left = tightest(provider, now);
+  const tip = [
+    provider.name,
+    provider.account,
+    provider.plan,
+    provider.message ?? provider.note,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return hFlex()
+    .id(`usage-${provider.id}`)
+    .h(32)
+    .px(4)
+    .gap(7)
+    .items_center()
+    .rounded(6)
+    .hover((s) => s.bg(t.hover))
+    .when(Boolean(usageUrlOf(provider.id)), (el) =>
+      el.cursor_pointer().on_click(() => openUrl(usageUrlOf(provider.id))),
+    )
+    .tooltip(tip)
+    .child(iconTile(provider, t))
+    .child(
+      hFlex()
+        .flex_1()
+        .min_w(0)
+        .gap(5)
+        .items_center()
+        .child(
+          div()
+            .min_w(0)
+            .truncate()
+            .text_size(11.5)
+            .text_color(t.foreground)
+            .child(provider.name),
+        )
+        .when(Boolean(provider.account), (el) =>
+          el.child(
+            div()
+              .min_w(0)
+              .truncate()
+              .text_size(10.5)
+              .text_color(t.dim)
+              .child(provider.account),
+          ),
+        ),
+    )
+    .when(pending.has(provider.program), (el) => el.child(cardSpinner(t)))
+    .child(
+      left === null
+        ? div().text_size(10).text_color(t.dim).child('—')
+        : chip(provider, t, now),
+    );
+};
+
+export const emptyBody = (t, loading) =>
+  vFlex()
+    .flex_1()
+    .min_h(0)
+    .p(14)
+    .gap(7)
+    .items_center()
+    .justify_center()
+    .child(
+      div()
+        .text_size(12)
+        .text_color(t.muted)
+        .child(loading ? 'Reading usage…' : 'No usage found'),
+    )
+    .child(
+      div()
+        .text_size(10.5)
+        .text_color(t.dim)
+        .child('Sign in to an agent CLI, then refresh.'),
+    );
