@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { describe, test } from 'node:test';
 
+import { RENEW_ARGS } from '../mods/sandglass/providers/claude.js';
 import {
   createCollectors,
   usageUrlOf,
@@ -341,17 +342,6 @@ describe('Claude profiles', () => {
 });
 
 describe('renewing a Claude login', () => {
-  const renewArgs = [
-    '-p',
-    'Reply with OK.',
-    '--model',
-    'haiku',
-    '--no-session-persistence',
-    '--strict-mcp-config',
-    '--setting-sources',
-    '',
-  ];
-
   test('Windows runs Claude Code through run-hidden.js with the folder', async () => {
     const host = fakeHost({ commands: { node: { code: 0, stdout: 'OK' } } });
     const renewed = await createCollectors(host).renewClaude('D:/p/two');
@@ -364,7 +354,7 @@ describe('renewing a Claude login', () => {
       '--timeout',
       '60000',
       'claude',
-      ...renewArgs,
+      ...RENEW_ARGS,
     ]);
   });
 
@@ -386,7 +376,7 @@ describe('renewing a Claude login', () => {
       'claude',
     ]);
     assert.ok(second[2].endsWith('.local/bin/claude'));
-    assert.deepEqual(second.slice(3), renewArgs);
+    assert.deepEqual(second.slice(3), RENEW_ARGS);
   });
 
   test('the default profile sets no folder, and a failure is false', async () => {
@@ -396,5 +386,20 @@ describe('renewing a Claude login', () => {
     });
     assert.equal(await createCollectors(host).renewClaude(''), false);
     assert.equal(host.calls.exec[0][1], 'claude');
+  });
+
+  test('Windows without Node renews nothing rather than the wrong profile', async () => {
+    const host = fakeHost({ commands: { claude: { code: 0, stdout: 'OK' } } });
+    assert.equal(await createCollectors(host).renewClaude('D:/p/two'), false);
+    assert.ok(host.calls.exec.every(([command]) => command !== 'claude'));
+  });
+
+  test('no Claude Code anywhere is false', async () => {
+    const host = fakeHost({
+      commands: { '/usr/bin/env': { code: 127, stdout: '' } },
+      platform: 'macos',
+    });
+    assert.equal(await createCollectors(host).renewClaude('/p/two'), false);
+    assert.equal(host.calls.exec.length, 4);
   });
 });

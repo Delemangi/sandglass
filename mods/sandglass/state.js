@@ -10,6 +10,20 @@ const SLOW_PROVIDERS = new Set(['antigravity']);
 
 const hasReadings = (provider) => provider?.windows?.length > 0;
 
+// After a reading, what each renewal shows: a renewed login whose card still
+// asks for one didn't take ('failed'); a card that reads again ends the
+// entry, an old failure included. Renewals still running are kept.
+export const settleRenewals = (renewing, providers) => {
+  const next = new Map();
+  for (const [id, state] of renewing) {
+    const card = providers.find((p) => p.id === id);
+    const stillExpired = card?.status === 'unavailable' && Boolean(card.renew);
+    if (state === 'running') next.set(id, state);
+    else if (stillExpired) next.set(id, 'failed');
+  }
+  return next;
+};
+
 const isKept = (old, now) =>
   hasReadings(old) && now - (old.updatedAt ?? 0) < KEEP_MISSING_MS;
 

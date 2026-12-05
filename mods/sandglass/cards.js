@@ -198,14 +198,24 @@ ${mark.text}`,
     );
 };
 
+// What a refused (not expired) Claude Code login says; see claude.js.
+const SIGN_IN_AGAIN = 'Run Claude Code to sign in';
+
 const RENEW_TIP =
   'Runs Claude Code once (a one-line Haiku request) so it renews this login';
 
 // A login Claude Code can renew: the notice with a Refresh link, then what
 // the renewal is doing.
+const renewText = (provider, state) => {
+  if (state === 'failed') return "Couldn't refresh; run Claude Code";
+  return provider.message === SIGN_IN_AGAIN
+    ? 'Login not accepted'
+    : 'Login expired';
+};
+
 const renewNotice = (provider, { renew, renewing, t }) => {
   const state = renewing.get(provider.id);
-  if (state === 'running') {
+  if (state === 'running' || state === 'reading') {
     return div()
       .text_size(10.5)
       .text_color(t.dim)
@@ -221,11 +231,7 @@ const renewNotice = (provider, { renew, renewing, t }) => {
         .min_w(0)
         .truncate()
         .text_color(t.ansi3)
-        .child(
-          state === 'failed'
-            ? "Couldn't refresh; run Claude Code"
-            : 'Login expired',
-        ),
+        .child(renewText(provider, state)),
     )
     .child(
       div()

@@ -157,8 +157,10 @@ const NOT_FOUND = 127;
 export const renewLogin = async (ctx, dir) => {
   const options = { cwd: dir || ctx.inHome(), timeout: 60_000 };
   if (ctx.isWindows()) {
+    // Without Node, the folder couldn't be passed: Claude Code would renew
+    // the default profile instead, so it doesn't run.
     const env = dir ? { CLAUDE_CONFIG_DIR: dir } : {};
-    const result = await runHidden(ctx, { env })(
+    const result = await runHidden(ctx, { env, needsEnv: Boolean(dir) })(
       claudeCommands(ctx),
       RENEW_ARGS,
       options,

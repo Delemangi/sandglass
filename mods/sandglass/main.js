@@ -35,6 +35,7 @@ import {
   cachedProviders,
   isStale,
   mergeProgram,
+  settleRenewals,
   sortProviders,
   staleCount,
 } from './state.js';
@@ -306,7 +307,8 @@ export default class AgentUsage extends View {
     this.dockError = null;
     // Programs whose provider is being read right now.
     this.pending = new Set();
-    // Card ids whose login Claude Code is renewing ('running') or couldn't.
+    // Card ids whose login Claude Code is renewing: 'running', 'reading'
+    // (renewed, usage being read again) or 'failed'. See settleRenewals.
     this.renewing = new Map();
     this.slowAt = 0;
     this.loadCache();
@@ -395,6 +397,7 @@ export default class AgentUsage extends View {
         // Also keeps the cards that answered before a failure.
         this.saveCache();
         this.publishStrip();
+        this.renewing = settleRenewals(this.renewing, this.providers);
         this.loading = false;
         this.pending = new Set();
         later.notify();
@@ -442,7 +445,8 @@ export default class AgentUsage extends View {
 
   // Has Claude Code renew the card's login, then reads usage again.
   renewLogin(provider, cx) {
-    if (this.renewing.get(provider.id) === 'running') return;
+    const state = this.renewing.get(provider.id);
+    if (state === 'running' || state === 'reading') return;
     this.renewing.set(provider.id, 'running');
     cx.notify();
     cx.spawn(async (later) => {
@@ -452,8 +456,9 @@ export default class AgentUsage extends View {
       } catch {
         // Reported as not renewed.
       }
-      if (renewed) this.renewing.delete(provider.id);
-      else this.renewing.set(provider.id, 'failed');
+      // Until the next reading shows the card again, no second click: each
+      // one is a paid request.
+      this.renewing.set(provider.id, renewed ? 'reading' : 'failed');
       later.notify();
       if (!renewed) return;
       // A read already under way may have used the old login.
