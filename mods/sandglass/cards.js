@@ -145,10 +145,12 @@ const windowRow = (w, { barWidth, now, t }) => {
         .gap(6)
         .items_center()
         .child(
+          // A marked name gets a dashed underline, the usual hint that
+          // hovering it says more.
           div()
             .w(56)
             .flex_none()
-            .truncate()
+            .flex()
             .text_size(10.5)
             .text_color(mark === null ? t.muted : mark.color)
             .tooltip(
@@ -157,7 +159,15 @@ const windowRow = (w, { barWidth, now, t }) => {
                 : `${w.label}
 ${mark.text}`,
             )
-            .child(w.short ?? w.label),
+            .child(
+              div()
+                .min_w(0)
+                .truncate()
+                .when(mark !== null, (el) =>
+                  el.border_b(1).border_dashed().border_color(mark.color),
+                )
+                .child(w.short ?? w.label),
+            ),
         )
         .child(empty ? backLabel(slot) : bar(slot))
         .child(
