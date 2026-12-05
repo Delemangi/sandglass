@@ -2,7 +2,7 @@ import { isAuthError } from '../context.js';
 import { epochMs, parseClaude, parseJsonReply } from '../parse.js';
 import { sha256Hex } from '../sha256.js';
 import { baseName, findProfiles } from './profiles.js';
-import { nodeCommands, USER_AGENT } from './shared.js';
+import { nodeCommands, runHidden, USER_AGENT } from './shared.js';
 
 export const provider = {
   icon: 'icons/claude.svg',
@@ -19,6 +19,9 @@ const CLAUDE_CACHE_MAX_AGE_MS = 2 * 60 * 60 * 1_000;
 // treated as unused and gets no card.
 const UNUSED_AFTER_MS = 7 * 24 * 60 * 60 * 1_000;
 const PERSONAL_PLANS = new Set(['claude_free', 'claude_max', 'claude_pro']);
+
+const SIGN_IN = 'Run Claude Code to sign in';
+const RENEW = 'Run Claude Code to refresh the login';
 
 // Every Claude profile, with where Claude Code caches its usage.
 const claudeProfiles = async (ctx) => {
@@ -115,6 +118,75 @@ const claudeCache = (ctx, card, { document, plan }) => {
   };
 };
 
+// A card whose login Claude Code can renew carries the profile's folder
+// ('' for the default one) for renewLogin.
+const renewable = (card, profile) => ({
+  ...card,
+  renew: { dir: profile.isDefault ? '' : profile.dir },
+});
+
+export const claudeCommands = (ctx) =>
+  ctx.isWindows()
+    ? ['claude', ctx.inHome('.local/bin/claude.exe')]
+    : [
+        'claude',
+        ctx.inHome('.local/bin/claude'),
+        '/opt/homebrew/bin/claude',
+        '/usr/local/bin/claude',
+      ];
+
+// Claude Code renews a login only when it talks to Anthropic, so this is one
+// tiny request: Haiku, one line, no session kept, and no user settings
+// (hooks) or MCP servers. Claude Code then stores the renewed login itself;
+// the mod still never touches the tokens. Runs only when the person asks.
+export const RENEW_ARGS = [
+  '-p',
+  'Reply with OK.',
+  '--model',
+  'haiku',
+  '--no-session-persistence',
+  '--strict-mcp-config',
+  '--setting-sources',
+  '',
+];
+// `env` exits with this when it can't find the program.
+const NOT_FOUND = 127;
+
+// Runs Claude Code once for the profile in `dir` ('' for the default one).
+// Resolves to true when it ran and answered.
+export const renewLogin = async (ctx, dir) => {
+  const options = { cwd: dir || ctx.inHome(), timeout: 60_000 };
+  if (ctx.isWindows()) {
+    const env = dir ? { CLAUDE_CONFIG_DIR: dir } : {};
+    const result = await runHidden(ctx, { env })(
+      claudeCommands(ctx),
+      RENEW_ARGS,
+      options,
+    );
+    return result?.code === 0;
+  }
+  // Herdr's exec can't set variables, so `env` does.
+  const assign = dir ? [`CLAUDE_CONFIG_DIR=${dir}`] : [];
+  for (const command of claudeCommands(ctx)) {
+    const result = await ctx.run(
+      '/usr/bin/env',
+      [...assign, command, ...RENEW_ARGS],
+      options,
+    );
+    if (!result) return false;
+    if (result.code !== NOT_FOUND) return result.code === 0;
+  }
+  return false;
+};
+
+// A refused login falls back to Claude Code's cache, else asks to sign in,
+// with the Refresh link; other failures say what went wrong.
+const usageFailed = (ctx, { card, document, error, plan, profile }) =>
+  isAuthError(error)
+    ? (claudeCache(ctx, card, { document, plan }) ??
+      ctx.failed(renewable(card, profile), error, SIGN_IN))
+    : ctx.failed(card, error, SIGN_IN);
+
 const collectProfile = async (ctx, profile, { account, document }) => {
   const oauth = await claudeOauth(ctx, profile);
   const card = { ...provider, account, id: profile.id };
@@ -131,7 +203,7 @@ const collectProfile = async (ctx, profile, { account, document }) => {
     const cached = claudeCache(ctx, card, { document, plan });
     if (cached) return cached;
     if (ctx.now() - expiresAt > UNUSED_AFTER_MS) return null;
-    return ctx.unavailable(card, 'Run Claude Code to refresh the login');
+    return ctx.unavailable(renewable(card, profile), RENEW);
   }
 
   try {
@@ -147,10 +219,7 @@ const collectProfile = async (ctx, profile, { account, document }) => {
     const seatTier = document?.oauthAccount?.seatTier;
     return ctx.report(card, parseClaude(body, { plan, seatTier }));
   } catch (error) {
-    const cached = isAuthError(error)
-      ? claudeCache(ctx, card, { document, plan })
-      : null;
-    return cached ?? ctx.failed(card, error, 'Run Claude Code to sign in');
+    return usageFailed(ctx, { card, document, error, plan, profile });
   }
 };
 

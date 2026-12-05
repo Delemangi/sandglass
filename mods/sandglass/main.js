@@ -306,6 +306,8 @@ export default class AgentUsage extends View {
     this.dockError = null;
     // Programs whose provider is being read right now.
     this.pending = new Set();
+    // Card ids whose login Claude Code is renewing ('running') or couldn't.
+    this.renewing = new Map();
     this.slowAt = 0;
     this.loadCache();
     if (checking()) return;
@@ -408,7 +410,14 @@ export default class AgentUsage extends View {
     const narrow = width < COMPACT_WIDTH;
     const blockId = dockedId();
     const barWidth = Math.max(38, Math.min(220, width - 218));
-    const view = { barWidth, now, pending: this.pending, t };
+    const view = {
+      barWidth,
+      now,
+      pending: this.pending,
+      renew: (provider, cx) => this.renewLogin(provider, cx),
+      renewing: this.renewing,
+      t,
+    };
     return vFlex()
       .id('sandglass-root')
       .size_full()
@@ -429,6 +438,28 @@ export default class AgentUsage extends View {
       .when(!narrow && blockId === null, (el) => el.child(this.dockNotice(t)))
       .child(narrow ? this.compact(view) : this.body(view))
       .child(this.footer(t, now, narrow));
+  }
+
+  // Has Claude Code renew the card's login, then reads usage again.
+  renewLogin(provider, cx) {
+    if (this.renewing.get(provider.id) === 'running') return;
+    this.renewing.set(provider.id, 'running');
+    cx.notify();
+    cx.spawn(async (later) => {
+      let renewed = false;
+      try {
+        renewed = await collectors.renewClaude(provider.renew?.dir ?? '');
+      } catch {
+        // Reported as not renewed.
+      }
+      if (renewed) this.renewing.delete(provider.id);
+      else this.renewing.set(provider.id, 'failed');
+      later.notify();
+      if (!renewed) return;
+      // A read already under way may have used the old login.
+      while (this.loading) await later.sleep(250);
+      this.refresh(later, true);
+    });
   }
 
   saveCache() {

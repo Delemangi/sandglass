@@ -162,8 +162,13 @@ opened as a dialog has no props of its own; it uses the docked panel's.
 The mod never refreshes or rewrites a login. If a token has expired, it says
 so; run the matching CLI once (`claude`, `codex`, `opencode`, `agy`, or
 `agent login` for Cursor) and the
-next refresh picks up the new login. It keeps the last good reading and marks
-it stale instead of showing zero after a network failure.
+next refresh picks up the new login. An expired Claude Code login has a
+**Refresh** link: it runs Claude Code once for that profile (`claude -p` with
+a one-line prompt on Haiku, no session kept, without user settings or MCP
+servers), which renews the login itself; the card then reads usage again.
+That request counts toward the seat's usage, and it runs only when clicked.
+It keeps the last good reading and marks it stale instead of showing zero
+after a network failure.
 
 OpenCode Go needs Node.js (the same runtime OpenCode itself uses) with the
 built-in `node:sqlite` module; newer Node releases enable it by default. If the
