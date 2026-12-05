@@ -11,6 +11,7 @@ import {
   mergeProviders,
   pace,
   runsOutIn,
+  settleRenewals,
   sortProviders,
   staleCount,
   tightest,
@@ -273,6 +274,34 @@ test('liveWindows drops reset and unread limits', () => {
     liveWindows(c, NOW).map((w) => w.label),
     ['Monthly'],
   );
+});
+
+describe('settleRenewals', () => {
+  const expired = { id: 'a', renew: { dir: '' }, status: 'unavailable' };
+  const fine = { id: 'b', status: 'ok' };
+
+  test('a renewed card that reads again ends; one still expired failed', () => {
+    const next = settleRenewals(
+      new Map([
+        ['a', 'reading'],
+        ['b', 'reading'],
+        ['c', 'running'],
+      ]),
+      [expired, fine],
+    );
+    assert.deepEqual(
+      [...next],
+      [
+        ['a', 'failed'],
+        ['c', 'running'],
+      ],
+    );
+  });
+
+  test('an old failure clears once the card reads again', () => {
+    const next = settleRenewals(new Map([['b', 'failed']]), [fine]);
+    assert.equal(next.size, 0);
+  });
 });
 
 describe('runsOutIn', () => {

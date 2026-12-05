@@ -27,6 +27,8 @@ behavior and `mods/sandglass/README.md` for provider details.
 
 - Never persist, render, log or refresh a token. Tokens go only to the
   provider's own usage endpoint; helpers print only usage or tier data.
+- A login is renewed only by its own CLI, on the person's click (Claude's
+  Refresh link runs `claude -p` once); never in the background.
 - Do not poll Claude's usage endpoint harder; keep the 429 cooldown.
 - Keep `parse.js`, `state.js`, `strip.js`, `format.js`, `context.js`,
   `providers/` and `layout.js` free of Herdr imports so the Node tests in

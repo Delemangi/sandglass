@@ -198,9 +198,62 @@ ${mark.text}`,
     );
 };
 
+// What a refused (not expired) Claude Code login says; see claude.js.
+const SIGN_IN_AGAIN = 'Run Claude Code to sign in';
+
+const RENEW_TIP =
+  'Runs Claude Code once (a one-line Haiku request) so it renews this login';
+
+// A login Claude Code can renew: the notice with a Refresh link, then what
+// the renewal is doing.
+const renewText = (provider, state) => {
+  if (state === 'failed') return "Couldn't refresh; run Claude Code";
+  return provider.message === SIGN_IN_AGAIN
+    ? 'Login not accepted'
+    : 'Login expired';
+};
+
+const renewNotice = (provider, { renew, renewing, t }) => {
+  const state = renewing.get(provider.id);
+  if (state === 'running' || state === 'reading') {
+    return div()
+      .text_size(10.5)
+      .text_color(t.dim)
+      .child('Refreshing the login…');
+  }
+  return hFlex()
+    .min_w(0)
+    .gap(5)
+    .items_center()
+    .text_size(10.5)
+    .child(
+      div()
+        .min_w(0)
+        .truncate()
+        .text_color(t.ansi3)
+        .child(renewText(provider, state)),
+    )
+    .child(
+      div()
+        .id(`usage-renew-${provider.id}`)
+        .flex_none()
+        .cursor_pointer()
+        .text_color(t.accent)
+        .hover((s) => s.underline())
+        .tooltip(RENEW_TIP)
+        .on_click((_event, cx) => {
+          cx.stop_propagation();
+          renew(provider, cx);
+        })
+        .child('Refresh'),
+    );
+};
+
 // One amber line under the card's name when it has no reading to show.
-const unavailableNotice = (provider, t) =>
-  div()
+const unavailableNotice = (provider, view) => {
+  if (provider.renew && view.renew) return renewNotice(provider, view);
+  const { t } = view;
+  return div()
     .min_w(0)
     .truncate()
     .text_size(10.5)
@@ -211,6 +264,7 @@ const unavailableNotice = (provider, t) =>
         : (provider.message ?? 'Usage unavailable'),
     )
     .child(provider.message ?? 'Usage unavailable');
+};
 
 // The card's second row: which login it is, and whether it is stale.
 const accountLine = (provider, t) => {
@@ -236,7 +290,8 @@ const accountLine = (provider, t) => {
         .child(parts.join(' · '));
 };
 
-const cardHeader = (provider, { now, pending, t }) => {
+const cardHeader = (provider, view) => {
+  const { now, pending, t } = view;
   const tight = chip(provider, t, now);
   const account = accountLine(provider, t);
   return hFlex()
@@ -269,7 +324,7 @@ const cardHeader = (provider, { now, pending, t }) => {
         )
         .when(account !== null, (el) => el.child(account))
         .when(provider.status === 'unavailable', (el) =>
-          el.child(unavailableNotice(provider, t)),
+          el.child(unavailableNotice(provider, view)),
         ),
     )
     .when(pending.has(provider.program), (el) => el.child(cardSpinner(t)))

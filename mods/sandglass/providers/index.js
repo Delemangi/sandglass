@@ -68,5 +68,7 @@ export const createCollectors = (host) => {
     collectCopilot: () => copilot.collect(ctx),
     collectCursor: () => cursor.collect(ctx),
     collectOpenCode: () => opencode.collect(ctx),
+    // Has Claude Code renew a profile's login; see renewLogin.
+    renewClaude: (dir) => claude.renewLogin(ctx, dir),
   };
 };
