@@ -4,14 +4,15 @@ A right-side panel that shows how much of each agent plan is left: Claude Code,
 Codex, GitHub Copilot, Cursor, OpenCode Go and Antigravity. Percentages are
 **remaining**, with each limit's reset countdown and a pace mark showing where
 an even burn would be. A limit used fast enough to run out well before its
-reset gets an amber dot beside its name; hovering it says when ("Runs out in
-2h 10m at this pace", from how much was used since the window began; not in
-the first tenth of a window, or under 5% used). A limit at 0% shows when it
-is back by the clock in place of its bar ("Back 22:40", "Back Sat 09:05",
-"Back Dec 11"). Cards are sorted by provider,
-then account; each has an icon tile, the provider's name, a plan badge, the
-tightest-limit chip and a dim second row naming the account, then one row per
-limit.
+reset has its name in amber with a dotted underline; hovering it says when
+("Runs out in 2h 10m at this pace", from how much was used since the window
+began; not in the first tenth of a window, or under 5% used). A limit of a day
+or longer that resets within its last 15% with at least 40% left has its name
+in teal instead: hovering it says how much will go unused. A limit at 0% shows
+when it is back by the clock in place of its bar ("Back 22:40", "Back Sat
+09:05", "Back Dec 11"). Cards are sorted by provider, then account; each has an
+icon tile, the provider's name, a plan badge, the tightest-limit chip and a dim
+second row naming the account, then one row per limit.
 
 It reads the logins those CLIs already store, asks each provider's usage
 endpoint, and renders the answer with Herdr's own theme. Tokens are never

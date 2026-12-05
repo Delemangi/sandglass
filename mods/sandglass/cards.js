@@ -6,8 +6,15 @@ import { div, svg } from 'gpui-kit';
 import { openUrl } from './actions.js';
 import { resetIn, stamp } from './format.js';
 import { usageUrlOf } from './providers/index.js';
-import { levelOf, pace, runsOutIn, tightest } from './state.js';
-import { backLabel, iconTile, levelColor, runOutText } from './widgets.js';
+import { levelOf, pace, runsOutIn, tightest, unusedAtReset } from './state.js';
+import {
+  backLabel,
+  iconTile,
+  levelColor,
+  limitMark,
+  runOutText,
+  spareText,
+} from './widgets.js';
 
 // Herdr's built-in spinner, shared by its own mods.
 export const SPINNER_ICON = 'mods/workspace-chrome/spinner.svg';
@@ -100,6 +107,7 @@ export const bar = ({ hint, left, now, t, w, width }) => {
 const windowDetails = (w, left, now) => {
   const expected = pace(w, now);
   const out = runsOutIn(w, now);
+  const spare = unusedAtReset(w, now);
   return [
     `${w.label}: ${Math.round(left)}% remaining`,
     ...(w.details ?? []),
@@ -108,6 +116,7 @@ const windowDetails = (w, left, now) => {
       ? null
       : `Pace mark: ${Math.round(100 - expected)}% of the window elapsed`,
     out === null ? null : `${runOutText(out, now)}, before it resets`,
+    spare === null ? null : spareText(w, spare, now),
   ]
     .filter(Boolean)
     .join('\n');
@@ -126,8 +135,9 @@ const windowRow = (w, { barWidth, now, t }) => {
   // An empty limit shows when it is back in place of its bar.
   const empty = Boolean(w.resetsAt) && !passed && left <= 0;
   const slot = { hint: details, left, now, t, w, width: barWidth };
-  // A limit that runs out early gets the strip's amber dot beside its name.
-  const out = passed ? null : runsOutIn(w, now);
+  // The name turns amber when the limit runs out early, teal when much of it
+  // will go unused.
+  const mark = passed ? null : limitMark(w, now, t);
   return vFlex()
     .gap(2)
     .child(
@@ -135,27 +145,28 @@ const windowRow = (w, { barWidth, now, t }) => {
         .gap(6)
         .items_center()
         .child(
-          hFlex()
+          // A marked name gets a dashed underline, the usual hint that
+          // hovering it says more.
+          div()
             .w(56)
             .flex_none()
-            .gap(4)
-            .items_center()
+            .flex()
             .text_size(10.5)
-            .text_color(t.muted)
+            .text_color(mark === null ? t.muted : mark.color)
             .tooltip(
-              out === null
+              mark === null
                 ? w.label
                 : `${w.label}
-${runOutText(out, now)}`,
+${mark.text}`,
             )
             .child(
               div()
                 .min_w(0)
                 .truncate()
+                .when(mark !== null, (el) =>
+                  el.border_b(1).border_dashed().border_color(mark.color),
+                )
                 .child(w.short ?? w.label),
-            )
-            .when(out !== null, (el) =>
-              el.child(div().size(5).flex_none().rounded(3).bg(t.ansi3)),
             ),
         )
         .child(empty ? backLabel(slot) : bar(slot))
