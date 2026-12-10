@@ -176,7 +176,19 @@ const byName = (a, b) => {
   return left > right ? 1 : 0;
 };
 
-export const sortProviders = (providers) => providers.toSorted(byName);
+// Card order: `order` is the ids the person dragged into place;
+// they come first, in that order, and any other card follows by name.
+export const sortProviders = (providers, order = []) => {
+  const rank = new Map(order.map((id, i) => [id, i]));
+  return providers.toSorted((a, b) => {
+    const left = rank.get(a.id);
+    const right = rank.get(b.id);
+    if (left !== undefined && right !== undefined) return left - right;
+    if (left !== undefined) return -1;
+    if (right !== undefined) return 1;
+    return byName(a, b);
+  });
+};
 
 export const cachedProviders = (cached) =>
   Array.isArray(cached?.providers)

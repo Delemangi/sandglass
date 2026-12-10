@@ -348,6 +348,10 @@ export const card = (provider, view) => {
         .hover((s) => s.border_color(t.accent))
         .on_click((event) => view.open(provider, event)),
     )
+    .on_mouse_down('left', (event, cx) => view.press(provider, event, cx))
+    .on_mouse_up('left', (_event, cx) => view.release(cx))
+    .on_window_mouse_move((event) => view.rect(provider.id, event))
+    .when(view.dragging === provider.id, (el) => el.border_color(t.accent))
     .when(provider.stale, (el) => el.opacity(0.82))
     .when(view.dim?.(provider) === true, (el) => el.opacity(DIM_OPACITY))
     .child(cardHeader(provider, view))
@@ -390,7 +394,11 @@ export const compactRow = (provider, view) => {
     .items_center()
     .rounded(6)
     .hover((s) => s.bg(t.hover))
+    .on_mouse_down('left', (event, cx) => view.press(provider, event, cx))
+    .on_mouse_up('left', (_event, cx) => view.release(cx))
+    .on_window_mouse_move((event) => view.rect(provider.id, event))
     .when(view.dim?.(provider) === true, (el) => el.opacity(DIM_OPACITY))
+    .when(view.dragging === provider.id, (el) => el.bg(t.hover))
     .when(Boolean(usageUrlOf(provider.id)), (el) =>
       el.cursor_pointer().on_click((event) => view.open(provider, event)),
     )

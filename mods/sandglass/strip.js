@@ -55,8 +55,8 @@ const labelsFor = (providers) => {
 
 // What the panel shares with the status-bar strip: each card that has a
 // reading, in panel order, with only what the strip draws.
-export const stripCards = (providers) => {
-  const shown = sortProviders(providers).filter(
+export const stripCards = (providers, order = []) => {
+  const shown = sortProviders(providers, order).filter(
     (p) => (p.windows ?? []).length > 0,
   );
   const labelOf = labelsFor(shown);

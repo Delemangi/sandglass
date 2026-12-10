@@ -41,20 +41,29 @@ import { launchAgent, wantsLaunch } from './launch.js';
 // `"focus": false` in the layout block's props.
 const PROFILE_LABEL = 'sandglass.profile';
 
+// Card order: while the focus is on something that is not a
+// terminal (pressing a card focuses this panel), the cards keep the last
+// terminal's choice instead of all dimming.
+let lastAgent = null;
+
 const focusedAgent = () => {
   const now = focused();
   const id = now?.shown ?? now?.terminal;
-  if (!id) return null;
+  if (!id) return lastAgent;
   const term = terminals().find((t) => t.address === id);
-  if (!term?.program?.agent) return null;
+  if (!term?.program?.agent) {
+    lastAgent = null;
+    return null;
+  }
   const label = term.labels?.[PROFILE_LABEL];
-  return {
+  lastAgent = {
     profile:
       typeof label === 'string' && label !== ''
         ? label
         : `.${term.program.key}`,
     program: term.program.key,
   };
+  return lastAgent;
 };
 
 // Which cards to dim, or null for none.
@@ -86,6 +95,8 @@ import { CHIP_GAP, chipValue, fitChips, stripCards } from './strip.js';
 import { soonestRunOut, stripChip } from './widgets.js';
 
 const CACHE_KEY = 'sandglass.cache.v1';
+// Card order: the card ids in the order the person dragged them.
+const ORDER_KEY = 'sandglass.order.v1';
 const POLL_MS = 5 * 60 * 1_000;
 const SLOW_EVERY_MS = 10 * 60 * 1_000;
 const COMPACT_WIDTH = 260;
@@ -125,7 +136,7 @@ export default class AgentUsage extends View {
           .p(10)
           .gap(9)
           .overflow_y_scrollbar()
-          .children(sortProviders(this.providers).map((p) => card(p, view)));
+          .children(this.listItems(view, card));
   }
 
   compact(view) {
@@ -136,7 +147,7 @@ export default class AgentUsage extends View {
       .p(8)
       .gap(3)
       .overflow_y_scrollbar()
-      .children(sortProviders(this.providers).map((p) => compactRow(p, view)));
+      .children(this.listItems(view, compactRow));
   }
 
   // One add at a time; a failure replaces the notice's text.
@@ -344,6 +355,20 @@ export default class AgentUsage extends View {
     }
     this.width = 300;
     this.providers = [];
+    this.order = this.loadOrder();
+    // Id of the card the mouse went down on, while a drag may be under way.
+    // Drag state: `drag` while the button is down on a card, `settle` while a
+    // released card glides back to its slot, `rects` where each card is drawn
+    // (window px), `root` where the panel is, `held` the card's size.
+    this.drag = null;
+    this.settle = null;
+    this.settleToken = 0;
+    this.rects = new Map();
+    this.root = null;
+    this.held = null;
+    this.pointerY = 0;
+    // True once a press has moved a card: the click that ends it is not a click.
+    this.moved = false;
     this.at = 0;
     this.loading = false;
     this.docking = false;
@@ -377,9 +402,173 @@ export default class AgentUsage extends View {
     }
   }
 
+  loadOrder() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(ORDER_KEY) ?? '[]');
+      return Array.isArray(raw) ? raw.filter((id) => typeof id === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
+
+  // Moves the card `from` to where the card `to` is, and keeps that order.
+  moveCard(from, to, cx) {
+    if (from === null || from === to) return;
+    const ids = sortProviders(this.providers, this.order).map((p) => p.id);
+    const start = ids.indexOf(from);
+    const end = ids.indexOf(to);
+    if (start < 0 || end < 0) return;
+    ids.splice(end, 0, ...ids.splice(start, 1));
+    this.moved = true;
+    this.order = ids;
+    try {
+      localStorage.setItem(ORDER_KEY, JSON.stringify(ids));
+    } catch {
+      // The order still holds until the panel closes.
+    }
+    this.publishStrip();
+    cx.notify();
+  }
+
+  listItems(view, render) {
+    return sortProviders(this.providers, this.order).map((p) =>
+      p.id === view.held
+        ? div()
+            .id(`usage-slot-${p.id}`)
+            .flex_none()
+            .h((this.held?.h ?? 0) / view.zoom)
+            .on_window_mouse_move((event) => view.rect(p.id, event))
+        : render(p, view),
+    );
+  }
+
+  noteRect(id, event) {
+    if (!event.local_position) return;
+    this.rects.set(id, {
+      h: event.bounds?.height ?? 0,
+      top: event.position.y - event.local_position.y,
+    });
+  }
+
+  press(provider, event, cx) {
+    this.moved = false;
+    this.settleToken += 1;
+    this.settle = null;
+    const local = event.local_position;
+    if (!local) return;
+    this.noteRect(provider.id, event);
+    this.held = {
+      h: event.bounds?.height ?? 0,
+      left: event.position.x - local.x,
+      w: event.bounds?.width ?? 0,
+    };
+    this.drag = {
+      grab: local.y,
+      id: provider.id,
+      lifted: false,
+      sawButton: false,
+      y0: event.position.y,
+    };
+    this.pointerY = event.position.y;
+    cx.notify();
+  }
+
+  // Every pointer move in the window: the held card follows it, and swaps
+  // places with a neighbour once its middle passes that neighbour's middle.
+  onMove(event, cx) {
+    if (event.local_position) {
+      this.root = {
+        left: event.position.x - event.local_position.x,
+        top: event.position.y - event.local_position.y,
+      };
+    }
+    const drag = this.drag;
+    if (drag === null) return;
+    if (event.pressed_button) drag.sawButton = true;
+    else if (drag.sawButton) {
+      this.release(cx);
+      return;
+    }
+    this.pointerY = event.position.y;
+    if (!drag.lifted) {
+      if (Math.abs(event.position.y - drag.y0) < 4 || !this.root) return;
+      drag.lifted = true;
+      this.moved = true;
+      cx.notify();
+      return;
+    }
+    const ids = sortProviders(this.providers, this.order).map((p) => p.id);
+    const at = ids.indexOf(drag.id);
+    if (at >= 0) {
+      const centre = this.pointerY - drag.grab + (this.held?.h ?? 0) / 2;
+      const next = this.rects.get(ids[at + 1]);
+      const prev = this.rects.get(ids[at - 1]);
+      if (next && centre > next.top + next.h / 2) {
+        this.moveCard(drag.id, ids[at + 1], cx);
+      } else if (prev && centre < prev.top + prev.h / 2) {
+        this.moveCard(drag.id, ids[at - 1], cx);
+      }
+    }
+    cx.notify();
+  }
+
+  // The button is up: a lifted card glides back to its slot.
+  release(cx) {
+    const drag = this.drag;
+    this.drag = null;
+    if (drag === null) return;
+    if (!drag.lifted) {
+      cx.notify();
+      return;
+    }
+    this.settle = { from: this.pointerY - drag.grab, id: drag.id, p: 0 };
+    this.settleToken += 1;
+    const token = this.settleToken;
+    cx.notify();
+    cx.spawn(async (later) => {
+      for (let step = 1; step <= 9; step += 1) {
+        await later.sleep(16);
+        if (token !== this.settleToken || this.settle === null) return;
+        this.settle.p = step / 9;
+        later.notify();
+      }
+      if (token === this.settleToken) this.settle = null;
+      later.notify();
+    });
+  }
+
+  // The held card, drawn above everything else, or null.
+  heldOverlay(view, narrow) {
+    const id = view.held;
+    const rect = id === null ? null : this.rects.get(id);
+    const provider = this.providers.find((p) => p.id === id);
+    if (!rect || !provider || !this.root || !this.held) return null;
+    let top = rect.top;
+    if (this.drag?.lifted) top = this.pointerY - this.drag.grab;
+    else if (this.settle) {
+      const ease = 1 - (1 - this.settle.p) ** 3;
+      top = this.settle.from + (rect.top - this.settle.from) * ease;
+    }
+    const z = view.zoom;
+    return div()
+      .absolute()
+      .top((top - this.root.top) / z)
+      .left((this.held.left - this.root.left) / z)
+      .w(this.held.w / z)
+      .shadow_2xl()
+      .child(
+        (narrow ? compactRow : card)(provider, {
+          ...view,
+          dragging: id,
+          held: null,
+          rect: () => {},
+        }),
+      );
+  }
+
   // Shares the cards with the status-bar strip when they changed.
   publishStrip() {
-    const next = stripCards(this.providers);
+    const next = stripCards(this.providers, this.order);
     // A copy with nothing read yet (a fresh dialog) leaves the last cards.
     const same =
       JSON.stringify(next) === JSON.stringify(shared(STRIP_KEY) ?? null);
@@ -461,20 +650,38 @@ export default class AgentUsage extends View {
       dim: dimmer(block.props),
       now,
       // Card launch: ctrl-click opens the agent in a new tab (launch.js).
-      open: (provider, event) =>
-        wantsLaunch(event)
-          ? launchAgent(provider, block.props)
-          : openUrl(usageUrlOf(provider.id)),
+      open: (provider, event) => {
+        // Card order: the release that ends a drag is no click.
+        if (this.moved) {
+          this.moved = false;
+          return;
+        }
+        if (wantsLaunch(event)) launchAgent(provider, block.props);
+        else openUrl(usageUrlOf(provider.id));
+      },
+      // Card order: the held card follows the pointer.
+      dragging: this.drag?.lifted ? this.drag.id : null,
+      held: this.drag?.lifted ? this.drag.id : (this.settle?.id ?? null),
+      press: (provider, event, cx) => this.press(provider, event, cx),
+      rect: (id, event) => this.noteRect(id, event),
+      release: (cx) => this.release(cx),
+      zoom: Number(herdrSettings()?.zoom) || 1,
       pending: this.pending,
       renew: (provider, cx) => this.renewLogin(provider, cx),
       renewing: this.renewing,
       t,
     };
+    const overlay = this.heldOverlay(view, narrow);
+    if (overlay === null) view.held = null;
     return vFlex()
       .id('sandglass-root')
       .size_full()
       .min_h(0)
+      .relative()
       .bg(t.chrome)
+      // A release anywhere ends the drag; the order stays as shown.
+      .on_mouse_up('left', (_event, cx) => this.release(cx))
+      .on_window_mouse_move((event, cx) => this.onMove(event, cx))
       .on_size_change((size, later) => {
         // Reported in window px; the layout is in px before the zoom.
         const zoom = Number(herdrSettings()?.zoom) || 1;
@@ -489,7 +696,8 @@ export default class AgentUsage extends View {
       .child(this.header(t, now, blockId))
       .when(!narrow && blockId === null, (el) => el.child(this.dockNotice(t)))
       .child(narrow ? this.compact(view) : this.body(view))
-      .child(this.footer(t, now, narrow));
+      .child(this.footer(t, now, narrow))
+      .when(overlay !== null, (el) => el.child(overlay));
   }
 
   // Has Claude Code renew the card's login, then reads usage again.
