@@ -66,6 +66,12 @@ test('chipValue shows the lowest, or the lowest weekly limit', () => {
   assert.equal(chipValue(c, 'weekly', NOW), 73);
   const monthly = chipCard('opencode', [lim('Monthly', 15, 2_592_000)]);
   assert.equal(chipValue(monthly, 'weekly', NOW), 15);
+  const opencode = chipCard('opencode', [
+    lim('5-hour', 2, 18_000),
+    lim('Weekly', 94, 604_800),
+    lim('Monthly', 0, 2_592_000),
+  ]);
+  assert.equal(chipValue(opencode, 'weekly', NOW), 0);
   const reset = chipCard('r', [{ ...lim('5-hour', 5), resetsAt: NOW - 1 }]);
   assert.equal(chipValue(reset, 'lowest', NOW), null);
   const broken = chipCard('b', [lim('Weekly', null), lim('5-hour', 40)]);
