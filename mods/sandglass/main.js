@@ -39,7 +39,7 @@ import {
   sortProviders,
   staleCount,
 } from './state.js';
-import { CHIP_GAP, chipValue, fitChips, stripCards } from './strip.js';
+import { CHIP_GAP, chipFor, fitChips, stripCards } from './strip.js';
 import { soonestRunOut, stripChip } from './widgets.js';
 
 const CACHE_KEY = 'sandglass.cache.v1';
@@ -478,20 +478,24 @@ export default class AgentUsage extends View {
     }
   }
 
-  // The status-bar strip: one chip per card (the lowest limit, or the
-  // weekly one with `show: "weekly"`), sized to fit; clicking toggles the
-  // panel. It reads what the panel publishes and polls nothing itself.
+  // The status-bar strip: one chip per card (the lowest limit, or the lowest
+  // of a week or longer with `show: "weekly"`; "!" for a card that only says
+  // what is wrong), sized to fit; clicking toggles the panel. It reads what the panel publishes and polls nothing itself.
   strip(t) {
     const now = Date.now();
     const cards = shared(STRIP_KEY);
-    const all = (Array.isArray(cards) ? cards : [])
-      .map((entry) => ({
+    const entries = Array.isArray(cards) ? cards : [];
+    const all = [];
+    for (const entry of entries) {
+      const chip = chipFor(entry, this.show, now);
+      if (!chip) continue;
+      all.push({
+        ...chip,
         entry,
         label: entry.label ?? null,
-        value: chipValue(entry, this.show, now),
-        warn: !entry.stale && soonestRunOut(entry, now) !== null,
-      }))
-      .filter((c) => c.value !== null);
+        warn: !chip.stale && !chip.alert && soonestRunOut(entry, now) !== null,
+      });
+    }
     const { chips, width } = fitChips(all, STRIP_MAX_PX);
     this.fit(chips.length > 0 ? width : 40);
     const dropped = all.length - chips.length;

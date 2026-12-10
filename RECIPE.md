@@ -16,11 +16,14 @@ chip, pace-marked remaining bars and reset countdowns.
   to `<name>-sandglass`, then add the block) or **Add to layout**.
 - A status-bar strip (a `sandglass-button` block with `props: {button: true}`
   beside `workspace-status`, sharing a new row): one chip per card, its icon
-  and lowest limit left (or lowest of a week or longer, with `show: "weekly"`), colored by level;
-  a short name when the provider has several cards (`chipLabel`), and an
-  amber dot when a limit runs out before its reset at its pace
-  (`runsOutIn`); hover lists every limit and reset. It reads the cards the panel publishes
-  with `setShared('sandglass.strip')` and polls nothing itself. It resizes its
+  and lowest limit left (or lowest of a week or longer, with
+  `show: "weekly"`), colored by level; a short name when the provider has
+  several cards (`chipLabel`), and an amber dot when a limit runs out before
+  its reset at its pace (`runsOutIn`); hover names the limit the number comes
+  from (`chipWindow`) and lists every limit and reset. A card that only says
+  what is wrong (an expired login) shows an amber "!" with its message on
+  hover, and a reading over 20 minutes old is dimmed (`chipFor`). It reads
+  the cards the panel publishes with `setShared('sandglass.strip')` and polls nothing itself. It resizes its
   block to fit (`layout.resize`, at most 560 px), dropping the healthiest
   chips first. Clicking toggles the panel, or opens the dialog when the layout
   has none.

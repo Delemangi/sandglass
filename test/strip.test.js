@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  chipFor,
   chipLabel,
   chipValue,
   chipWidth,
+  chipWindow,
   fitChips,
   stripCards,
 } from '../mods/sandglass/strip.js';
@@ -48,6 +50,8 @@ test('stripCards keeps cards with readings, in panel order', () => {
     cards.map((c) => c.id),
     ['a', 'b'],
   );
+  assert.equal(cards[0].alert, null);
+  assert.equal(cards[0].updatedAt, NOW - 60_000);
   assert.deepEqual(Object.keys(cards[0].windows[0]).toSorted(), [
     'durationSec',
     'label',
@@ -56,7 +60,7 @@ test('stripCards keeps cards with readings, in panel order', () => {
   ]);
 });
 
-test('chipValue shows the lowest, or the lowest weekly limit', () => {
+test('chipValue shows the lowest, or the lowest of a week or longer', () => {
   const c = chipCard('claude', [
     lim('5-hour', 45.4, 18_000),
     lim('Weekly', 73, 604_800),
@@ -72,8 +76,12 @@ test('chipValue shows the lowest, or the lowest weekly limit', () => {
     lim('Monthly', 0, 2_592_000),
   ]);
   assert.equal(chipValue(opencode, 'weekly', NOW), 0);
+  assert.equal(chipWindow(opencode, 'weekly', NOW).label, 'Monthly');
+  assert.equal(chipWindow(opencode, 'lowest', NOW).label, 'Monthly');
+  assert.equal(chipWindow(c, 'weekly', NOW).label, 'Weekly');
   const reset = chipCard('r', [{ ...lim('5-hour', 5), resetsAt: NOW - 1 }]);
   assert.equal(chipValue(reset, 'lowest', NOW), null);
+  assert.equal(chipWindow(reset, 'lowest', NOW), null);
   const broken = chipCard('b', [lim('Weekly', null), lim('5-hour', 40)]);
   assert.equal(chipValue(broken, 'lowest', NOW), 40);
 });
@@ -142,4 +150,71 @@ test('stripCards gives cards that would share a name another one', () => {
 
 test('chipWidth makes room for a label and a run-out dot', () => {
   assert.ok(chipWidth(50, 'Desktop', true) > chipWidth(50) + 40);
+});
+
+const EXPIRED = 'Login expired';
+
+test('stripCards keeps a card that only says what is wrong', () => {
+  const cards = stripCards([
+    provider('a', { name: 'Codex' }),
+    provider('claude', {
+      message: EXPIRED,
+      name: 'Claude',
+      status: 'unavailable',
+      windows: [],
+    }),
+    provider('old', {
+      message: 'Rate limited; showing last known values',
+      name: 'Cursor',
+      stale: true,
+    }),
+  ]);
+  assert.deepEqual(
+    cards.map((c) => [c.id, c.alert]),
+    [
+      ['a', null],
+      ['old', null],
+      ['claude', EXPIRED],
+    ],
+  );
+});
+
+test('chipFor gives the number and its limit, an alert, or nothing', () => {
+  const opencode = {
+    ...chipCard('opencode', [
+      lim('Weekly', 94, 604_800),
+      lim('Monthly', 0, 2_592_000),
+    ]),
+    updatedAt: NOW - 60_000,
+  };
+  assert.deepEqual(chipFor(opencode, 'weekly', NOW), {
+    alert: null,
+    shown: 'Monthly',
+    stale: false,
+    value: 0,
+  });
+  const old = { ...opencode, updatedAt: NOW - 21 * 60_000 };
+  assert.equal(chipFor(old, 'weekly', NOW).stale, true);
+  const marked = { ...opencode, stale: true };
+  assert.equal(chipFor(marked, 'weekly', NOW).stale, true);
+  const expired = { ...chipCard('claude', []), alert: EXPIRED };
+  assert.deepEqual(chipFor(expired, 'lowest', NOW), {
+    alert: EXPIRED,
+    shown: null,
+    stale: false,
+    value: null,
+  });
+  assert.equal(chipFor(chipCard('none', []), 'lowest', NOW), null);
+});
+
+test('fitChips keeps an alert over any number', () => {
+  const chips = [
+    { id: 'a', value: 5 },
+    { alert: EXPIRED, id: 'b', value: null },
+  ];
+  const width = fitChips(chips, 1_000).width;
+  assert.deepEqual(
+    fitChips(chips, width - 1).chips.map((c) => c.id),
+    ['b'],
+  );
 });
