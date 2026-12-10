@@ -26,10 +26,12 @@ import {
   isHidden,
   listenForCommands,
   nameBlock,
+  openUrl,
   shownLayout,
   togglePanel,
 } from './actions.js';
 import { card, compactRow, emptyBody, SPINNER_ICON } from './cards.js';
+import { launchAgent, wantsLaunch } from './launch.js';
 
 // Focus dimming: the cards of the agent in the focused terminal stay lit;
 // every other card is dimmed, and all of them when the focused terminal runs
@@ -71,7 +73,7 @@ const dimmer = (props) => {
 };
 import { ago, stamp } from './format.js';
 import { copyName, isShipped } from './layout.js';
-import { createCollectors } from './providers/index.js';
+import { createCollectors, usageUrlOf } from './providers/index.js';
 import {
   cachedProviders,
   isStale,
@@ -458,6 +460,11 @@ export default class AgentUsage extends View {
       barWidth,
       dim: dimmer(block.props),
       now,
+      // Card launch: ctrl-click opens the agent in a new tab (launch.js).
+      open: (provider, event) =>
+        wantsLaunch(event)
+          ? launchAgent(provider, block.props)
+          : openUrl(usageUrlOf(provider.id)),
       pending: this.pending,
       renew: (provider, cx) => this.renewLogin(provider, cx),
       renewing: this.renewing,

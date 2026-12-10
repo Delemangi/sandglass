@@ -3,7 +3,6 @@
 import { h_flex as hFlex, v_flex as vFlex } from 'gpui-base';
 import { div, svg } from 'gpui-kit';
 
-import { openUrl } from './actions.js';
 import { resetIn, stamp } from './format.js';
 import { usageUrlOf } from './providers/index.js';
 import { levelOf, pace, runsOutIn, tightest, unusedAtReset } from './state.js';
@@ -347,7 +346,7 @@ export const card = (provider, view) => {
       el
         .cursor_pointer()
         .hover((s) => s.border_color(t.accent))
-        .on_click(() => openUrl(usageUrlOf(provider.id))),
+        .on_click((event) => view.open(provider, event)),
     )
     .when(provider.stale, (el) => el.opacity(0.82))
     .when(view.dim?.(provider) === true, (el) => el.opacity(DIM_OPACITY))
@@ -393,7 +392,7 @@ export const compactRow = (provider, view) => {
     .hover((s) => s.bg(t.hover))
     .when(view.dim?.(provider) === true, (el) => el.opacity(DIM_OPACITY))
     .when(Boolean(usageUrlOf(provider.id)), (el) =>
-      el.cursor_pointer().on_click(() => openUrl(usageUrlOf(provider.id))),
+      el.cursor_pointer().on_click((event) => view.open(provider, event)),
     )
     .tooltip(tip)
     .child(iconTile(provider, t))
