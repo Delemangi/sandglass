@@ -78,17 +78,19 @@ export const stripCards = (providers) => {
 };
 
 const WEEK_SEC = 7 * 24 * 3_600;
-const WEEKLY = /week|\bwk\b/iu;
+const LONG = /month|week|\bwk\b/iu;
 
-const isWeekly = (w) => w.durationSec === WEEK_SEC || WEEKLY.test(w.label);
+// A limit of a week or longer, so a used-up monthly one isn't hidden behind
+// a weekly one with room left.
+const isLong = (w) => w.durationSec >= WEEK_SEC || LONG.test(w.label);
 
 // The number a chip shows: the card's lowest limit, or with `show: 'weekly'`
-// its lowest weekly limit (the lowest of any when it has none). Null when
-// every limit has reset.
+// its lowest limit of a week or longer (the lowest of any when it has none).
+// Null when every limit has reset.
 
 export const chipValue = (card, show, now) => {
   const live = liveWindows(card, now);
-  const weekly = show === 'weekly' ? live.filter((w) => isWeekly(w)) : [];
+  const weekly = show === 'weekly' ? live.filter((w) => isLong(w)) : [];
   const pool = weekly.length > 0 ? weekly : live;
   return pool.length === 0
     ? null
