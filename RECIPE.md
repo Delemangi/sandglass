@@ -55,7 +55,20 @@ chip, pace-marked remaining bars and reset countdowns.
 - The refresh button reads every provider immediately, but still respects
   rate-limit pauses.
 - Clicking a card opens the provider's usage page in the browser (Claude,
-  Codex, Copilot, Cursor and OpenCode; Antigravity has none).
+  Codex, Copilot, Cursor and OpenCode; Antigravity has none). Ctrl-click
+  (cmd-click) runs `tab.new` with the card's agent in the focused terminal's
+  folder: the props' `launch` entry (`claude:<folder>` or the program), else
+  the installed agent from `knownAgents()`; other Claude folders and the
+  desktop app need an entry.
+- The focused terminal's agent (its program key, and for Claude the terminal
+  label `sandglass.profile`, default `.claude`) keeps its card lit; the rest
+  dim to 0.35 opacity, all of them when no agent is focused. `"focus": false`
+  turns it off. Focus on a non-terminal block keeps the last choice.
+- Dragging a card reorders the cards: the held card is drawn as an absolute
+  overlay that follows the pointer, swaps when its middle passes a
+  neighbour's, and eases back on release; the release is not a click. The
+  order (card ids) is saved in `localStorage` (`sandglass.order.v1`), new
+  cards follow by name, and the strip uses the same order.
 - "Toggle Sandglass" in the palette, and `ctrl-shift-u` (`cmd-shift-u` on
   macOS) from `keys.json`, run `layout.toggle {id: "sandglass"}`. The install
   script offers to add that key when it is free.
@@ -64,7 +77,8 @@ chip, pace-marked remaining bars and reset countdowns.
 - A provider that answers 429 keeps its last good values, is marked stale, and
   is not asked again for five minutes.
 - A provider whose CLI Herdr reports as not installed (`knownAgents()`) is
-  neither asked nor shown, and its card goes at once. One with no local login
+  neither asked nor shown, and its card goes at once, unless the props list
+  profile folders for it (Claude Code in WSL on Windows). One with no local login
   is omitted; an expired login stays visible with a sign-in notice.
 - A provider that fails or is missing from a refresh keeps its last reading,
   marked stale, for up to 30 minutes. A refresh that reads nothing at all

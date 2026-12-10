@@ -80,7 +80,26 @@ to `global` in `~/.config/herdr-app/keys.json`. The
 mod gives its block that id the first time it runs. "Sandglass" in the palette
 opens it as a dialog instead, and `pane.split { "direction": "right", "mod":
 "sandglass" }` opens it as a pane. Clicking a card opens that provider's usage
-page in the browser (all but Antigravity, which has none).
+page in the browser (all but Antigravity, which has none). Ctrl-clicking a
+card (cmd-click on macOS) opens a new tab in the focused terminal's folder
+running that card's agent, as Herdr's new-tab menu knows it. A Claude card for
+another login folder, or a setup the menu doesn't know (Claude Code in WSL),
+needs its command in the block's props; `{cwd}` becomes the folder:
+
+```json
+"launch": {
+  "claude:.claude-work": ["claude-work"],
+  "claude:.claude": ["wsl.exe", "--cd", "{cwd}", "-e", "bash", "-lic", "claude"]
+}
+```
+
+The card of the agent in the focused terminal stays lit and the others dim;
+all of them dim when the focused terminal runs no agent. Several Claude logins
+are told apart by the terminal label `sandglass.profile=<folder>` (a launcher
+script for a second login can set it with `hc`); no label means `.claude`.
+`"focus": false` in the props turns this off. Drag a card onto another to
+reorder them: the held card follows the pointer, the others make room, and the
+order is kept (the status-bar strip follows it); new cards go after by name.
 The panel switches to a compact icon-and-percentage list below 260 px.
 
 ## Profiles and settings
@@ -177,7 +196,10 @@ database cannot be opened, the helper falls back to OpenCode's `auth.json`.
 Antigravity needs `agy`; the mod checks `PATH` and common install folders.
 Providers whose CLI Herdr does not find installed (the same check as its agent
 menu: `claude`, `codex`, `copilot`, `agent` for Cursor, `opencode`, `agy`)
-are not shown or asked, even if an old login file is still on disk. Providers
+are not shown or asked, even if an old login file is still on disk, unless
+the props name profile folders for them: Claude Code in WSL, with Herdr on
+Windows, counts when `claude` lists its folder
+(`//wsl.localhost/Ubuntu/home/<user>/.claude`). Providers
 with no local login are left out; one whose login has expired stays visible
 with a sign-in message.
 
