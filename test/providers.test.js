@@ -283,6 +283,26 @@ describe('collectAll and installed CLIs', () => {
     );
   });
 
+  test('a CLI installed only elsewhere is asked when the settings name its folders', async () => {
+    // Herdr on Windows with Claude Code in WSL: Windows has no `claude`, but
+    // the layout points at the WSL login folder.
+    const wsl = '//wsl.localhost/Ubuntu/home/me/.claude';
+    const host = fakeHost({
+      agents: [{ installed: false, key: 'claude' }],
+      files: { [`${wsl}/.credentials.json`]: claudeLogin()['.claude/.credentials.json'] },
+      replies: { [CLAUDE_URL]: json(200, claudeUsage) },
+    });
+    host.settings = () => ({ claude: [{ dir: wsl, label: 'WSL' }] });
+    const { providers, removed } = await createCollectors(host).collectAll({
+      slow: false,
+    });
+    assert.deepEqual(
+      providers.filter((p) => p.program === 'claude').map((p) => p.account),
+      ['WSL'],
+    );
+    assert.equal(removed.includes('claude'), false);
+  });
+
   test('a provider Herdr does not list is still asked', async () => {
     const host = fakeHost({
       agents: [{ installed: true, key: 'claude' }],

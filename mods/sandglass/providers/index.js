@@ -38,8 +38,11 @@ export const createCollectors = (host) => {
     collectAll: async ({ onResult, onStart, slow = true } = {}) => {
       const missing = await ctx.missingPrograms();
       const { hide } = ctx.settings();
+      // A CLI installed only elsewhere (Claude Code in WSL, with Herdr on
+      // Windows) still counts when the settings point at its profile folders.
+      const configured = (program) => (ctx.settings()[program]?.length ?? 0) > 0;
       const isWanted = ({ provider }) =>
-        !missing.has(provider.program) &&
+        (!missing.has(provider.program) || configured(provider.program)) &&
         !hide.has(provider.program) &&
         !hide.has(provider.id);
       const asked = (slow ? ALL : QUICK).filter((entry) => isWanted(entry));
