@@ -191,7 +191,14 @@ const usageFailed = (ctx, { card, document, error, plan, profile }) =>
 
 const collectProfile = async (ctx, profile, { account, document }) => {
   const oauth = await claudeOauth(ctx, profile);
-  const card = { ...provider, account, id: profile.id };
+  // Focus dimming: the folder name, matched against the
+  // focused terminal's `sandglass.profile` label.
+  const card = {
+    ...provider,
+    account,
+    id: profile.id,
+    profile: baseName(profile.dir),
+  };
   if (ctx.isCooling(card.id)) return ctx.rateLimited(card);
   if (!oauth?.accessToken) {
     return profile.isDefault
@@ -291,7 +298,13 @@ const collectDesktop = async (ctx, documents) => {
   if (!accountUuid || !sealed || usesDesktopAccount(documents, accountUuid))
     return null;
 
-  const card = { ...provider, account: 'Desktop app', id: DESKTOP_ID };
+  // Focus dimming: no terminal runs the desktop app.
+  const card = {
+    ...provider,
+    account: 'Desktop app',
+    id: DESKTOP_ID,
+    profile: 'desktop-app',
+  };
   if (ctx.now() < (keychainPaused.get(ctx) ?? 0)) {
     return ctx.unavailable(card, KEYCHAIN_MESSAGE);
   }

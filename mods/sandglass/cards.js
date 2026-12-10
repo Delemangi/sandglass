@@ -18,6 +18,8 @@ import {
 
 // Herdr's built-in spinner, shared by its own mods.
 export const SPINNER_ICON = 'mods/workspace-chrome/spinner.svg';
+// Focus dimming: cards the focused terminal doesn't use.
+const DIM_OPACITY = 0.35;
 
 const pill = (text, t) =>
   div()
@@ -348,6 +350,7 @@ export const card = (provider, view) => {
         .on_click(() => openUrl(usageUrlOf(provider.id))),
     )
     .when(provider.stale, (el) => el.opacity(0.82))
+    .when(view.dim?.(provider) === true, (el) => el.opacity(DIM_OPACITY))
     .child(cardHeader(provider, view))
     .when(provider.windows.length > 0, (el) =>
       el.child(
@@ -369,7 +372,8 @@ export const card = (provider, view) => {
     );
 };
 
-export const compactRow = (provider, { now, pending, t }) => {
+export const compactRow = (provider, view) => {
+  const { now, pending, t } = view;
   const left = tightest(provider, now);
   const tip = [
     provider.name,
@@ -387,6 +391,7 @@ export const compactRow = (provider, { now, pending, t }) => {
     .items_center()
     .rounded(6)
     .hover((s) => s.bg(t.hover))
+    .when(view.dim?.(provider) === true, (el) => el.opacity(DIM_OPACITY))
     .when(Boolean(usageUrlOf(provider.id)), (el) =>
       el.cursor_pointer().on_click(() => openUrl(usageUrlOf(provider.id))),
     )

@@ -5,6 +5,7 @@ import {
   checking,
   closeOverlay,
   exec,
+  focused,
   props as herdrProps,
   settings as herdrSettings,
   home,
@@ -13,6 +14,7 @@ import {
   run,
   setShared,
   shared,
+  terminals,
   theme,
   window,
 } from 'herdr';
@@ -28,6 +30,45 @@ import {
   togglePanel,
 } from './actions.js';
 import { card, compactRow, emptyBody, SPINNER_ICON } from './cards.js';
+
+// Focus dimming: the cards of the agent in the focused terminal stay lit;
+// every other card is dimmed, and all of them when the focused terminal runs
+// no agent. A terminal says which login it uses with the label
+// `sandglass.profile=<folder>` (e.g. `.claude-work`, set by a launcher script
+// with `hc`); without it, the CLI's default folder (`.claude`). Turn off with
+// `"focus": false` in the layout block's props.
+const PROFILE_LABEL = 'sandglass.profile';
+
+const focusedAgent = () => {
+  const now = focused();
+  const id = now?.shown ?? now?.terminal;
+  if (!id) return null;
+  const term = terminals().find((t) => t.address === id);
+  if (!term?.program?.agent) return null;
+  const label = term.labels?.[PROFILE_LABEL];
+  return {
+    profile:
+      typeof label === 'string' && label !== ''
+        ? label
+        : `.${term.program.key}`,
+    program: term.program.key,
+  };
+};
+
+// Which cards to dim, or null for none.
+const dimmer = (props) => {
+  if (props?.focus === false) return null;
+  let agent = null;
+  try {
+    agent = focusedAgent();
+  } catch {
+    return null;
+  }
+  return (provider) =>
+    agent === null ||
+    provider.program !== agent.program ||
+    (typeof provider.profile === 'string' && provider.profile !== agent.profile);
+};
 import { ago, stamp } from './format.js';
 import { copyName, isShipped } from './layout.js';
 import { createCollectors } from './providers/index.js';
@@ -415,6 +456,7 @@ export default class AgentUsage extends View {
     const barWidth = Math.max(38, Math.min(220, width - 218));
     const view = {
       barWidth,
+      dim: dimmer(block.props),
       now,
       pending: this.pending,
       renew: (provider, cx) => this.renewLogin(provider, cx),
