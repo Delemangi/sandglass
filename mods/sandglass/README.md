@@ -59,9 +59,11 @@ The hide button in the panel's header hides it. The right end of the status
 bar holds one chip per card: its icon and lowest limit left ("15%", colored
 like the cards). When a provider has several cards, each chip adds a short
 name ("Red", "Pro", "Desktop") from its account row or plan, and an amber dot
-marks a card with a limit that runs out early. Hovering a chip shows the
-account and every limit with its reset; clicking the strip shows or hides the
-panel, and it stays when the panel is hidden. It sizes itself to its chips (at
+marks a card with a limit that runs out early. A card that only says what is
+wrong, such as an expired login, shows an amber "!" instead of a number, and
+a chip whose reading is over 20 minutes old is dimmed. Hovering a chip shows
+the account, which limit its number comes from, and every limit with its
+reset (or the card's message); clicking the strip shows or hides the panel, and it stays when the panel is hidden. It sizes itself to its chips (at
 most 560 px), dropping the healthiest when there is no room. **Add to layout**
 places it too, and "Add Sandglass status bar" in the palette adds it while the
 panel (or its dialog) is shown; on Herdr's own layouts it makes the personal

@@ -88,14 +88,25 @@ const hasReset = (w, now) => Boolean(w.resetsAt) && w.resetsAt <= now;
 
 // A card's limits with a reading that hasn't reset yet.
 export const liveWindows = (card, now) =>
-  card.windows.filter((w) => Number.isFinite(w.remaining) && !hasReset(w, now));
+  (card.windows ?? []).filter(
+    (w) => Number.isFinite(w.remaining) && !hasReset(w, now),
+  );
 
-export const tightest = (provider, now) => {
-  const lefts = (provider.windows ?? [])
-    .filter((w) => !hasReset(w, now))
-    .map((w) => w.remaining);
-  return lefts.length > 0 ? Math.min(...lefts) : null;
+// The limit with the least left, or null.
+export const lowestWindow = (windows) => {
+  let lowest = null;
+  for (const w of windows) {
+    if (!lowest || w.remaining < lowest.remaining) lowest = w;
+  }
+  return lowest;
 };
+
+// A card's live limit with the least left, or null.
+export const tightestWindow = (provider, now) =>
+  lowestWindow(liveWindows(provider, now));
+
+export const tightest = (provider, now) =>
+  tightestWindow(provider, now)?.remaining ?? null;
 
 // When a limit runs out if it keeps being used as fast as it has been since
 // the window began: ms from now, or null when it lasts until its reset (or

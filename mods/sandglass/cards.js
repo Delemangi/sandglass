@@ -5,7 +5,14 @@ import { div, svg } from 'gpui-kit';
 
 import { resetIn, stamp } from './format.js';
 import { usageUrlOf } from './providers/index.js';
-import { levelOf, pace, runsOutIn, tightest, unusedAtReset } from './state.js';
+import {
+  levelOf,
+  pace,
+  runsOutIn,
+  tightest,
+  tightestWindow,
+  unusedAtReset,
+} from './state.js';
 import {
   backLabel,
   iconTile,
@@ -46,8 +53,9 @@ const cardSpinner = (t) =>
     .tooltip('Refreshing');
 
 export const chip = (provider, t, now) => {
-  const left = tightest(provider, now);
-  if (left === null) return null;
+  const w = tightestWindow(provider, now);
+  if (!w) return null;
+  const left = w.remaining;
   const color = levelColor(left, t);
   const label = `${Math.round(left)}%`;
   return div()
@@ -62,7 +70,7 @@ export const chip = (provider, t, now) => {
     .text_color(color)
     .text_size(9.5)
     .font_semibold()
-    .tooltip(`Tightest limit: ${label} remaining`)
+    .tooltip(`Tightest limit: ${w.label}, ${label} left`)
     .child(label);
 };
 

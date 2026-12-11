@@ -1,7 +1,7 @@
 // The status-bar strip: which cards it shows, the number and short name on
 // each chip, and how many chips fit.
 import { DESKTOP_ID } from './providers/claude.js';
-import { liveWindows, sortProviders } from './state.js';
+import { liveWindows, lowestWindow, sortProviders } from './state.js';
 
 // A short name for a card on the strip, shown when its provider has several
 // cards: "Desktop" for the Claude app, the person on a shared team
@@ -53,22 +53,33 @@ const labelsFor = (providers) => {
   return (p) => labels.get(p.id) ?? null;
 };
 
+const hasReadings = (p) => (p.windows ?? []).length > 0;
+
+// A card that only says what is wrong (an expired login): its message.
+const alertOf = (p) =>
+  !hasReadings(p) && p.status === 'unavailable' && !p.stale && p.message
+    ? String(p.message)
+    : null;
+
 // What the panel shares with the status-bar strip: each card that has a
-// reading, in panel order, with only what the strip draws.
+// reading or says what is wrong, in panel order, with only what the strip
+// draws.
 export const stripCards = (providers, order = []) => {
   const shown = sortProviders(providers, order).filter(
-    (p) => (p.windows ?? []).length > 0,
+    (p) => hasReadings(p) || alertOf(p) !== null,
   );
   const labelOf = labelsFor(shown);
   return shown.map((p) => ({
     account: p.account ?? null,
+    alert: alertOf(p),
     icon: p.icon ?? null,
     id: p.id,
     label: labelOf(p),
     name: p.name,
     stale: Boolean(p.stale),
     tint: Boolean(p.tint),
-    windows: p.windows.map((w) => ({
+    updatedAt: p.updatedAt ?? null,
+    windows: (p.windows ?? []).map((w) => ({
       durationSec: w.durationSec ?? null,
       label: w.label,
       remaining: w.remaining,
@@ -84,17 +95,37 @@ const LONG = /month|week|\bwk\b/iu;
 // a weekly one with room left.
 const isLong = (w) => w.durationSec >= WEEK_SEC || LONG.test(w.label);
 
-// The number a chip shows: the card's lowest limit, or with `show: 'weekly'`
-// its lowest limit of a week or longer (the lowest of any when it has none).
-// Null when every limit has reset.
-
-export const chipValue = (card, show, now) => {
+// The limit a chip shows: the card's lowest, or with `show: 'weekly'` its
+// lowest of a week or longer (the lowest of any when it has none). Null when
+// every limit has reset.
+export const chipWindow = (card, show, now) => {
   const live = liveWindows(card, now);
-  const weekly = show === 'weekly' ? live.filter((w) => isLong(w)) : [];
-  const pool = weekly.length > 0 ? weekly : live;
-  return pool.length === 0
-    ? null
-    : Math.round(Math.min(...pool.map((w) => w.remaining)));
+  const long = show === 'weekly' ? live.filter((w) => isLong(w)) : [];
+  return lowestWindow(long.length > 0 ? long : live);
+};
+
+// A reading older than this is dimmed on the strip. Above the panel's
+// 5-minute poll plus Antigravity's 10-minute slow reads.
+export const STRIP_STALE_MS = 20 * 60 * 1_000;
+
+// What a chip draws: the limit its number comes from, or the card's alert;
+// null when there is neither (every limit has reset). `stale` when the card
+// is marked stale or its reading is old.
+export const chipFor = (card, show, now) => {
+  const w = chipWindow(card, show, now);
+  if (w) {
+    const old =
+      Boolean(card.updatedAt) && now - card.updatedAt > STRIP_STALE_MS;
+    return {
+      alert: null,
+      shown: w.label,
+      stale: Boolean(card.stale) || old,
+      value: Math.round(w.remaining),
+    };
+  }
+  return card.alert
+    ? { alert: card.alert, shown: null, stale: false, value: null }
+    : null;
 };
 
 // Rough width of a chip in px: icon, gap, label, "NN%", a run-out dot.
@@ -109,18 +140,21 @@ export const CHIP_GAP = 12;
 export const STRIP_PADDING = 20;
 
 // The chips that fit in `maxPx`, dropping the healthiest first and keeping
-// the panel's order; always at least the lowest one.
+// the panel's order; always at least the lowest one. An alert ("!") is
+// kept before any number.
 const stripWidth = (list) => {
   let sum = STRIP_PADDING + CHIP_GAP * Math.max(0, list.length - 1);
-  for (const c of list) sum += chipWidth(c.value, c.label, c.warn);
+  for (const c of list) sum += chipWidth(c.value ?? '!', c.label, c.warn);
   return sum;
 };
+
+const health = (c) => c.value ?? -1;
 
 export const fitChips = (chips, maxPx) => {
   let kept = chips;
   while (kept.length > 1 && stripWidth(kept) > maxPx) {
     let best = kept[0];
-    for (const c of kept) if (c.value > best.value) best = c;
+    for (const c of kept) if (health(c) > health(best)) best = c;
     kept = kept.filter((c) => c !== best);
   }
   return { chips: kept, width: stripWidth(kept) };
