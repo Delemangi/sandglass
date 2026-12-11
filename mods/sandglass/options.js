@@ -39,6 +39,11 @@ export const stripShow = (shown, prefs) =>
 export const cardName = (card) =>
   card.account ? `${card.name} · ${card.account}` : card.name;
 
+const byName = (a, b) => {
+  if (a.name < b.name) return -1;
+  return a.name > b.name ? 1 : 0;
+};
+
 // What the page offers to hide: each provider (all its cards), then each
 // card that is not a provider's only one, then the cards hidden here that
 // no longer show. `locked` ones are hidden by the props.
@@ -55,9 +60,7 @@ export const hideChoices = ({ cards = [], kinds = [], prefs, props }) => {
       locked: fixed.has(id),
     });
   };
-  const programOf = new Map(kinds.map((kind) => [kind.name, kind.program]));
-  const names = kinds.map((kind) => kind.name).toSorted();
-  for (const name of names) add(programOf.get(name), name);
+  for (const kind of kinds.toSorted(byName)) add(kind.program, kind.name);
   const programs = new Set(kinds.flatMap((kind) => [kind.id, kind.program]));
   for (const card of cards) {
     if (!programs.has(card.id)) add(card.id, cardName(card));
