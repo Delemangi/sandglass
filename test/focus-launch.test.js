@@ -1,0 +1,169 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { moved } from '../mods/sandglass/drag.js';
+import {
+  dimmingOn,
+  focusedAgent,
+  isDimmed,
+  NO_TERMINAL,
+} from '../mods/sandglass/focus.js';
+import { launchCommand, wantsLaunch } from '../mods/sandglass/launch.js';
+import { sortProviders } from '../mods/sandglass/state.js';
+
+const term = (address, key, labels = {}) => ({
+  address,
+  labels,
+  program: { agent: key !== 'shell', key },
+});
+
+test('focusedAgent reads the focused terminal and its profile label', () => {
+  const terminals = [
+    term('t1', 'claude'),
+    term('t2', 'claude', { 'sandglass.profile': '.claude-work' }),
+    term('t3', 'shell'),
+  ];
+  assert.deepEqual(focusedAgent({ terminal: 't1' }, terminals), {
+    profile: '.claude',
+    program: 'claude',
+  });
+  assert.deepEqual(focusedAgent({ shown: 't2', terminal: 't1' }, terminals), {
+    profile: '.claude-work',
+    program: 'claude',
+  });
+  assert.equal(focusedAgent({ terminal: 't3' }, terminals), null);
+  assert.equal(focusedAgent({ terminal: null }, terminals), NO_TERMINAL);
+  assert.equal(focusedAgent(null, terminals), NO_TERMINAL);
+});
+
+test('isDimmed keeps the focused agent and its login lit', () => {
+  const agent = { profile: '.claude', program: 'claude' };
+  assert.equal(
+    isDimmed({ profile: '.claude', program: 'claude' }, agent),
+    false,
+  );
+  assert.equal(
+    isDimmed({ profile: '.claude-2', program: 'claude' }, agent),
+    true,
+  );
+  assert.equal(isDimmed({ program: 'codex' }, agent), true);
+  // A card without a profile is lit for any login of its program.
+  assert.equal(isDimmed({ program: 'claude' }, agent), false);
+  assert.equal(isDimmed({ program: 'claude' }, null), true);
+});
+
+test('dimmingOn is off unless the props or the toggle turn it on', () => {
+  assert.equal(dimmingOn(null, { focus: false }), false);
+  assert.equal(dimmingOn(null, { focus: true }), true);
+  assert.equal(dimmingOn({ focus: false }, { focus: true }), false);
+  assert.equal(dimmingOn({ focus: true }, { focus: false }), true);
+});
+
+const agents = [
+  { installed: true, key: 'claude', run: ['claude'] },
+  { installed: false, key: 'codex', run: ['codex'] },
+];
+
+test('wantsLaunch is ctrl- or cmd-click', () => {
+  assert.equal(wantsLaunch({ modifiers: { control: true } }), true);
+  assert.equal(wantsLaunch({ modifiers: { platform: true } }), true);
+  assert.equal(wantsLaunch({ modifiers: {} }), false);
+  assert.equal(wantsLaunch(null), false);
+});
+
+test("launchCommand runs Herdr's agent in the focused folder", () => {
+  const claude = { profile: '.claude', program: 'claude' };
+  assert.deepEqual(
+    launchCommand(claude, { agents, cwd: 'E:/work', platform: 'windows' }),
+    { argv: ['claude'], folder: 'E:/work' },
+  );
+  // Not installed here, and no props entry: nothing to run.
+  assert.equal(
+    launchCommand({ program: 'codex' }, { agents, platform: 'windows' }),
+    null,
+  );
+  assert.equal(
+    launchCommand(
+      { launch: false, program: 'claude' },
+      { agents, platform: 'macos' },
+    ),
+    null,
+  );
+});
+
+test('launchCommand gives another login folder its variable, except on Windows', () => {
+  const work = {
+    configDir: '/Users/me/.claude-work',
+    profile: '.claude-work',
+    program: 'claude',
+  };
+  assert.deepEqual(launchCommand(work, { agents, platform: 'macos' }).argv, [
+    '/usr/bin/env',
+    'CLAUDE_CONFIG_DIR=/Users/me/.claude-work',
+    'claude',
+  ]);
+  assert.equal(launchCommand(work, { agents, platform: 'windows' }), null);
+  const props = { launch: { 'claude:.claude-work': ['claude-work', '{cwd}'] } };
+  assert.deepEqual(
+    launchCommand(work, { agents, cwd: 'D:/x', platform: 'windows', props })
+      .argv,
+    ['claude-work', 'D:/x'],
+  );
+});
+
+test('launchCommand runs a WSL card inside its distribution', () => {
+  const codex = {
+    configDir: '//wsl.localhost/Ubuntu/home/me/.codex-2',
+    profile: '.codex-2',
+    program: 'codex',
+    wsl: 'Ubuntu',
+  };
+  const { argv } = launchCommand(codex, {
+    agents,
+    cwd: 'E:/work',
+    platform: 'windows',
+  });
+  assert.deepEqual(argv.slice(0, 5), [
+    'wsl.exe',
+    '-d',
+    'Ubuntu',
+    '--cd',
+    '/mnt/e/work',
+  ]);
+  assert.deepEqual(argv.slice(-3), [
+    '/usr/bin/env',
+    'CODEX_HOME=/home/me/.codex-2',
+    'codex',
+  ]);
+  const props = { launch: { 'codex:wsl': ['my-codex'] } };
+  assert.deepEqual(
+    launchCommand(codex, { agents, platform: 'windows', props }).argv,
+    ['my-codex'],
+  );
+});
+
+test('moved puts a card where another one is', () => {
+  assert.deepEqual(moved(['a', 'b', 'c'], 'a', 'c'), ['b', 'c', 'a']);
+  assert.deepEqual(moved(['a', 'b', 'c'], 'c', 'a'), ['c', 'a', 'b']);
+  assert.equal(moved(['a', 'b'], 'a', 'a'), null);
+  assert.equal(moved(['a', 'b'], 'a', 'x'), null);
+});
+
+const card = (id, name, status = 'ok') => ({ id, name, status, windows: [] });
+
+test('sortProviders follows the dragged order, new cards by name, attention last', () => {
+  const cards = [
+    card('codex', 'Codex'),
+    card('claude', 'Claude'),
+    card('copilot', 'Copilot'),
+    card('cursor', 'Cursor', 'unavailable'),
+  ];
+  assert.deepEqual(
+    sortProviders(cards, ['codex', 'cursor']).map((c) => c.id),
+    ['codex', 'claude', 'copilot', 'cursor'],
+  );
+  assert.deepEqual(
+    sortProviders(cards).map((c) => c.id),
+    ['claude', 'codex', 'copilot', 'cursor'],
+  );
+});

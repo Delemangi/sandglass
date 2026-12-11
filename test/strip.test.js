@@ -217,3 +217,25 @@ test('fitChips keeps an alert over any number', () => {
     ['b'],
   );
 });
+
+test('stripCards names a WSL card WSL, and two of them by their folders', () => {
+  const one = stripCards([
+    stripCard('claude', 'claude', 'CC Red · Red'),
+    {
+      ...stripCard('claude-wsl-ubuntu', 'claude', 'WSL · Acme'),
+      wsl: 'Ubuntu',
+    },
+  ]);
+  assert.deepEqual(
+    one.map((c) => c.label),
+    ['Red', 'WSL'],
+  );
+  const two = stripCards([
+    { ...stripCard('a', 'claude', 'WSL · .claude-work'), wsl: 'Ubuntu' },
+    { ...stripCard('b', 'claude', 'WSL · .claude'), wsl: 'Ubuntu' },
+  ]);
+  assert.deepEqual(
+    two.map((c) => c.label),
+    ['work', 'claude'],
+  );
+});

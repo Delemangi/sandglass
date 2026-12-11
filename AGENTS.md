@@ -7,15 +7,16 @@ behavior and `mods/sandglass/README.md` for provider details.
 
 - `main.js` and every module it imports (`actions.js`, `cards.js`,
   `widgets.js`, `state.js`, `strip.js`, `providers/`, `context.js`,
-  `parse.js`, `format.js`, `layout.js`) run in Herdr's QuickJS runtime,
+  `parse.js`, `format.js`, `layout.js`, `wsl.js`, `launch.js`, `focus.js`,
+  `drag.js`, `prefs.js`) run in Herdr's QuickJS runtime,
   not Node. There is no `Temporal`, `Intl`,
   `AbortSignal`, `structuredClone` or `node:*` module there. `toSorted`,
   `replaceAll`, `Object.groupBy`, `fetch` and `localStorage` are available.
 - `herdr`, `gpui-kit` and `gpui-base` are provided by Herdr at runtime. The
   authoritative API is the `herdr.d.ts` shipped with the installed app.
 - `opencode-usage.js`, `antigravity-tier.js` (with `go-keyring.js`),
-  `claude-desktop-usage.js` (with `desktop-login.js`) and `run-hidden.js`
-  run under Node 24+;
+  `claude-desktop-usage.js` (with `desktop-login.js`), `find-profiles.js`,
+  `find-wsl.js` and `run-hidden.js` run under Node 24+;
   `antigravity-tier.ps1` and `cursor-usage.ps1` run under Windows
   PowerShell 5.1.
 - `mods/sandglass/package.json` marks the helpers as ES modules once the
@@ -30,8 +31,11 @@ behavior and `mods/sandglass/README.md` for provider details.
 - A login is renewed only by its own CLI, on the person's click (Claude's
   Refresh link runs `claude -p` once); never in the background.
 - Do not poll Claude's usage endpoint harder; keep the 429 cooldown.
+- Never start a stopped WSL distribution: read only the ones `find-wsl.js`
+  lists as running.
 - Keep `parse.js`, `state.js`, `strip.js`, `format.js`, `context.js`,
-  `providers/` and `layout.js` free of Herdr imports so the Node tests in
+  `providers/`, `layout.js`, `wsl.js`, `launch.js`, `focus.js` and `drag.js`
+  free of Herdr imports so the Node tests in
   `test/` can load them. Machine access goes through the `host` object passed
   to `createCollectors`.
 

@@ -5,6 +5,7 @@ import {
   checking,
   closeOverlay,
   exec,
+  focused,
   props as herdrProps,
   settings as herdrSettings,
   home,
@@ -13,6 +14,7 @@ import {
   run,
   setShared,
   shared,
+  terminals,
   theme,
   window,
 } from 'herdr';
@@ -22,15 +24,21 @@ import {
   BUTTON_ID,
   dockedId,
   isHidden,
+  launchAgent,
   listenForCommands,
   nameBlock,
+  openUrl,
   shownLayout,
   togglePanel,
 } from './actions.js';
 import { card, compactRow, emptyBody, SPINNER_ICON } from './cards.js';
+import { CardDrag, moved } from './drag.js';
+import { dimmingOn, focusedAgent, isDimmed, NO_TERMINAL } from './focus.js';
 import { ago, stamp } from './format.js';
+import { wantsLaunch } from './launch.js';
 import { copyName, isShipped } from './layout.js';
-import { createCollectors } from './providers/index.js';
+import { prefs, setPrefs } from './prefs.js';
+import { createCollectors, usageUrlOf } from './providers/index.js';
 import {
   cachedProviders,
   isStale,
@@ -83,7 +91,7 @@ export default class AgentUsage extends View {
           .p(10)
           .gap(9)
           .overflow_y_scrollbar()
-          .children(sortProviders(this.providers).map((p) => card(p, view)));
+          .children(this.listItems(view, card));
   }
 
   compact(view) {
@@ -94,7 +102,22 @@ export default class AgentUsage extends View {
       .p(8)
       .gap(3)
       .overflow_y_scrollbar()
-      .children(sortProviders(this.providers).map((p) => compactRow(p, view)));
+      .children(this.listItems(view, compactRow));
+  }
+
+  // Whether a card dims: focus dimming is on and the focused terminal runs
+  // another agent (focus.js).
+  dimmer() {
+    if (!dimmingOn(block.props, prefs())) return null;
+    let agent;
+    try {
+      agent = focusedAgent(focused(), terminals());
+    } catch {
+      return null;
+    }
+    if (agent === NO_TERMINAL) agent = this.lastAgent;
+    else this.lastAgent = agent;
+    return (provider) => isDimmed(provider, agent);
   }
 
   // One add at a time; a failure replaces the notice's text.
@@ -260,6 +283,29 @@ export default class AgentUsage extends View {
     return this.at ? ago(this.at, now) : 'waiting';
   }
 
+  // The card being dragged, drawn above everything else, or null.
+  heldCard(view, narrow) {
+    const id = this.drag.held();
+    const provider = this.providers.find((p) => p.id === id);
+    const top = this.drag.top();
+    const { root, size } = this.drag;
+    if (!provider || top === null) return null;
+    const z = view.zoom;
+    return div()
+      .absolute()
+      .top((top - root.top) / z)
+      .left((size.left - root.left) / z)
+      .w(size.w / z)
+      .shadow_2xl()
+      .child(
+        (narrow ? compactRow : card)(provider, {
+          ...view,
+          dragging: id,
+          note: null,
+        }),
+      );
+  }
+
   // Hides the docked panel (the shortcut or "Toggle Sandglass" brings it
   // back), or closes the dialog.
   hideButton(t, blockId) {
@@ -308,6 +354,14 @@ export default class AgentUsage extends View {
     }
     this.width = 300;
     this.providers = [];
+    // Dragging a card onto another reorders the cards (drag.js).
+    this.drag = new CardDrag({
+      ids: () => this.orderedIds(),
+      reorder: (from, to, later) => this.moveCard(from, to, later),
+    });
+    // The agent the focused terminal ran last, for focus dimming while the
+    // focus is on no terminal.
+    this.lastAgent = null;
     this.at = 0;
     this.loading = false;
     this.docking = false;
@@ -328,6 +382,21 @@ export default class AgentUsage extends View {
     cx.timer.every(POLL_MS, (later) => this.refresh(later));
   }
 
+  // The cards in order; the held one leaves a gap of its height, as it is
+  // drawn above the others (heldCard).
+  listItems(view, render) {
+    const held = this.drag.held();
+    return sortProviders(this.providers, prefs().order).map((p) =>
+      p.id === held
+        ? div()
+            .id(`usage-slot-${p.id}`)
+            .flex_none()
+            .h((this.drag.size?.h ?? 0) / view.zoom)
+            .on_window_mouse_move((event) => this.drag.note(p.id, event))
+        : render(p, view),
+    );
+  }
+
   loadCache() {
     try {
       const raw = localStorage.getItem(CACHE_KEY);
@@ -341,9 +410,22 @@ export default class AgentUsage extends View {
     }
   }
 
+  // Moves the card `from` to where the card `to` is, and keeps that order.
+  moveCard(from, to, cx) {
+    const ids = moved(this.orderedIds(), from, to);
+    if (!ids) return;
+    setPrefs({ order: ids });
+    this.publishStrip();
+    cx.notify();
+  }
+
+  orderedIds() {
+    return sortProviders(this.providers, prefs().order).map((p) => p.id);
+  }
+
   // Shares the cards with the status-bar strip when they changed.
   publishStrip() {
-    const next = stripCards(this.providers);
+    const next = stripCards(this.providers, prefs().order);
     // A copy with nothing read yet (a fresh dialog) leaves the last cards.
     const same =
       JSON.stringify(next) === JSON.stringify(shared(STRIP_KEY) ?? null);
@@ -362,7 +444,11 @@ export default class AgentUsage extends View {
       // Providers that read nothing; handled once every provider answered.
       const empty = [];
       try {
-        const { providers: list, removed } = await collectors.collectAll({
+        const {
+          hidden,
+          providers: list,
+          removed,
+        } = await collectors.collectAll({
           onResult: (program, cards) => {
             this.pending.delete(program);
             if (cards.length > 0) {
@@ -384,8 +470,13 @@ export default class AgentUsage extends View {
         });
         const now = Date.now();
         if (slow) this.slowAt = now;
+        // A program missing on Windows takes its Windows cards; its WSL
+        // cards go stale like any other unread card.
         this.providers = this.providers.filter(
-          (p) => !removed.includes(p.id) && !removed.includes(p.program),
+          (p) =>
+            !hidden.includes(p.id) &&
+            !hidden.includes(p.program) &&
+            (Boolean(p.wsl) || !removed.includes(p.program)),
         );
         // An empty refresh (offline, files mid-write) keeps the last cards.
         if (list.length > 0) {
@@ -422,17 +513,35 @@ export default class AgentUsage extends View {
     const barWidth = Math.max(38, Math.min(220, width - 218));
     const view = {
       barWidth,
+      dim: this.dimmer(),
+      dragging: this.drag.drag?.lifted ? this.drag.drag.id : null,
+      note: (id, event) => this.drag.note(id, event),
       now,
+      // A plain click opens the usage page; ctrl-click (cmd-click on macOS)
+      // opens the agent in a new tab. The release that ends a drag is none.
+      open: (provider, event) => {
+        if (this.drag.swallowClick()) return;
+        if (wantsLaunch(event)) void launchAgent(provider, block.props);
+        else if (usageUrlOf(provider.id)) void openUrl(usageUrlOf(provider.id));
+      },
       pending: this.pending,
+      press: (provider, event, cx) => this.drag.press(provider.id, event, cx),
+      release: (cx) => this.drag.release(cx),
       renew: (provider, cx) => this.renewLogin(provider, cx),
       renewing: this.renewing,
       t,
+      zoom: Number(herdrSettings()?.zoom) || 1,
     };
+    const held = this.heldCard(view, narrow);
+    // A release anywhere in the panel ends a drag; the order stays as shown.
     return vFlex()
       .id('sandglass-root')
       .size_full()
       .min_h(0)
+      .relative()
       .bg(t.chrome)
+      .on_mouse_up('left', (_event, cx) => this.drag.release(cx))
+      .on_window_mouse_move((event, cx) => this.drag.move(event, cx))
       .on_size_change((size, later) => {
         // Reported in window px; the layout is in px before the zoom.
         const zoom = Number(herdrSettings()?.zoom) || 1;
@@ -447,7 +556,8 @@ export default class AgentUsage extends View {
       .child(this.header(t, now, blockId))
       .when(!narrow && blockId === null, (el) => el.child(this.dockNotice(t)))
       .child(narrow ? this.compact(view) : this.body(view))
-      .child(this.footer(t, now, narrow));
+      .child(this.footer(t, now, narrow))
+      .when(held !== null, (el) => el.child(held));
   }
 
   // Has Claude Code renew the card's login, then reads usage again.
@@ -459,7 +569,7 @@ export default class AgentUsage extends View {
     cx.spawn(async (later) => {
       let renewed = false;
       try {
-        renewed = await collectors.renewClaude(provider.renew?.dir ?? '');
+        renewed = await collectors.renewClaude(provider.renew ?? {});
       } catch {
         // Reported as not renewed.
       }

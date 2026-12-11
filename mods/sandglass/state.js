@@ -179,15 +179,24 @@ const needsAttention = (provider) =>
 
 // Plain code-point order: Herdr's QuickJS runtime has no Intl.
 const byName = (a, b) => {
-  const rank = needsAttention(a) - needsAttention(b);
-  if (rank !== 0) return rank;
   const left = sortKey(a);
   const right = sortKey(b);
   if (left < right) return -1;
   return left > right ? 1 : 0;
 };
 
-export const sortProviders = (providers) => providers.toSorted(byName);
+// Card order: cards that need attention last; then the ids in `order` (the
+// order dragged into place), in that order; then any other card by name.
+export const sortProviders = (providers, order = []) => {
+  const rank = new Map(order.map((id, i) => [id, i]));
+  const place = (p) => rank.get(p.id) ?? Infinity;
+  return providers.toSorted((a, b) => {
+    const attention = needsAttention(a) - needsAttention(b);
+    if (attention !== 0) return attention;
+    if (place(a) !== place(b)) return place(a) < place(b) ? -1 : 1;
+    return byName(a, b);
+  });
+};
 
 export const cachedProviders = (cached) =>
   Array.isArray(cached?.providers)

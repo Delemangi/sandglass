@@ -1,0 +1,77 @@
+// Card launch: ctrl-click (cmd-click on macOS) on a card opens a new tab in
+// the focused terminal's folder, running that card's agent. Free of Herdr
+// imports, so the Node tests can load it; actions.js opens the tab.
+//
+// A card runs the agent Herdr's new-tab menu knows for its program. Another
+// login folder runs it with the folder in the CLI's variable (on macOS,
+// Linux and in WSL), and a WSL card runs it inside its distribution. A
+// layout block's props can add or replace commands, keyed `<program>`,
+// `<program>:<folder>` or `<program>:wsl`:
+//   "launch": {
+//     "claude:.claude-work": ["claude-work"],
+//     "codex:wsl": ["wsl.exe", "--cd", "{cwd}", "-e", "bash", "-lic", "codex"]
+//   }
+// `{cwd}` becomes the focused terminal's folder (`~` when there is none).
+import { wslArgs } from './wsl.js';
+
+const CWD = '{cwd}';
+// Where each CLI takes another login folder from.
+const CONFIG_VARIABLES = { claude: 'CLAUDE_CONFIG_DIR', codex: 'CODEX_HOME' };
+
+const isArgv = (value) =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.every((part) => typeof part === 'string');
+
+// Whether a click should open the agent rather than the usage page.
+export const wantsLaunch = (event) =>
+  Boolean(event?.modifiers?.control || event?.modifiers?.platform);
+
+// The agent's own command: from the props, or Herdr's. Herdr's is used for
+// a WSL card even when the CLI isn't installed on Windows.
+const agentArgv = (provider, { agents, table }) => {
+  if (isArgv(table[provider.program])) return table[provider.program];
+  const agent = (agents ?? []).find((a) => a.key === provider.program);
+  if (!isArgv(agent?.run)) return null;
+  return provider.wsl || agent.installed ? agent.run : null;
+};
+
+// The command for a card that isn't in the props: Herdr's agent, given its
+// login folder when it isn't the default one, inside WSL for a WSL card.
+const defaultArgv = (provider, { agents, cwd, platform, table }) => {
+  const argv = agentArgv(provider, { agents, table });
+  if (!argv) return null;
+  const variable = CONFIG_VARIABLES[provider.program];
+  const folder = provider.configDir ?? null;
+  if (folder && !variable) return null;
+  const env = folder ? ['/usr/bin/env', `${variable}=${folder}`] : [];
+  if (provider.wsl) {
+    return ['wsl.exe', ...wslArgs(provider.wsl, [...env, ...argv], cwd)];
+  }
+  // Windows has no `env`; another login folder needs a props entry there.
+  return folder && platform === 'windows' ? null : [...env, ...argv];
+};
+
+// `{ argv, folder }` for the new tab, or null when the card has no command.
+export const launchCommand = (
+  provider,
+  { agents, cwd = null, platform, props },
+) => {
+  if (provider.launch === false) return null;
+  const table = props?.launch ?? {};
+  const profile =
+    typeof provider.profile === 'string' ? provider.profile : null;
+  const own = [
+    profile && `${provider.program}:${profile}`,
+    provider.wsl && `${provider.program}:wsl`,
+  ]
+    .filter(Boolean)
+    .map((key) => table[key])
+    .find((entry) => isArgv(entry));
+  const argv = own ?? defaultArgv(provider, { agents, cwd, platform, table });
+  if (!argv) return null;
+  return {
+    argv: argv.map((part) => (part === CWD ? (cwd ?? '~') : part)),
+    folder: cwd,
+  };
+};

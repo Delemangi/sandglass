@@ -1,3 +1,5 @@
+import { sha256Hex } from './sha256.js';
+
 // host = { appHome, exec, fetch, home, knownAgents?, now, platform,
 //   readTextFile, settings? }
 const MOD_DIR = 'mods/sandglass';
@@ -10,8 +12,12 @@ const isAuthError = (error) => error?.status === 401 || error?.status === 403;
 const reason = (error) =>
   error?.status ? `HTTP ${error.status}` : 'network error';
 
-const joinPath = (...parts) =>
-  parts.filter(Boolean).join('/').replaceAll(REPEATED_SLASHES, '/');
+// Keeps a leading `//`, as in `//wsl.localhost/Ubuntu/home/me`.
+const joinPath = (...parts) => {
+  const path = parts.filter(Boolean).join('/');
+  const unc = path.startsWith('//') ? '/' : '';
+  return unc + path.replaceAll(REPEATED_SLASHES, '/');
+};
 
 const trimSlashes = (text) => {
   let end = text.length;
@@ -39,7 +45,7 @@ const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
 // The layout block's props, checked:
 //   { claude: [{ dir, label? }], codex: [{ dir, label? }],
-//     hide: ["cursor", "claude-3"] }
+//     hide: ["cursor", "claude-3"], wsl: false }
 const profileList = (value) =>
   (Array.isArray(value) ? value : [])
     .filter((entry) => isText(entry?.dir))
@@ -52,11 +58,18 @@ export const readSettings = (props) => ({
   claude: profileList(props?.claude),
   codex: profileList(props?.codex),
   hide: new Set((Array.isArray(props?.hide) ? props.hide : []).filter(isText)),
+  // Logins inside running WSL distributions are read unless this is false.
+  wsl: props?.wsl !== false,
 });
 
 export { isAuthError };
 
-export const createContext = (host) => {
+// `used` is shared by the contexts of one collector (Windows and each WSL
+// home): `used.seen` holds the SHA-256 of each token used in the current
+// refresh, in memory only, so one login copied to several places is asked
+// once.
+export const createContext = (host, used = null) => {
+  const claims = used ?? { seen: null };
   const cooling = new Map();
   // Per provider, where the last accepted login came from (a file path or a
   // command), never the token itself.
@@ -120,6 +133,15 @@ export const createContext = (host) => {
   };
 
   return {
+    // Whether `token` is still free this refresh; takes it when it is.
+    claim: (token) => {
+      if (!token || !claims.seen) return true;
+      const hash = sha256Hex(String(token));
+      if (claims.seen.has(hash)) return false;
+      claims.seen.add(hash);
+      return true;
+    },
+
     cool,
 
     expand,

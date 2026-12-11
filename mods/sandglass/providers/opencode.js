@@ -1,5 +1,5 @@
 import { parseJsonReply, parseOpenCode } from '../parse.js';
-import { nodeCommands } from './shared.js';
+import { runHelper } from './shared.js';
 
 export const provider = {
   icon: 'icons/opencode.svg',
@@ -12,11 +12,9 @@ export const provider = {
 
 const collectOpenCode = async (ctx) => {
   if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
-  const result = await ctx.runFirst(
-    nodeCommands(ctx),
-    [ctx.helper('opencode-usage.js')],
-    { timeout: 30_000 },
-  );
+  const result = await runHelper(ctx, ['opencode-usage.js'], {
+    timeout: 30_000,
+  });
   // Exit code 2: no OpenCode login on this machine.
   if (!result || result.code === 2) return null;
   if (result.code !== 0) {

@@ -10,17 +10,30 @@ import { liveWindows, lowestWindow, sortProviders } from './state.js';
 // account's first word, then to the card's id.
 const LABEL_MAX = 10;
 const WORD_END = /[\s.@+]/u;
+const LEADING_DOTS = /^\.+/u;
 const firstWord = (text) => {
   const trimmed = String(text).trim();
   const end = trimmed.search(WORD_END);
   return end === -1 ? trimmed : trimmed.slice(0, end);
 };
 
+// A login folder's name as a label: ".claude-work" → "work".
+const folderWord = (text, program) => {
+  const name = String(text).trim();
+  if (!name.startsWith('.')) return firstWord(name);
+  const bare = name.replace(LEADING_DOTS, '');
+  return bare.startsWith(`${program}-`)
+    ? bare.slice(String(program).length + 1)
+    : bare;
+};
+
 export const chipLabel = (card) => {
   const account = String(card.account ?? '');
   if (card.id === DESKTOP_ID) return 'Desktop';
   const parts = account.split(' · ');
-  if (parts.length > 1) return firstWord(parts.at(-1)).slice(0, LABEL_MAX);
+  if (parts.length > 1) {
+    return folderWord(parts.at(-1), card.program).slice(0, LABEL_MAX);
+  }
   if (account.includes('@') && card.plan) {
     return firstWord(card.plan).slice(0, LABEL_MAX);
   }
@@ -29,11 +42,17 @@ export const chipLabel = (card) => {
 
 const accountWord = (card) => {
   const account = String(card.account ?? '');
-  return firstWord(account.split(' · ').at(-1)).slice(0, LABEL_MAX) || null;
+  return (
+    folderWord(account.split(' · ').at(-1), card.program).slice(0, LABEL_MAX) ||
+    null
+  );
 };
 
+// "WSL" for a card read inside WSL, beside its Windows ones.
+const wslFirst = (card) => (card.wsl ? 'WSL' : chipLabel(card));
+
 // Each card's name on the strip, by id; none for a provider with one card.
-const NAMERS = [chipLabel, accountWord, (p) => p.id];
+const NAMERS = [wslFirst, chipLabel, accountWord, (p) => p.id];
 
 const labelsFor = (providers) => {
   const labels = new Map();
@@ -64,8 +83,8 @@ const alertOf = (p) =>
 // What the panel shares with the status-bar strip: each card that has a
 // reading or says what is wrong, in panel order, with only what the strip
 // draws.
-export const stripCards = (providers) => {
-  const shown = sortProviders(providers).filter(
+export const stripCards = (providers, order = []) => {
+  const shown = sortProviders(providers, order).filter(
     (p) => hasReadings(p) || alertOf(p) !== null,
   );
   const labelOf = labelsFor(shown);

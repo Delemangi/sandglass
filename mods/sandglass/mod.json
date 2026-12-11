@@ -19,6 +19,16 @@
       "title": "Add Sandglass status bar",
       "command": "sandglass.add-button",
       "words": "status bar button chips limits usage"
+    },
+    {
+      "title": "Toggle Sandglass focus dimming",
+      "command": "sandglass.toggle-focus",
+      "words": "dim cards focused agent terminal"
+    },
+    {
+      "title": "Reset Sandglass card order",
+      "command": "sandglass.reset-order",
+      "words": "order sort cards drag reorder"
     }
   ],
   "overlay": { "kind": "dialog", "width": 380, "height": 640 }
