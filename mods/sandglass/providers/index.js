@@ -22,6 +22,9 @@ const QUICK = [claude, codex, copilot, cursor, opencode];
 const SLOW = [antigravity];
 const ALL = [...QUICK, ...SLOW];
 
+// Every provider, for the settings page.
+export const providerKinds = ALL.map(({ provider }) => provider);
+
 // A collector that throws is treated like one with nothing to show.
 const settle = async (job) => {
   try {

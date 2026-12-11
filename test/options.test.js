@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  applyPrefs,
+  hideChoices,
+  isFixed,
+  normalizePrefs,
+  stripShow,
+  toggleHidden,
+} from '../mods/sandglass/options.js';
+
+const kinds = [
+  { id: 'codex', name: 'Codex', program: 'codex' },
+  { id: 'claude', name: 'Claude', program: 'claude' },
+  { id: 'opencode-go', name: 'OpenCode Go', program: 'opencode' },
+];
+
+test('normalizePrefs: dimming off, WSL on and the lowest numbers by default', () => {
+  const prefs = normalizePrefs(null);
+  assert.equal(prefs.focus, false);
+  assert.equal(prefs.wsl, true);
+  assert.equal(prefs.show, 'lowest');
+  assert.deepEqual(prefs.hide, []);
+  assert.deepEqual(prefs.order, []);
+  const odd = normalizePrefs({
+    hide: ['a', 'a', '', 3],
+    names: { a: 'A', b: 4 },
+  });
+  assert.deepEqual(odd.hide, ['a']);
+  assert.deepEqual(odd.names, { a: 'A' });
+});
+
+test('applyPrefs: the props win, hidden cards add up', () => {
+  const prefs = normalizePrefs({ hide: ['codex'], wsl: false });
+  assert.deepEqual(applyPrefs(null, prefs), { hide: ['codex'], wsl: false });
+  const props = { claude: ['~/.claude-2'], hide: ['cursor'], wsl: true };
+  assert.deepEqual(applyPrefs(props, prefs), {
+    ...props,
+    hide: ['cursor', 'codex'],
+    wsl: true,
+  });
+  assert.equal(isFixed(props, 'wsl'), true);
+  assert.equal(isFixed(props, 'focus'), false);
+});
+
+test("stripShow: the strip's own prop, else the page's choice", () => {
+  const weekly = normalizePrefs({ show: 'weekly' });
+  assert.equal(stripShow(null, weekly), 'weekly');
+  assert.equal(stripShow('lowest', weekly), 'lowest');
+  assert.equal(stripShow('nonsense', normalizePrefs({})), 'lowest');
+});
+
+test('hideChoices: providers by name, then other cards, then hidden ones', () => {
+  const cards = [
+    { account: 'me@x.com', id: 'claude', name: 'Claude', program: 'claude' },
+    { account: 'Work', id: 'claude-2', name: 'Claude', program: 'claude' },
+  ];
+  const prefs = normalizePrefs({
+    hide: ['claude-3'],
+    names: { 'claude-3': 'Claude · Old' },
+  });
+  const choices = hideChoices({
+    cards,
+    kinds,
+    prefs,
+    props: { hide: ['codex'] },
+  });
+  assert.deepEqual(
+    choices.map(({ hidden, label, locked }) => [label, hidden, locked]),
+    [
+      ['Claude', false, false],
+      ['Codex', true, true],
+      ['OpenCode Go', false, false],
+      ['Claude · Work', false, false],
+      ['Claude · Old', true, false],
+    ],
+  );
+  assert.equal(choices[2].id, 'opencode');
+});
+
+test('toggleHidden hides a choice with its name, and shows it again', () => {
+  const choice = { id: 'claude-2', label: 'Claude · Work' };
+  const hidden = toggleHidden(normalizePrefs({}), choice);
+  assert.deepEqual(hidden, {
+    hide: ['claude-2'],
+    names: { 'claude-2': 'Claude · Work' },
+  });
+  assert.deepEqual(toggleHidden(normalizePrefs(hidden), choice), {
+    hide: [],
+    names: {},
+  });
+});
