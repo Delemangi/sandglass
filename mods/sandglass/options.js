@@ -1,0 +1,81 @@
+// The choices the settings page keeps (prefs.js stores them in Herdr's
+// shared values), and how they meet the layout's props: a value the props
+// set wins, and the page shows it as set in the layout. Free of Herdr
+// imports, so the Node tests can load it.
+
+const isText = (value) => typeof value === 'string' && value.trim() !== '';
+const textList = (value) => (Array.isArray(value) ? value.filter(isText) : []);
+
+export const normalizePrefs = (value) => ({
+  focus: value?.focus === true,
+  // The cards hidden here, by card id or program, with their names so a
+  // hidden card can still be shown by name.
+  hide: [...new Set(textList(value?.hide))],
+  names: Object.fromEntries(
+    Object.entries(value?.names ?? {}).filter(([, name]) => isText(name)),
+  ),
+  order: textList(value?.order),
+  show: value?.show === 'weekly' ? 'weekly' : 'lowest',
+  toggledAt: Number.isFinite(value?.toggledAt) ? value.toggledAt : 0,
+  wsl: value?.wsl !== false,
+});
+
+// The props the collectors read (readSettings in context.js), with the
+// page's choices where the props are silent: its hidden cards join the
+// props' ones, and its WSL switch counts unless the props set `wsl`.
+export const applyPrefs = (props, prefs) => ({
+  ...props,
+  hide: [...new Set([...textList(props?.hide), ...prefs.hide])],
+  wsl: typeof props?.wsl === 'boolean' ? props.wsl : prefs.wsl,
+});
+
+// Whether the props fix a switch, so the page can't change it.
+export const isFixed = (props, key) => typeof props?.[key] === 'boolean';
+
+// The status-bar strip's numbers: its own `show` prop, else the page's.
+export const stripShow = (shown, prefs) =>
+  shown === 'weekly' || shown === 'lowest' ? shown : prefs.show;
+
+export const cardName = (card) =>
+  card.account ? `${card.name} · ${card.account}` : card.name;
+
+// What the page offers to hide: each provider (all its cards), then each
+// card that is not a provider's only one, then the cards hidden here that
+// no longer show. `locked` ones are hidden by the props.
+export const hideChoices = ({ cards = [], kinds = [], prefs, props }) => {
+  const fixed = new Set(textList(props?.hide));
+  const chosen = new Set(prefs.hide);
+  const list = [];
+  const add = (id, label) => {
+    if (list.some((entry) => entry.id === id)) return;
+    list.push({
+      hidden: fixed.has(id) || chosen.has(id),
+      id,
+      label,
+      locked: fixed.has(id),
+    });
+  };
+  const programOf = new Map(kinds.map((kind) => [kind.name, kind.program]));
+  const names = kinds.map((kind) => kind.name).toSorted();
+  for (const name of names) add(programOf.get(name), name);
+  const programs = new Set(kinds.flatMap((kind) => [kind.id, kind.program]));
+  for (const card of cards) {
+    if (!programs.has(card.id)) add(card.id, cardName(card));
+  }
+  for (const id of chosen) add(id, prefs.names[id] ?? id);
+  return list;
+};
+
+// The prefs after a click on a choice: hides it, or shows it again.
+export const toggleHidden = (prefs, { id, label }) => {
+  const hidden = prefs.hide.includes(id);
+  const names = { ...prefs.names };
+  if (hidden) delete names[id];
+  else names[id] = label;
+  return {
+    hide: hidden
+      ? prefs.hide.filter((entry) => entry !== id)
+      : [...prefs.hide, id],
+    names,
+  };
+};

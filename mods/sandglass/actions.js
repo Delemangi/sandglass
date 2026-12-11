@@ -8,6 +8,7 @@ import {
   layout,
   layouts,
   nextCommand,
+  openOverlay,
   run,
   shared,
   window,
@@ -118,7 +119,30 @@ export const togglePanel = () => {
 
 // Palette commands for this mod, read by the panel and dialog copies. Each
 // command asks for the next one; closing the copy cancels the wait.
+// Copies of the mod share this module: one palette command reaches each
+// copy, and the first one opens the page.
+const opened = { at: 0 };
+const OPEN_GAP_MS = 1_000;
+
+export const openSettings = (now = Date.now()) => {
+  if (now - opened.at < OPEN_GAP_MS) return;
+  opened.at = now;
+  openOverlay({
+    height: 560,
+    kind: 'dialog',
+    mod: MOD,
+    props: { page: 'settings' },
+    width: 380,
+  });
+};
+
+// The status-bar strip only opens the settings page, so the palette can open
+// it without the panel; the panel copies handle the rest.
+const STRIP_COMMANDS = new Set(['settings']);
+
 export const listenForCommands = (cx, overlay, view) => {
+  // The strip handles only its own commands.
+  const isStrip = view.button === true;
   const listen = async (later) => {
     let command;
     try {
@@ -126,7 +150,7 @@ export const listenForCommands = (cx, overlay, view) => {
     } catch {
       return;
     }
-    switch (command) {
+    switch (!isStrip || STRIP_COMMANDS.has(command) ? command : null) {
       case 'add-button': {
         const error = await addButton(later);
         if (overlay && error === null) closeOverlay(overlay);
@@ -138,8 +162,16 @@ export const listenForCommands = (cx, overlay, view) => {
 
         break;
       }
+      // The settings page changed what is read: the docked panel (or, with
+      // none, the dialog) reads again, once.
+      case 'refresh':
+        if (!overlay || dockedId() === null) view.refresh(later, true);
+        break;
       case 'reset-order':
         setPrefs({ order: [] });
+        break;
+      case 'settings':
+        openSettings();
         break;
       case 'toggle-focus':
         toggleFocus();

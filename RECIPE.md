@@ -131,13 +131,14 @@ chip, pace-marked remaining bars and reset countdowns.
   `sha256.js` (names macOS Claude profiles' Keychain items), `wsl.js` (WSL
   paths, `wsl.exe` arguments, WSL cards), `find-wsl.js` (Node: running
   distributions' homes), `launch.js` (ctrl-click commands), `focus.js` (focus
-  dimming), `drag.js` (card dragging), `prefs.js` (card order and dimming
-  toggle),
+  dimming), `drag.js` (card dragging), `prefs.js` (the settings page's
+  choices and the card order, in a shared value), `options.js` (how those
+  choices meet the props), `settings-page.js` (the settings dialog),
   `mod.json`, `refresh.svg`, `sandglass.svg` (the empty strip's icon),
   `codex.svg` (Herdr's Codex icon without its white tile).
 - Herdr: `View`, `div`/`h_flex`/`v_flex`, `theme()`, `window()`,
   `cx.timer.every`, `cx.spawn`, `checking()`, `knownAgents()`, `layout()`,
-  `layouts()`, `shared`/`setShared`, `nextCommand`, `props()`, `closeOverlay`,
+  `layouts()`, `shared`/`setShared`, `nextCommand`, `props()`, `openOverlay`, `closeOverlay`,
   `focused()`, `terminals()`,
   `run` (`layout.set`, `layout.clone`, `layout.switch`, `layout.hide`,
   `layout.toggle`, `layout.resize`, `tab.new`), `readTextFile`, `exec` (also to open
@@ -154,7 +155,12 @@ chip, pace-marked remaining bars and reset countdowns.
   `Local State`; macOS: the "Claude Safe Storage" Keychain item) and asks
   `/api/oauth/usage`, and `/api/oauth/profile` for the account's name.
 - Settings: the layout block's `props` (`claude`, `codex`, `hide`, `wsl`,
-  `focus`, `launch`); see the mod README.
+  `focus`, `launch`); see the mod README. The settings page (gear in the
+  header, palette "Sandglass settings", `sandglass.settings`) sets focus
+  dimming, the strip's weekly numbers, WSL and hidden cards where the props
+  are silent; props win, and hidden cards add up. A change that needs new
+  readings runs `sandglass.refresh`, which only the docked panel (or, with
+  none, the dialog) answers.
 - An account too long for the card shows in full on hover.
 - Codex: one card per profile (`~/.codex`, `~/.codex-*`, `props.codex`), each
   `auth.json` + `chatgpt.com/backend-api/wham/usage`.
