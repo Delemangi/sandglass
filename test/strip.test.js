@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import {
   chipFor,
   chipLabel,
-  chipValue,
   chipWidth,
   chipWindow,
   fitChips,
@@ -60,30 +59,30 @@ test('stripCards keeps cards with readings, in panel order', () => {
   ]);
 });
 
-test('chipValue shows the lowest, or the lowest of a week or longer', () => {
+test('chipFor shows the lowest, or the lowest of a week or longer', () => {
   const c = chipCard('claude', [
     lim('5-hour', 45.4, 18_000),
     lim('Weekly', 73, 604_800),
     lim('Wk · Fable', 90),
   ]);
-  assert.equal(chipValue(c, 'lowest', NOW), 45);
-  assert.equal(chipValue(c, 'weekly', NOW), 73);
+  assert.equal(chipFor(c, 'lowest', NOW)?.value, 45);
+  assert.equal(chipFor(c, 'weekly', NOW)?.value, 73);
   const monthly = chipCard('opencode', [lim('Monthly', 15, 2_592_000)]);
-  assert.equal(chipValue(monthly, 'weekly', NOW), 15);
+  assert.equal(chipFor(monthly, 'weekly', NOW)?.value, 15);
   const opencode = chipCard('opencode', [
     lim('5-hour', 2, 18_000),
     lim('Weekly', 94, 604_800),
     lim('Monthly', 0, 2_592_000),
   ]);
-  assert.equal(chipValue(opencode, 'weekly', NOW), 0);
+  assert.equal(chipFor(opencode, 'weekly', NOW)?.value, 0);
   assert.equal(chipWindow(opencode, 'weekly', NOW).label, 'Monthly');
   assert.equal(chipWindow(opencode, 'lowest', NOW).label, 'Monthly');
   assert.equal(chipWindow(c, 'weekly', NOW).label, 'Weekly');
   const reset = chipCard('r', [{ ...lim('5-hour', 5), resetsAt: NOW - 1 }]);
-  assert.equal(chipValue(reset, 'lowest', NOW), null);
+  assert.equal(chipFor(reset, 'lowest', NOW), null);
   assert.equal(chipWindow(reset, 'lowest', NOW), null);
   const broken = chipCard('b', [lim('Weekly', null), lim('5-hour', 40)]);
-  assert.equal(chipValue(broken, 'lowest', NOW), 40);
+  assert.equal(chipFor(broken, 'lowest', NOW)?.value, 40);
 });
 
 test('fitChips drops the healthiest chips first', () => {

@@ -54,6 +54,7 @@ const BUTTON_ICON = 'mods/sandglass/sandglass.svg';
 const STRIP_KEY = 'sandglass.strip';
 // The widest the strip makes its block, in px.
 const STRIP_MAX_PX = 560;
+const STRIP_REDRAW_MS = 60 * 1_000;
 
 // The layout block's props (see readSettings in context.js).
 const block = { props: null };
@@ -291,6 +292,12 @@ export default class AgentUsage extends View {
     this.button = given?.button === true;
     if (this.button) {
       this.show = given.show === 'weekly' ? 'weekly' : 'lowest';
+      // Redraws now and then so a reading that grows old is dimmed even when
+      // the panel publishes nothing new.
+      if (!checking()) {
+        // eslint-disable-next-line unicorn/no-array-method-this-argument -- Herdr's timer, not Array#every.
+        cx.timer.every(STRIP_REDRAW_MS, (later) => later.notify());
+      }
       return;
     }
     // Set when the panel is open as a dialog (palette → "Sandglass").
@@ -480,7 +487,8 @@ export default class AgentUsage extends View {
 
   // The status-bar strip: one chip per card (the lowest limit, or the lowest
   // of a week or longer with `show: "weekly"`; "!" for a card that only says
-  // what is wrong), sized to fit; clicking toggles the panel. It reads what the panel publishes and polls nothing itself.
+  // what is wrong), sized to fit; clicking toggles the panel. It reads what
+  // the panel publishes and polls nothing itself.
   strip(t) {
     const now = Date.now();
     const cards = shared(STRIP_KEY);

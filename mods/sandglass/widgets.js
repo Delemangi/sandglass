@@ -98,9 +98,8 @@ const chipTip = ({ alert, entry, shown, stale }, now) => {
 // only says what is wrong, and an amber dot when a limit runs out early.
 export const stripChip = (chip, t, now) => {
   const { alert, entry, label, stale, value, warn } = chip;
-  let color = levelColor(value, t);
-  if (alert) color = t.ansi3;
-  else if (stale) color = t.muted;
+  let color = t.ansi3;
+  if (!alert) color = stale ? t.muted : levelColor(value, t);
   return hFlex()
     .id(`sandglass-chip-${entry.id}`)
     .gap(4)

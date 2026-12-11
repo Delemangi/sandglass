@@ -104,12 +104,6 @@ export const chipWindow = (card, show, now) => {
   return lowestWindow(long.length > 0 ? long : live);
 };
 
-// The number a chip shows, from `chipWindow`.
-export const chipValue = (card, show, now) => {
-  const w = chipWindow(card, show, now);
-  return w ? Math.round(w.remaining) : null;
-};
-
 // A reading older than this is dimmed on the strip. Above the panel's
 // 5-minute poll plus Antigravity's 10-minute slow reads.
 export const STRIP_STALE_MS = 20 * 60 * 1_000;
