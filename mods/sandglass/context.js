@@ -1,3 +1,5 @@
+import { sha256Hex } from './sha256.js';
+
 // host = { appHome, exec, fetch, home, knownAgents?, now, platform,
 //   readTextFile, settings? }
 const MOD_DIR = 'mods/sandglass';
@@ -62,7 +64,12 @@ export const readSettings = (props) => ({
 
 export { isAuthError };
 
-export const createContext = (host) => {
+// `used` is shared by the contexts of one collector (Windows and each WSL
+// home): `used.seen` holds the SHA-256 of each token used in the current
+// refresh, in memory only, so one login copied to several places is asked
+// once.
+export const createContext = (host, used = null) => {
+  const claims = used ?? { seen: null };
   const cooling = new Map();
   // Per provider, where the last accepted login came from (a file path or a
   // command), never the token itself.
@@ -126,6 +133,15 @@ export const createContext = (host) => {
   };
 
   return {
+    // Whether `token` is still free this refresh; takes it when it is.
+    claim: (token) => {
+      if (!token || !claims.seen) return true;
+      const hash = sha256Hex(String(token));
+      if (claims.seen.has(hash)) return false;
+      claims.seen.add(hash);
+      return true;
+    },
+
     cool,
 
     expand,

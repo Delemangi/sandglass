@@ -250,6 +250,8 @@ const renewNotice = (provider, { renew, renewing, t }) => {
         .text_color(t.accent)
         .hover((s) => s.underline())
         .tooltip(RENEW_TIP)
+        // Not the start of dragging the card.
+        .on_mouse_down('left', (_event, cx) => cx.stop_propagation())
         .on_click((_event, cx) => {
           cx.stop_propagation();
           renew(provider, cx);

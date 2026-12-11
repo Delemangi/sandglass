@@ -63,7 +63,7 @@ test('wslArgs runs a Linux program from a folder, with paths mapped', () => {
     '/mnt/e/work',
     '--exec',
     'bash',
-    '-lc',
+    '-c',
   ]);
   assert.deepEqual(args.slice(8), [
     '/usr/bin/env',
@@ -107,19 +107,28 @@ test('wslCard renames a card and keeps where to renew it', () => {
   assert.deepEqual(card.renew, { dir: '', wsl: 'ubuntu' });
 });
 
-test('isDuplicate matches the account, or the readings without one', () => {
+test('isDuplicate needs the same readings and the same person', () => {
   const windows = [{ label: '5-hour', remaining: 40, resetsAt: 1 }];
   const mine = [
-    { account: 'me@x.com', program: 'codex', windows },
+    { account: 'Default · me@x.com', program: 'codex', windows },
+    { account: 'Personal', program: 'claude', windows },
     { account: null, program: 'opencode', windows },
   ];
   const codex = { account: 'me@x.com', program: 'codex', windows };
-  assert.equal(isDuplicate(codex, mine, codex.account), true);
-  assert.equal(isDuplicate(codex, mine, 'other@x.com'), false);
+  assert.equal(isDuplicate(codex, mine), true);
+  assert.equal(isDuplicate({ ...codex, account: 'ana@x.com' }, mine), false);
+  // Two personal logins with other readings are two logins.
+  const claude = {
+    account: 'Personal',
+    program: 'claude',
+    windows: [{ ...windows[0], remaining: 90 }],
+  };
+  assert.equal(isDuplicate(claude, mine), false);
   const opencode = { account: null, program: 'opencode', windows };
-  assert.equal(isDuplicate(opencode, mine, null), true);
+  assert.equal(isDuplicate(opencode, mine), true);
   const other = { ...opencode, windows: [{ ...windows[0], remaining: 9 }] };
-  assert.equal(isDuplicate(other, mine, null), false);
+  assert.equal(isDuplicate(other, mine), false);
+  assert.equal(isDuplicate({ ...opencode, windows: [] }, mine), false);
 });
 
 // A Windows machine with Ubuntu running (or, with `running: false`, none).
@@ -217,6 +226,32 @@ describe('WSL', () => {
       providers.filter((p) => p.program === 'claude').map((p) => p.id),
       ['claude'],
     );
+  });
+
+  test('one login copied to Windows and WSL is asked once', async () => {
+    const host = wslHost({
+      agents: [{ installed: true, key: 'claude' }],
+      files: {
+        ...claudeLogin(),
+        [`${UBUNTU}/.claude/.credentials.json`]: LOGIN,
+      },
+    });
+    const collectors = createCollectors(host);
+    await collectors.collectAll({ slow: false });
+    await collectors.collectAll({ slow: false });
+    const asked = host.calls.fetch.filter(({ url }) => url === CLAUDE_URL);
+    assert.equal(asked.length, 2);
+  });
+
+  test('the running distributions are asked on every refresh', async () => {
+    const host = wslHost();
+    const collectors = createCollectors(host);
+    await collectors.collectAll({ slow: false });
+    await collectors.collectAll({ slow: false });
+    const lists = host.calls.exec.filter(([, script]) =>
+      String(script).endsWith('find-wsl.js'),
+    );
+    assert.equal(lists.length, 2);
   });
 
   test('`wsl: false` turns WSL off', async () => {

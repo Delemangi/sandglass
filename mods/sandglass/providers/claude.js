@@ -191,6 +191,8 @@ const usageFailed = (ctx, { card, document, error, plan, profile }) =>
 
 const collectProfile = async (ctx, profile, { account, document }) => {
   const oauth = await claudeOauth(ctx, profile);
+  // A login already read elsewhere this refresh (a copy in WSL) is asked once.
+  if (oauth?.accessToken && !ctx.claim(oauth.accessToken)) return null;
   const card = {
     ...provider,
     account,

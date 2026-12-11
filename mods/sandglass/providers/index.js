@@ -59,39 +59,32 @@ const wslHost = (host, { distro, home }) => ({
   platform: () => 'linux',
 });
 
-const WSL_HOMES_TTL_MS = 60 * 1_000;
-
 export const createCollectors = (host) => {
-  const ctx = createContext(host);
+  // Logins used in the current refresh, shared by every context (see claim).
+  const logins = { seen: null };
+  const ctx = createContext(host, logins);
   // One context per WSL home, kept across refreshes for its cooldowns and
   // remembered answers.
   const wslContexts = new Map();
   const wslContext = (place) => {
     const known = wslContexts.get(place.key);
     if (known) return known;
-    const made = createContext(wslHost(host, place));
+    const made = createContext(wslHost(host, place), logins);
     made.wsl = { distro: place.distro, home: place.home, host: ctx };
     wslContexts.set(place.key, made);
     return made;
   };
 
   // The homes of the running WSL distributions (none off Windows, or with
-  // `wsl: false`). Never starts a distribution.
+  // `wsl: false`), asked fresh each time: a list even a minute old could
+  // name a distribution that has stopped since, and reading it would start
+  // it again.
   const wslPlacesNow = async () => {
     if (!ctx.isWindows() || !ctx.settings().wsl) return [];
-    const homes = await ctx.remember(
-      'wsl-homes',
-      WSL_HOMES_TTL_MS,
-      async () => {
-        const result = await runHelper(ctx, ['find-wsl.js'], {
-          timeout: 20_000,
-        });
-        return result?.code === 0
-          ? parseWslHomes(parseJsonReply(result.stdout))
-          : [];
-      },
-    );
-    return wslPlaces(homes ?? []);
+    const result = await runHelper(ctx, ['find-wsl.js'], { timeout: 20_000 });
+    const homes =
+      result?.code === 0 ? parseWslHomes(parseJsonReply(result.stdout)) : [];
+    return wslPlaces(homes);
   };
 
   // A provider's cards inside each running distribution, without the
@@ -101,9 +94,7 @@ export const createCollectors = (host) => {
       places.map(async (place) => {
         const cards = [await settle(() => collect(wslContext(place)))].flat();
         return cards
-          .filter(
-            (card) => card && !isDuplicate(card, windowsCards, card.account),
-          )
+          .filter((card) => card && !isDuplicate(card, windowsCards))
           .map((card) => wslCard(card, place));
       }),
     );
@@ -118,6 +109,7 @@ export const createCollectors = (host) => {
     // `onStart` gets the programs about to be asked, and `onResult` each
     // one's cards as soon as it answers.
     collectAll: async ({ onResult, onStart, slow = true } = {}) => {
+      logins.seen = new Set();
       const missing = await ctx.missingPrograms();
       const { hide } = ctx.settings();
       const places = await wslPlacesNow();
@@ -127,7 +119,7 @@ export const createCollectors = (host) => {
         (ctx.settings()[program]?.length ?? 0) > 0;
       const isHidden = ({ provider }) =>
         hide.has(provider.program) || hide.has(provider.id);
-      const onWindows = (entry) =>
+      const onHost = (entry) =>
         !isHidden(entry) &&
         (!missing.has(entry.provider.program) ||
           configured(entry.provider.program));
@@ -135,15 +127,15 @@ export const createCollectors = (host) => {
       // cards go stale like any other unread card.
       const withWsl = ctx.isWindows() && ctx.settings().wsl;
       const asked = (slow ? ALL : QUICK).filter(
-        (entry) => !isHidden(entry) && (withWsl || onWindows(entry)),
+        (entry) => !isHidden(entry) && (withWsl || onHost(entry)),
       );
       onStart?.(asked.map(({ provider }) => provider.program));
       const jobs = asked.map(async (entry) => {
-        const windowsCards = onWindows(entry)
+        const hostCards = onHost(entry)
           ? [await settle(() => entry.collect(ctx))].flat().filter(Boolean)
           : [];
-        const wslCards = await collectWsl(entry, places, windowsCards);
-        const cards = [...windowsCards, ...wslCards].filter(
+        const wslCards = await collectWsl(entry, places, hostCards);
+        const cards = [...hostCards, ...wslCards].filter(
           (p) => !hide.has(p.id),
         );
         onResult?.(entry.provider.program, cards);
@@ -158,7 +150,7 @@ export const createCollectors = (host) => {
           ...hide,
         ],
         providers: results.flat(),
-        removed: ALL.filter((entry) => !onWindows(entry)).map(
+        removed: ALL.filter((entry) => !onHost(entry)).map(
           ({ provider }) => provider.program,
         ),
       };

@@ -70,7 +70,8 @@ const collectCopilot = async (ctx) => {
   let last = null;
   for (const login of logins) {
     const token = login.token ?? (await ghToken(ctx));
-    if (!token) continue;
+    // A token already used elsewhere this refresh (a copy in WSL) is skipped.
+    if (!token || !ctx.claim(token)) continue;
     try {
       const body = await ctx.getJson(
         'https://api.github.com/copilot_internal/user',

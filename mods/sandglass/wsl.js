@@ -46,12 +46,14 @@ export const distroSlug = (distro) => {
   return words.length > 0 ? words.join('-') : 'wsl';
 };
 
-// Runs "$0" with the rest as its arguments, inside a login shell so PATH has
-// the person's own folders, but never a Windows program: WSL appends the
-// Windows PATH, where a `claude` or `node` would run the Windows copy. A
-// program that isn't found exits 127 with NOT_FOUND on stderr.
+// Runs "$0" with the rest as its arguments, with the PATH of the person's
+// login (`~/.profile`, loaded quietly so nothing it prints reaches the
+// program's output), but never a Windows program: WSL appends the Windows
+// PATH, where a `claude` or `node` would run the Windows copy. A program
+// that isn't found exits 127 with NOT_FOUND on stderr.
 export const NOT_FOUND = 'sandglass: not found';
 export const WSL_SCRIPT = [
+  '[ -f "$HOME/.profile" ] && . "$HOME/.profile" >/dev/null 2>&1',
   'PATH="$HOME/.local/bin:$HOME/.bun/bin:$HOME/.npm-global/bin:$PATH"',
   '[ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1',
   String.raw`PATH=$(printf %s "$PATH" | tr : '\n' | grep -v '^/mnt/' | paste -sd: -)`,
@@ -82,7 +84,7 @@ export const wslArgs = (distro, [command, ...args], cwd = null) => [
   cwd ? toLinuxPath(cwd, distro) : '~',
   '--exec',
   'bash',
-  '-lc',
+  '-c',
   WSL_SCRIPT,
   toLinuxPath(command, distro),
   ...args.map((arg) => linuxArg(arg, distro)),
@@ -129,16 +131,25 @@ const readings = (card) =>
     (card.windows ?? []).map((w) => [w.label, w.remaining, w.resetsAt]),
   );
 
+// Who a card's account row names: its last part ("Default · a@x.com" →
+// "a@x.com"), or null.
+const person = (card) =>
+  String(card.account ?? '')
+    .split(' · ')
+    .at(-1)
+    .trim()
+    .toLowerCase() || null;
+
 // The same login read on Windows and in WSL shows once: a WSL card is
-// dropped when a Windows card of the program has its account (or, without
-// one, the same readings).
-export const isDuplicate = (wslOne, windowsCards, account) =>
+// dropped when a Windows card of its program has the same readings and
+// names the same person (or either names none). A login whose token was
+// already used is not even asked (ctx.claim); this catches the rest, such
+// as OpenCode Go's.
+export const isDuplicate = (wslOne, windowsCards) =>
   (wslOne.windows ?? []).length > 0 &&
   windowsCards.some(
     (card) =>
       card.program === wslOne.program &&
-      (card.windows ?? []).length > 0 &&
-      (account
-        ? card.account === account
-        : !card.account && readings(card) === readings(wslOne)),
+      readings(card) === readings(wslOne) &&
+      (!person(card) || !person(wslOne) || person(card) === person(wslOne)),
   );
