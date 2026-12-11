@@ -24,7 +24,13 @@ const labelFor = (profile) => {
 };
 
 const collectProfile = async (ctx, profile, label) => {
-  const card = { ...provider, account: label, id: profile.id };
+  const card = {
+    ...provider,
+    account: label,
+    configDir: profile.isDefault ? null : profile.dir,
+    id: profile.id,
+    profile: baseName(profile.dir),
+  };
   if (ctx.isCooling(card.id)) return ctx.rateLimited(card);
   const auth = await ctx.readJson(`${profile.dir}/auth.json`);
   const tokens = auth?.tokens;

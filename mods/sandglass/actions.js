@@ -3,6 +3,8 @@
 import {
   closeOverlay,
   exec,
+  focused,
+  knownAgents,
   layout,
   layouts,
   nextCommand,
@@ -11,6 +13,7 @@ import {
   window,
 } from 'herdr';
 
+import { launchCommand } from './launch.js';
 import {
   blockIdOf,
   copyName,
@@ -21,6 +24,7 @@ import {
   withBlockId,
   withButtonAdded,
 } from './layout.js';
+import { setPrefs, toggleFocus } from './prefs.js';
 
 const MOD = 'sandglass';
 const BLOCK_ID = 'sandglass';
@@ -122,14 +126,25 @@ export const listenForCommands = (cx, overlay, view) => {
     } catch {
       return;
     }
-    if (command === 'add-button') {
-      const error = await addButton(later);
-      if (overlay && error === null) closeOverlay(overlay);
-      // The dialog's notice says why; the docked panel has none.
-      if (overlay && error) {
-        view.dockError = error;
-        later.notify();
+    switch (command) {
+      case 'add-button': {
+        const error = await addButton(later);
+        if (overlay && error === null) closeOverlay(overlay);
+        // The dialog's notice says why; the docked panel has none.
+        if (overlay && error) {
+          view.dockError = error;
+          later.notify();
+        }
+
+        break;
       }
+      case 'reset-order':
+        setPrefs({ order: [] });
+        break;
+      case 'toggle-focus':
+        toggleFocus();
+        break;
+      // No default
     }
     // Not awaited, so the waits don't pile up into one chain.
     if (typeof command === 'string') void listen(later);
@@ -147,5 +162,26 @@ export const openUrl = async (url) => {
     await exec(OPENERS[window()?.platform] ?? 'xdg-open', [url]);
   } catch {
     // No browser opener on this machine; the click does nothing.
+  }
+};
+
+// Opens a new tab in the focused terminal's folder running the card's agent
+// (launch.js); a card without one does nothing.
+export const launchAgent = async (provider, props) => {
+  try {
+    const next = launchCommand(provider, {
+      agents: await knownAgents(),
+      cwd: focused()?.cwd ?? null,
+      platform: window()?.platform,
+      props,
+    });
+    if (!next) return;
+    run('tab.new', {
+      argv: next.argv,
+      ...(next.folder && { folder: next.folder }),
+      focus: true,
+    });
+  } catch {
+    // Herdr refused the tab; the click does nothing.
   }
 };

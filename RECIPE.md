@@ -60,18 +60,24 @@ chip, pace-marked remaining bars and reset countdowns.
 - Clicking a card opens the provider's usage page in the browser (Claude,
   Codex, Copilot, Cursor and OpenCode; Antigravity has none). Ctrl-click
   (cmd-click) runs `tab.new` with the card's agent in the focused terminal's
-  folder: the props' `launch` entry (`claude:<folder>` or the program), else
-  the installed agent from `knownAgents()`; other Claude folders and the
-  desktop app need an entry.
-- The focused terminal's agent (its program key, and for Claude the terminal
-  label `sandglass.profile`, default `.claude`) keeps its card lit; the rest
-  dim to 0.35 opacity, all of them when no agent is focused. `"focus": false`
-  turns it off. Focus on a non-terminal block keeps the last choice.
-- Dragging a card reorders the cards: the held card is drawn as an absolute
-  overlay that follows the pointer, swaps when its middle passes a
-  neighbour's, and eases back on release; the release is not a click. The
-  order (card ids) is saved in `localStorage` (`sandglass.order.v1`), new
-  cards follow by name, and the strip uses the same order.
+  folder (`launch.js`): the props' `launch` entry (`<program>:<folder>`,
+  `<program>:wsl` or the program), else the agent from `knownAgents()`, with
+  `CLAUDE_CONFIG_DIR`/`CODEX_HOME` for another folder through `/usr/bin/env`
+  (not on Windows) and through `wsl.exe` for a WSL card.
+- Focus dimming (`focus.js`), off by default: the focused terminal's agent
+  (its program key and the terminal label `sandglass.profile`, default
+  `.<program>`) keeps its cards lit; the rest dim to 0.35 opacity, all of
+  them when no agent is focused, and focus on a non-terminal block keeps the
+  last choice. The palette's "Toggle Sandglass focus dimming"
+  (`sandglass.toggle-focus`) flips it; `props.focus` wins when set.
+- Dragging a card reorders the cards (`drag.js`): the held card is drawn as an
+  absolute overlay that follows the pointer, swaps when its middle passes a
+  neighbour's, and eases back on release; the release is not a click. Card
+  positions are noted only while a card is held. The order (card ids) and the
+  dimming toggle are kept in the shared value `sandglass.prefs` (`prefs.js`);
+  new cards follow by name, cards that need attention stay last, the strip
+  uses the same order, and "Reset Sandglass card order"
+  (`sandglass.reset-order`) clears it.
 - "Toggle Sandglass" in the palette, and `ctrl-shift-u` (`cmd-shift-u` on
   macOS) from `keys.json`, run `layout.toggle {id: "sandglass"}`. The install
   script offers to add that key when it is free.
@@ -80,9 +86,19 @@ chip, pace-marked remaining bars and reset countdowns.
 - A provider that answers 429 keeps its last good values, is marked stale, and
   is not asked again for five minutes.
 - A provider whose CLI Herdr reports as not installed (`knownAgents()`) is
-  neither asked nor shown, and its card goes at once, unless the props list
-  profile folders for it (Claude Code in WSL on Windows). One with no local login
+  not asked on Windows and its Windows cards go at once, unless the props
+  list profile folders for it. One with no local login
   is omitted; an expired login stays visible with a sign-in notice.
+- WSL (`wsl.js`, Windows only, unless `props.wsl` is false): `find-wsl.js`
+  lists the homes of running distributions (`wsl.exe --list --running`, never
+  starting one; Docker's and Podman's skipped), kept for a minute. Each home
+  gets its own provider context: files through `//wsl.localhost`, programs
+  through `wsl.exe -d <distro> --cd <dir> --exec bash -lc` with the Windows
+  folders taken off `PATH`, platform Linux, and Node helpers run on Windows
+  with `--home`. Every provider is asked there; its cards get
+  `-wsl-<distro>` ids, a "WSL" account prefix and `wsl`, and one whose
+  account (or, without one, readings) matches a Windows card is dropped.
+  Props folders inside a distribution are read only by its context.
 - A provider that fails or is missing from a refresh keeps its last reading,
   marked stale, for up to 30 minutes. A refresh that reads nothing at all
   (offline) keeps every card.
@@ -112,14 +128,19 @@ chip, pace-marked remaining bars and reset countdowns.
   limit), `widgets.js` (level colors, provider icons and the strip's
   chips), `claude-desktop-usage.js` (the Claude desktop app's encrypted
   login and its usage, with `desktop-login.js` picking the token),
-  `sha256.js` (names macOS Claude profiles' Keychain items),
+  `sha256.js` (names macOS Claude profiles' Keychain items), `wsl.js` (WSL
+  paths, `wsl.exe` arguments, WSL cards), `find-wsl.js` (Node: running
+  distributions' homes), `launch.js` (ctrl-click commands), `focus.js` (focus
+  dimming), `drag.js` (card dragging), `prefs.js` (card order and dimming
+  toggle),
   `mod.json`, `refresh.svg`, `sandglass.svg` (the empty strip's icon),
   `codex.svg` (Herdr's Codex icon without its white tile).
 - Herdr: `View`, `div`/`h_flex`/`v_flex`, `theme()`, `window()`,
   `cx.timer.every`, `cx.spawn`, `checking()`, `knownAgents()`, `layout()`,
   `layouts()`, `shared`/`setShared`, `nextCommand`, `props()`, `closeOverlay`,
+  `focused()`, `terminals()`,
   `run` (`layout.set`, `layout.clone`, `layout.switch`, `layout.hide`,
-  `layout.toggle`, `layout.resize`), `readTextFile`, `exec` (also to open
+  `layout.toggle`, `layout.resize`, `tab.new`), `readTextFile`, `exec` (also to open
   usage pages), `fetch`.
 - Claude Code: one card per profile (`~/.claude`, `~/.claude-*` folders found
   by `find-profiles.js`, and `props.claude` folders), each with its own
@@ -132,8 +153,8 @@ chip, pace-marked remaining bars and reset countdowns.
   Electron safeStorage token cache (Windows: the DPAPI-sealed key in
   `Local State`; macOS: the "Claude Safe Storage" Keychain item) and asks
   `/api/oauth/usage`, and `/api/oauth/profile` for the account's name.
-- Settings: the layout block's `props` (`claude`, `codex`, `hide`); see the mod
-  README.
+- Settings: the layout block's `props` (`claude`, `codex`, `hide`, `wsl`,
+  `focus`, `launch`); see the mod README.
 - An account too long for the card shows in full on hover.
 - Codex: one card per profile (`~/.codex`, `~/.codex-*`, `props.codex`), each
   `auth.json` + `chatgpt.com/backend-api/wham/usage`.

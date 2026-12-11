@@ -84,24 +84,31 @@ opens it as a dialog instead, and `pane.split { "direction": "right", "mod":
 "sandglass" }` opens it as a pane. Clicking a card opens that provider's usage
 page in the browser (all but Antigravity, which has none). Ctrl-clicking a
 card (cmd-click on macOS) opens a new tab in the focused terminal's folder
-running that card's agent, as Herdr's new-tab menu knows it. A Claude card for
-another login folder, or a setup the menu doesn't know (Claude Code in WSL),
-needs its command in the block's props; `{cwd}` becomes the folder:
+running that card's agent, as Herdr's new-tab menu knows it. Another login
+folder starts the CLI with it (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) on macOS,
+Linux and in WSL; on Windows it needs its command in the block's props, which
+can also replace any card's command (`{cwd}` becomes the folder):
 
 ```json
 "launch": {
   "claude:.claude-work": ["claude-work"],
-  "claude:.claude": ["wsl.exe", "--cd", "{cwd}", "-e", "bash", "-lic", "claude"]
+  "codex:wsl": ["wsl.exe", "--cd", "{cwd}", "-e", "bash", "-lic", "codex"]
 }
 ```
 
-The card of the agent in the focused terminal stays lit and the others dim;
-all of them dim when the focused terminal runs no agent. Several Claude logins
-are told apart by the terminal label `sandglass.profile=<folder>` (a launcher
-script for a second login can set it with `hc`); no label means `.claude`.
-`"focus": false` in the props turns this off. Drag a card onto another to
-reorder them: the held card follows the pointer, the others make room, and the
-order is kept (the status-bar strip follows it); new cards go after by name.
+Drag a card onto another to reorder them: the held card follows the pointer,
+the others make room, and the order is kept for every copy of the panel and
+the status-bar strip. New cards go after by name, and cards that need
+attention stay last. "Reset Sandglass card order" in the palette puts them
+back in name order.
+
+Focus dimming, off by default, keeps the card of the agent in the focused
+terminal lit and dims the others (all of them when the focused terminal runs
+no agent). Turn it on or off with "Toggle Sandglass focus dimming" in the
+palette, or fix it with `"focus": true` or `false` in the block's props.
+Several logins of one CLI are told apart by the terminal label
+`sandglass.profile=<folder>` (a launcher script for a second login can set it
+with `hc`); no label means the default folder (`.claude`, `.codex`).
 The panel switches to a compact icon-and-percentage list below 260 px.
 
 ## Profiles and settings
@@ -147,9 +154,32 @@ profiles kept elsewhere, rename cards, and hide cards or whole providers:
 }
 ```
 
-`hide` takes a card id (`claude`, `claude-2`, `claude-desktop`, `codex`, `opencode-go`, ...) or a
+`"wsl": false` stops reading WSL (see below). `hide` takes a card id (`claude`, `claude-2`, `claude-desktop`, `codex`, `opencode-go`, ...) or a
 provider (`claude`, `copilot`, `cursor`, `opencode`, `antigravity`). The panel
 opened as a dialog has no props of its own; it uses the docked panel's.
+
+## WSL
+
+On Windows, Sandglass also reads the logins inside each running WSL
+distribution (not Docker's or Podman's own): Claude Code and Codex profiles,
+OpenCode Go, Copilot, Cursor and Antigravity, each as on Linux. Their files
+are read through `//wsl.localhost/<distro>/home/<user>`, their programs run
+through `wsl.exe` (never a Windows copy on the distribution's `PATH`), and
+the Node helpers run on Windows, so the distribution needs no Node. A WSL
+card's second row starts with "WSL" (with the distribution's name when
+several run), its id ends in `-wsl-<distro>` (`claude-wsl-ubuntu`), and the
+same login seen on Windows and in WSL shows once. Refresh on an expired WSL
+Claude login runs Claude Code inside the distribution, and ctrl-click opens
+the agent there.
+
+A stopped distribution is never started: its cards keep their last reading,
+marked stale, for up to 30 minutes, like any provider that wasn't read.
+Folders in the props (`"claude": [{ "dir":
+"//wsl.localhost/Ubuntu/home/me/.claude-work" }]`) are read the same way, only
+while their distribution runs. `"wsl": false` in the props turns WSL off.
+Cursor's and Antigravity's logins are found only when their CLI keeps them in
+a file there, as it does without a secret store; Copilot's when `gh` or
+Copilot keeps its token in a file.
 
 ## Where the numbers come from
 
@@ -198,10 +228,9 @@ database cannot be opened, the helper falls back to OpenCode's `auth.json`.
 Antigravity needs `agy`; the mod checks `PATH` and common install folders.
 Providers whose CLI Herdr does not find installed (the same check as its agent
 menu: `claude`, `codex`, `copilot`, `agent` for Cursor, `opencode`, `agy`)
-are not shown or asked, even if an old login file is still on disk, unless
-the props name profile folders for them: Claude Code in WSL, with Herdr on
-Windows, counts when `claude` lists its folder
-(`//wsl.localhost/Ubuntu/home/<user>/.claude`). Providers
+are not shown or asked on that machine, even if an old login file is still
+on disk, unless the props name profile folders for them; inside a running WSL
+distribution every provider is asked. Providers
 with no local login are left out; one whose login has expired stays visible
 with a sign-in message.
 

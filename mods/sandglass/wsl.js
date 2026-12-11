@@ -1,0 +1,144 @@
+// WSL: logins inside a running WSL distribution, read from Windows. A
+// distribution's files are reached as `//wsl.localhost/<distro>/...`, and its
+// programs run through `wsl.exe`. Sandglass never starts a stopped
+// distribution: only the running ones (find-wsl.js lists them) are read.
+// Free of Herdr imports, so the Node tests can load it.
+
+const WSL_PATH =
+  /^[/\\]{2}wsl(?:\.localhost|\$)[/\\](?<distro>[^/\\]+)(?<rest>(?:[/\\].*)?)$/iu;
+const DRIVE_PATH = /^(?<drive>[a-z]):(?<rest>[/\\].*)?$/iu;
+const NOT_ID_CHARACTERS = /[^\da-z]+/u;
+const BACKSLASH = /\\/gu;
+
+// `{ distro, path }` for a path inside a distribution, else null.
+export const parseWslPath = (value = '') => {
+  const match = WSL_PATH.exec(String(value));
+  if (!match) return null;
+  const rest = match.groups.rest.replaceAll(BACKSLASH, '/');
+  return { distro: match.groups.distro, path: rest || '/' };
+};
+
+export const isWslPath = (value) => parseWslPath(value) !== null;
+
+// The distribution's own path for a Windows-side one: its own files lose the
+// `//wsl.localhost/<distro>` prefix and drives become `/mnt/<drive>`. Other
+// text (arguments that are no paths) is kept.
+export const toLinuxPath = (value, distro) => {
+  const text = String(value);
+  const inside = parseWslPath(text);
+  if (inside) {
+    return inside.distro.toLowerCase() === distro.toLowerCase()
+      ? inside.path
+      : text;
+  }
+  const drive = DRIVE_PATH.exec(text);
+  if (!drive) return text;
+  const rest = (drive.groups.rest ?? '/').replaceAll(BACKSLASH, '/');
+  return `/mnt/${drive.groups.drive.toLowerCase()}${rest}`;
+};
+
+// "Ubuntu-24.04" → "ubuntu-24-04", for card ids.
+export const distroSlug = (distro) => {
+  const words = String(distro)
+    .toLowerCase()
+    .split(NOT_ID_CHARACTERS)
+    .filter(Boolean);
+  return words.length > 0 ? words.join('-') : 'wsl';
+};
+
+// Runs "$0" with the rest as its arguments, inside a login shell so PATH has
+// the person's own folders, but never a Windows program: WSL appends the
+// Windows PATH, where a `claude` or `node` would run the Windows copy. A
+// program that isn't found exits 127 with NOT_FOUND on stderr.
+export const NOT_FOUND = 'sandglass: not found';
+export const WSL_SCRIPT = [
+  'PATH="$HOME/.local/bin:$HOME/.bun/bin:$HOME/.npm-global/bin:$PATH"',
+  '[ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1',
+  String.raw`PATH=$(printf %s "$PATH" | tr : '\n' | grep -v '^/mnt/' | paste -sd: -)`,
+  'export PATH',
+  'p=$(command -v "$0" 2>/dev/null)',
+  `[ -n "$p" ] || { echo '${NOT_FOUND}' >&2; exit 127; }`,
+  'exec "$p" "$@"',
+].join('; ');
+
+const ASSIGNMENT = /^(?<name>[A-Z_][\dA-Z_]*)=(?<value>.*)$/su;
+
+// An argument for a program in the distribution: a path, or a `NAME=path`
+// for `env`, in the distribution's own form.
+const linuxArg = (arg, distro) => {
+  const assignment = ASSIGNMENT.exec(String(arg));
+  if (!assignment) return toLinuxPath(arg, distro);
+  const { name, value } = assignment.groups;
+  return `${name}=${toLinuxPath(value, distro)}`;
+};
+
+// wsl.exe's arguments to run `argv` (a program and its arguments) in
+// `distro`, from `cwd` (a Windows or WSL path; the home folder when there is
+// none).
+export const wslArgs = (distro, [command, ...args], cwd = null) => [
+  '-d',
+  distro,
+  '--cd',
+  cwd ? toLinuxPath(cwd, distro) : '~',
+  '--exec',
+  'bash',
+  '-lc',
+  WSL_SCRIPT,
+  toLinuxPath(command, distro),
+  ...args.map((arg) => linuxArg(arg, distro)),
+];
+
+// What find-wsl.js printed: each running distribution's user homes.
+export const parseWslHomes = (reply) =>
+  (Array.isArray(reply?.homes) ? reply.homes : []).filter(
+    (entry) =>
+      typeof entry?.distro === 'string' &&
+      entry.distro !== '' &&
+      isWslPath(entry?.home),
+  );
+
+// Where each home's cards come from, for its card ids and account row:
+// `key` is the distribution (plus the user when it has several homes), and
+// `where` says "WSL", or which distribution when several are read.
+export const wslPlaces = (homes) => {
+  const distros = new Set(homes.map((h) => h.distro.toLowerCase()));
+  return homes.map((entry) => {
+    const user = entry.home.split('/').findLast(Boolean) ?? '';
+    const shared =
+      homes.filter((h) => h.distro.toLowerCase() === entry.distro.toLowerCase())
+        .length > 1;
+    const key = distroSlug(shared ? `${entry.distro}-${user}` : entry.distro);
+    const where = distros.size > 1 ? `WSL ${entry.distro}` : 'WSL';
+    return { ...entry, key, where };
+  });
+};
+
+// A card read inside a distribution, renamed so it can sit beside the
+// Windows one: its id gets `-wsl-<key>`, its account row says where it is,
+// and a renewable login says where to renew it.
+export const wslCard = (card, { distro, key, where }) => ({
+  ...card,
+  account: card.account ? `${where} · ${card.account}` : where,
+  id: `${card.id}-wsl-${key}`,
+  wsl: distro,
+  ...(card.renew && { renew: { ...card.renew, wsl: key } }),
+});
+
+const readings = (card) =>
+  JSON.stringify(
+    (card.windows ?? []).map((w) => [w.label, w.remaining, w.resetsAt]),
+  );
+
+// The same login read on Windows and in WSL shows once: a WSL card is
+// dropped when a Windows card of the program has its account (or, without
+// one, the same readings).
+export const isDuplicate = (wslOne, windowsCards, account) =>
+  (wslOne.windows ?? []).length > 0 &&
+  windowsCards.some(
+    (card) =>
+      card.program === wslOne.program &&
+      (card.windows ?? []).length > 0 &&
+      (account
+        ? card.account === account
+        : !card.account && readings(card) === readings(wslOne)),
+  );

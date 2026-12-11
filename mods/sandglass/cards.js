@@ -24,7 +24,7 @@ import {
 
 // Herdr's built-in spinner, shared by its own mods.
 export const SPINNER_ICON = 'mods/workspace-chrome/spinner.svg';
-// Focus dimming: cards the focused terminal doesn't use.
+// Focus dimming (focus.js): cards the focused terminal doesn't use.
 const DIM_OPACITY = 0.35;
 
 const pill = (text, t) =>
@@ -351,14 +351,14 @@ export const card = (provider, view) => {
     .border(1)
     .border_color(t.border)
     .when(Boolean(usageUrlOf(provider.id)), (el) =>
-      el
-        .cursor_pointer()
-        .hover((s) => s.border_color(t.accent))
-        .on_click((event) => view.open(provider, event)),
+      el.cursor_pointer().hover((s) => s.border_color(t.accent)),
     )
+    .on_click((event) => view.open(provider, event))
     .on_mouse_down('left', (event, cx) => view.press(provider, event, cx))
     .on_mouse_up('left', (_event, cx) => view.release(cx))
-    .on_window_mouse_move((event) => view.rect(provider.id, event))
+    .when(Boolean(view.note), (el) =>
+      el.on_window_mouse_move((event) => view.note(provider.id, event)),
+    )
     .when(view.dragging === provider.id, (el) => el.border_color(t.accent))
     .when(provider.stale, (el) => el.opacity(0.82))
     .when(view.dim?.(provider) === true, (el) => el.opacity(DIM_OPACITY))
@@ -404,12 +404,13 @@ export const compactRow = (provider, view) => {
     .hover((s) => s.bg(t.hover))
     .on_mouse_down('left', (event, cx) => view.press(provider, event, cx))
     .on_mouse_up('left', (_event, cx) => view.release(cx))
-    .on_window_mouse_move((event) => view.rect(provider.id, event))
+    .when(Boolean(view.note), (el) =>
+      el.on_window_mouse_move((event) => view.note(provider.id, event)),
+    )
     .when(view.dim?.(provider) === true, (el) => el.opacity(DIM_OPACITY))
     .when(view.dragging === provider.id, (el) => el.bg(t.hover))
-    .when(Boolean(usageUrlOf(provider.id)), (el) =>
-      el.cursor_pointer().on_click((event) => view.open(provider, event)),
-    )
+    .when(Boolean(usageUrlOf(provider.id)), (el) => el.cursor_pointer())
+    .on_click((event) => view.open(provider, event))
     .tooltip(tip)
     .child(iconTile(provider, t))
     .child(

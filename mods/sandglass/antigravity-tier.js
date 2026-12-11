@@ -1,7 +1,8 @@
 // Reads the Antigravity CLI login from the macOS Keychain or Linux Secret
 // Service and asks Code Assist which paid tier it belongs to. Prints only
 // { tierId, tierName } (or { error }); the access token never leaves this
-// process. Usage: node antigravity-tier.js [antigravity-cli-version]
+// process. `--home` reads a WSL distribution's login from its token file.
+// Usage: node antigravity-tier.js [--home <folder>] [antigravity-cli-version]
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,13 +10,15 @@ import path from 'node:path';
 
 import { decodeKeychainLogin } from './go-keyring.js';
 
-const HOME = os.homedir();
+const argv = process.argv.slice(2);
+const homeArg = argv[0] === '--home' ? argv.splice(0, 2)[1] : null;
+const HOME = homeArg || os.homedir();
 const CLI_DIR = path.join(HOME, '.gemini', 'antigravity-cli');
 const TOKEN_FILE = path.join(CLI_DIR, 'antigravity-oauth-token');
 const PROJECT_FILE = path.join(CLI_DIR, 'cache', 'default_project_id.txt');
 const URL =
   'https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist';
-const CLI_VERSION = process.argv[2] || '1.5.20';
+const CLI_VERSION = argv[0] || '1.5.20';
 
 const print = (reply) => {
   process.stdout.write(`${JSON.stringify(reply)}\n`);
@@ -64,16 +67,19 @@ const readSecretService = () => {
 };
 
 const readCredential = () => {
+  // A WSL distribution has no secret store Windows could reach.
+  if (homeArg) return readTokenFile();
   if (process.platform === 'darwin') return readKeychain();
   if (process.platform === 'linux') return readSecretService();
   return null;
 };
 
 const readProject = () => {
-  const fromEnvironment =
-    process.env.AGY_AUTH_PROJECT_ID ??
-    process.env.ANTIGRAVITY_PROJECT_ID ??
-    process.env.GEMINI_DEFAULT_PROJECT;
+  const fromEnvironment = homeArg
+    ? null
+    : (process.env.AGY_AUTH_PROJECT_ID ??
+      process.env.ANTIGRAVITY_PROJECT_ID ??
+      process.env.GEMINI_DEFAULT_PROJECT);
   if (fromEnvironment) return fromEnvironment;
   try {
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- A fixed path under the Antigravity CLI's folder.
@@ -84,13 +90,15 @@ const readProject = () => {
 };
 
 const lookupTier = async () => {
-  if (process.platform === 'win32') return { error: 'unsupported platform' };
+  if (!homeArg && process.platform === 'win32') {
+    return { error: 'unsupported platform' };
+  }
 
   const token = readCredential()?.token?.access_token;
   if (!token) return { error: 'no Antigravity login' };
 
   const project = readProject() || 'default-cli-project';
-  const osType = process.platform === 'darwin' ? 'darwin' : 'linux';
+  const osType = !homeArg && process.platform === 'darwin' ? 'darwin' : 'linux';
   const arch = process.arch === 'arm64' ? 'arm64' : 'amd64';
   const response = await fetch(URL, {
     body: JSON.stringify({ cloudaicompanionProject: project }),

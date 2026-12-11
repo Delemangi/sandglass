@@ -1,10 +1,20 @@
 import { createContext } from '../context.js';
+import { parseJsonReply } from '../parse.js';
+import {
+  isDuplicate,
+  NOT_FOUND,
+  parseWslHomes,
+  wslArgs,
+  wslCard,
+  wslPlaces,
+} from '../wsl.js';
 import * as antigravity from './antigravity.js';
 import * as claude from './claude.js';
 import * as codex from './codex.js';
 import * as copilot from './copilot.js';
 import * as cursor from './cursor.js';
 import * as opencode from './opencode.js';
+import { runHelper } from './shared.js';
 
 // Asked on every refresh.
 const QUICK = [claude, codex, copilot, cursor, opencode];
@@ -28,41 +38,129 @@ export const usageUrlOf = (id) =>
     ({ provider }) => id === provider.id || id?.startsWith(`${provider.id}-`),
   )?.provider.usageUrl ?? null;
 
+// A WSL distribution as a machine of its own: its files through
+// `//wsl.localhost`, its programs through wsl.exe, as Linux. The tokens it
+// reads go only to the providers' usage endpoints, as on Windows.
+const wslHost = (host, { distro, home }) => ({
+  ...host,
+  exec: async (command, args = [], options = {}) => {
+    const result = await host.exec(
+      'wsl.exe',
+      wslArgs(distro, [command, ...args], options.cwd),
+      { timeout: options.timeout },
+    );
+    if (result?.code === 127 && String(result.stderr).includes(NOT_FOUND)) {
+      throw new Error(`${command} is not installed in ${distro}`);
+    }
+    return result;
+  },
+  home: () => home,
+  knownAgents: undefined,
+  platform: () => 'linux',
+});
+
+const WSL_HOMES_TTL_MS = 60 * 1_000;
+
 export const createCollectors = (host) => {
   const ctx = createContext(host);
+  // One context per WSL home, kept across refreshes for its cooldowns and
+  // remembered answers.
+  const wslContexts = new Map();
+  const wslContext = (place) => {
+    const known = wslContexts.get(place.key);
+    if (known) return known;
+    const made = createContext(wslHost(host, place));
+    made.wsl = { distro: place.distro, home: place.home, host: ctx };
+    wslContexts.set(place.key, made);
+    return made;
+  };
+
+  // The homes of the running WSL distributions (none off Windows, or with
+  // `wsl: false`). Never starts a distribution.
+  const wslPlacesNow = async () => {
+    if (!ctx.isWindows() || !ctx.settings().wsl) return [];
+    const homes = await ctx.remember(
+      'wsl-homes',
+      WSL_HOMES_TTL_MS,
+      async () => {
+        const result = await runHelper(ctx, ['find-wsl.js'], {
+          timeout: 20_000,
+        });
+        return result?.code === 0
+          ? parseWslHomes(parseJsonReply(result.stdout))
+          : [];
+      },
+    );
+    return wslPlaces(homes ?? []);
+  };
+
+  // A provider's cards inside each running distribution, without the
+  // logins Windows already showed.
+  const collectWsl = async ({ collect }, places, windowsCards) => {
+    const lists = await Promise.all(
+      places.map(async (place) => {
+        const cards = [await settle(() => collect(wslContext(place)))].flat();
+        return cards
+          .filter(
+            (card) => card && !isDuplicate(card, windowsCards, card.account),
+          )
+          .map((card) => wslCard(card, place));
+      }),
+    );
+    return lists.flat();
+  };
+
   return {
     // Providers whose CLI is not installed, or that the settings hide, are
-    // not asked at all. `removed` names the card ids and programs whose
-    // cards should go at once. `onStart` gets the programs about to be
-    // asked, and `onResult` each one's cards as soon as it answers.
+    // not asked on Windows; inside a running WSL distribution every provider
+    // is asked. `removed` names the programs whose Windows cards should go
+    // at once, `hidden` the card ids and programs the settings hide.
+    // `onStart` gets the programs about to be asked, and `onResult` each
+    // one's cards as soon as it answers.
     collectAll: async ({ onResult, onStart, slow = true } = {}) => {
       const missing = await ctx.missingPrograms();
       const { hide } = ctx.settings();
-      // A CLI installed only elsewhere (Claude Code in WSL, with Herdr on
-      // Windows) still counts when the settings point at its profile folders.
-      const configured = (program) => (ctx.settings()[program]?.length ?? 0) > 0;
-      const isWanted = ({ provider }) =>
-        (!missing.has(provider.program) || configured(provider.program)) &&
-        !hide.has(provider.program) &&
-        !hide.has(provider.id);
-      const asked = (slow ? ALL : QUICK).filter((entry) => isWanted(entry));
+      const places = await wslPlacesNow();
+      // A CLI installed only elsewhere still counts when the settings point
+      // at its profile folders.
+      const configured = (program) =>
+        (ctx.settings()[program]?.length ?? 0) > 0;
+      const isHidden = ({ provider }) =>
+        hide.has(provider.program) || hide.has(provider.id);
+      const onWindows = (entry) =>
+        !isHidden(entry) &&
+        (!missing.has(entry.provider.program) ||
+          configured(entry.provider.program));
+      // With WSL on, every provider is asked, so a stopped distribution's
+      // cards go stale like any other unread card.
+      const withWsl = ctx.isWindows() && ctx.settings().wsl;
+      const asked = (slow ? ALL : QUICK).filter(
+        (entry) => !isHidden(entry) && (withWsl || onWindows(entry)),
+      );
       onStart?.(asked.map(({ provider }) => provider.program));
-      const jobs = asked.map(async ({ collect, provider }) => {
-        const cards = [await settle(() => collect(ctx))]
-          .flat()
-          .filter((p) => p && !hide.has(p.id));
-        onResult?.(provider.program, cards);
+      const jobs = asked.map(async (entry) => {
+        const windowsCards = onWindows(entry)
+          ? [await settle(() => entry.collect(ctx))].flat().filter(Boolean)
+          : [];
+        const wslCards = await collectWsl(entry, places, windowsCards);
+        const cards = [...windowsCards, ...wslCards].filter(
+          (p) => !hide.has(p.id),
+        );
+        onResult?.(entry.provider.program, cards);
         return cards;
       });
       const results = await Promise.all(jobs);
       return {
-        providers: results.flat(),
-        removed: [
-          ...ALL.filter((entry) => !isWanted(entry)).map(
+        hidden: [
+          ...ALL.filter((entry) => isHidden(entry)).map(
             ({ provider }) => provider.program,
           ),
           ...hide,
         ],
+        providers: results.flat(),
+        removed: ALL.filter((entry) => !onWindows(entry)).map(
+          ({ provider }) => provider.program,
+        ),
       };
     },
     collectAntigravity: () => antigravity.collect(ctx),
@@ -71,7 +169,13 @@ export const createCollectors = (host) => {
     collectCopilot: () => copilot.collect(ctx),
     collectCursor: () => cursor.collect(ctx),
     collectOpenCode: () => opencode.collect(ctx),
-    // Has Claude Code renew a profile's login; see renewLogin.
-    renewClaude: (dir) => claude.renewLogin(ctx, dir),
+    // Has Claude Code renew a profile's login; see renewLogin. A WSL login
+    // is renewed inside its distribution, if it still runs.
+    renewClaude: async ({ dir = '', wsl = null } = {}) => {
+      if (!wsl) return claude.renewLogin(ctx, dir);
+      const places = await wslPlacesNow();
+      const place = places.find((p) => p.key === wsl);
+      return place ? claude.renewLogin(wslContext(place), dir) : false;
+    },
   };
 };
