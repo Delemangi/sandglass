@@ -120,10 +120,10 @@ commands are set only in the props (below).
 
 Several logins of one CLI are told apart by the terminal label
 `sandglass.profile=<folder>` (a launcher script for a second login can set it
-with `hc`); no label means the default folder (`.claude`, `.codex`).
-Herdr can't see which folder a running CLI uses, so without the label a
-second Claude login lights the default card. A Claude Code `SessionStart`
-hook in each profile's `settings.json` sets the label on every start:
+with `hc`). Herdr can't see which folder a running CLI uses, so without the
+label every login of the focused agent's CLI stays lit. A Claude Code `SessionStart`
+hook in each profile's `settings.json` sets the label on every start, so
+only the login in use stays lit:
 
 ```json
 "hooks": {

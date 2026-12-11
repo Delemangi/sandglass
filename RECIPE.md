@@ -65,8 +65,9 @@ chip, pace-marked remaining bars and reset countdowns.
   `CLAUDE_CONFIG_DIR`/`CODEX_HOME` for another folder through `/usr/bin/env`
   (not on Windows) and through `wsl.exe` for a WSL card.
 - Focus dimming (`focus.js`), off by default: the focused terminal's agent
-  (its program key and the terminal label `sandglass.profile`, default
-  `.<program>`) keeps its cards lit; the rest dim to 0.35 opacity, all of
+  (its program key and the terminal label `sandglass.profile`; without the
+  label every login of the program, as Herdr can't see the folder in use)
+  keeps its cards lit, never the desktop app's; the rest dim to 0.35 opacity, all of
   them when no agent is focused, and focus on a non-terminal block keeps the
   last choice. The palette's "Toggle Sandglass focus dimming"
   (`sandglass.toggle-focus`) flips it; `props.focus` wins when set.

@@ -24,7 +24,7 @@ test('focusedAgent reads the focused terminal and its profile label', () => {
     term('t3', 'shell'),
   ];
   assert.deepEqual(focusedAgent({ terminal: 't1' }, terminals), {
-    profile: '.claude',
+    profile: null,
     program: 'claude',
   });
   assert.deepEqual(focusedAgent({ shown: 't2', terminal: 't1' }, terminals), {
@@ -50,6 +50,25 @@ test('isDimmed keeps the focused agent and its login lit', () => {
   // A card without a profile is lit for any login of its program.
   assert.equal(isDimmed({ program: 'claude' }, agent), false);
   assert.equal(isDimmed({ program: 'claude' }, null), true);
+  // An unlabelled terminal keeps every login of its program lit, but not
+  // the desktop app's card.
+  const unknown = { profile: null, program: 'claude' };
+  assert.equal(
+    isDimmed({ profile: '.claude', program: 'claude' }, unknown),
+    false,
+  );
+  assert.equal(
+    isDimmed({ profile: '.claude-2', program: 'claude' }, unknown),
+    false,
+  );
+  assert.equal(isDimmed({ program: 'codex' }, unknown), true);
+  assert.equal(
+    isDimmed(
+      { launch: false, profile: 'desktop-app', program: 'claude' },
+      unknown,
+    ),
+    true,
+  );
 });
 
 test('dimmingOn is off unless the props or the toggle turn it on', () => {
