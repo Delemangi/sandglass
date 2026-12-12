@@ -46,11 +46,11 @@ export const usageUrlOf = (id) =>
 // reads go only to the providers' usage endpoints, as on Windows.
 const wslHost = (host, { distro, home }) => ({
   ...host,
-  exec: async (command, args = [], options = {}) => {
+  exec: async (command, args, options) => {
     const result = await host.exec(
       'wsl.exe',
-      wslArgs(distro, [command, ...args], options.cwd),
-      { timeout: options.timeout },
+      wslArgs(distro, [command, ...(args ?? [])], options?.cwd),
+      { timeout: options?.timeout },
     );
     if (result?.code === 127 && String(result.stderr).includes(NOT_FOUND)) {
       throw new Error(`${command} is not installed in ${distro}`);

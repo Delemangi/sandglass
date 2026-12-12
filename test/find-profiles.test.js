@@ -32,6 +32,7 @@ test('find-profiles lists folders holding any of the given files', () => {
         spawnSync(process.execPath, [HELPER, '.claude', ...files], {
           encoding: 'utf8',
           env: { ...process.env, HOME: home, USERPROFILE: home },
+          timeout: 30_000,
         }).stdout,
       ).profiles;
     assert.deepEqual(run('.credentials.json'), ['.claude']);

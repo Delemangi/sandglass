@@ -235,31 +235,39 @@ export const seatPlan = (plan, seatTier) => {
   return premium ? `${plan} Premium` : plan;
 };
 
+// One entry of Claude's `limits`: its id, and its window with `details`.
+const claudeLimit = (limit, index, { breakdown, shares }) => {
+  const kind = String(limit.kind ?? 'limit');
+  const scope =
+    limit.scope?.model?.display_name ?? limit.scope?.surface ?? null;
+  const id = `claude:${kind}:${scope ?? index}`;
+  const window = makeWindow({
+    ...claudeLabel(kind, scope),
+    details:
+      kind === 'weekly_all'
+        ? breakdown
+        : shareDetails(shares.get(index), scope ?? 'This model'),
+    id,
+    resetsAt: limit.resets_at,
+    used: limit.percent,
+  });
+  return { id, window };
+};
+
 export const parseClaude = (body, meta = {}) => {
   const windows = [];
   const seen = new Set();
   const limits = Array.isArray(body?.limits) ? body.limits : [];
-  const shares = claudeShares(body);
-  const breakdown = claudeBreakdown(body);
+  const extra = {
+    breakdown: claudeBreakdown(body),
+    shares: claudeShares(body),
+  };
 
   for (const [index, limit] of limits.entries()) {
     if (typeof limit?.percent !== 'number') continue;
-    const kind = String(limit.kind ?? 'limit');
-    const scope =
-      limit.scope?.model?.display_name ?? limit.scope?.surface ?? null;
-    const id = `claude:${kind}:${scope ?? index}`;
+    const { id, window } = claudeLimit(limit, index, extra);
     if (seen.has(id)) continue;
     seen.add(id);
-    const window = makeWindow({
-      ...claudeLabel(kind, scope),
-      details:
-        kind === 'weekly_all'
-          ? breakdown
-          : shareDetails(shares.get(index), scope ?? 'This model'),
-      id,
-      resetsAt: limit.resets_at,
-      used: limit.percent,
-    });
     if (window) windows.push(window);
   }
 
@@ -493,11 +501,21 @@ const cursorNote = (usage) => {
     : null;
 };
 
+const cursorPlan = (body) =>
+  prettyPlan(
+    body?.planInfo?.planName ??
+      body?.planInfo?.name ??
+      body?.planName ??
+      body?.plan?.name ??
+      null,
+  );
+
 export const parseCursor = (body) => {
   const usage =
     body?.planUsage ?? body?.plan_usage ?? body?.usage ?? body ?? {};
   const windows = [];
   const durationSec = cursorCycle(body);
+  const resetsAt = body?.billingCycleEnd ?? body?.billing_cycle_end;
   const add = (id, label, used) => {
     const n = Number(used);
     if (!Number.isFinite(n)) return;
@@ -505,7 +523,7 @@ export const parseCursor = (body) => {
       durationSec,
       id: `cursor:${id}`,
       label,
-      resetsAt: body?.billingCycleEnd ?? body?.billing_cycle_end,
+      resetsAt,
       short: label,
       used: n,
     });
@@ -518,13 +536,7 @@ export const parseCursor = (body) => {
   if (auto > 0 || windows.length === 0) add('auto', 'Auto', auto);
   if (api > 0 || windows.length === 0) add('api', 'API', api);
 
-  const plan =
-    body?.planInfo?.planName ??
-    body?.planInfo?.name ??
-    body?.planName ??
-    body?.plan?.name ??
-    null;
-  return { note: cursorNote(usage), plan: prettyPlan(plan), windows };
+  return { note: cursorNote(usage), plan: cursorPlan(body), windows };
 };
 
 const groupLabel = (name) => {
