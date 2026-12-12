@@ -8,7 +8,8 @@ behavior and `mods/sandglass/README.md` for provider details.
 - `main.js` and every module it imports (`actions.js`, `cards.js`,
   `widgets.js`, `state.js`, `strip.js`, `providers/`, `context.js`,
   `parse.js`, `format.js`, `layout.js`, `wsl.js`, `launch.js`, `focus.js`,
-  `drag.js`, `prefs.js`) run in Herdr's QuickJS runtime,
+  `options.js`,
+  `drag.js`, `prefs.js`, `settings-page.js`) run in Herdr's QuickJS runtime,
   not Node. There is no `Temporal`, `Intl`,
   `AbortSignal`, `structuredClone` or `node:*` module there. `toSorted`,
   `replaceAll`, `Object.groupBy`, `fetch` and `localStorage` are available.
@@ -34,7 +35,8 @@ behavior and `mods/sandglass/README.md` for provider details.
 - Never start a stopped WSL distribution: read only the ones `find-wsl.js`
   lists as running.
 - Keep `parse.js`, `state.js`, `strip.js`, `format.js`, `context.js`,
-  `providers/`, `layout.js`, `wsl.js`, `launch.js`, `focus.js` and `drag.js`
+  `providers/`, `layout.js`, `wsl.js`, `launch.js`, `focus.js`, `options.js`
+  and `drag.js`
   free of Herdr imports so the Node tests in
   `test/` can load them. Machine access goes through the `host` object passed
   to `createCollectors`.

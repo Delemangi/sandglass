@@ -1,25 +1,19 @@
-// What the person chose in the panel, kept in Herdr's shared (persisted)
-// values so every copy of the panel sees it: focus dimming (off by default)
-// and the card order dragged into place.
+// What the person chose in the panel and on its settings page, kept in
+// Herdr's shared (persisted) values so every copy of the panel sees it. See
+// options.js for the values and how the layout's props override them.
 import { setShared, shared } from 'herdr';
+
+import { normalizePrefs } from './options.js';
 
 const KEY = 'sandglass.prefs';
 // A palette command reaches every open copy of the panel; a second toggle
 // this soon after the first is the same command.
 const TOGGLE_GAP_MS = 1_000;
 
-const normalize = (value) => ({
-  focus: value?.focus === true,
-  order: Array.isArray(value?.order)
-    ? value.order.filter((id) => typeof id === 'string')
-    : [],
-  toggledAt: Number.isFinite(value?.toggledAt) ? value.toggledAt : 0,
-});
-
-export const prefs = () => normalize(shared(KEY));
+export const prefs = () => normalizePrefs(shared(KEY));
 
 export const setPrefs = (patch) => {
-  const next = normalize({ ...prefs(), ...patch });
+  const next = normalizePrefs({ ...prefs(), ...patch });
   setShared(KEY, next);
   return next;
 };

@@ -71,9 +71,10 @@ copy first. The strip sits beside Herdr's status bar (`workspace-status`),
 which Herdr's own layouts dropped in 0.1.19: on those, and copies of them,
 the dialog says there is no status bar instead. To show each card's lowest
 weekly or monthly limit instead, skipping shorter ones (the lowest limit for
-cards without one), set the strip block's
-props to
-`{ "button": true, "show": "weekly" }`. "Toggle Sandglass" in the
+cards without one), turn on "Weekly numbers on the status bar" on the
+settings page, or set the strip block's props to
+`{ "button": true, "show": "weekly" }` (or `"lowest"`), which wins over the
+page. "Toggle Sandglass" in the
 command palette (`ctrl-shift-p`) shows or hides the panel, as does
 `ctrl-shift-u` (`cmd-shift-u` on macOS) when the install script or Herdr's
 agent added it (the repo's `keys.json`). To bind it yourself, add
@@ -99,16 +100,38 @@ can also replace any card's command (`{cwd}` becomes the folder):
 Drag a card onto another to reorder them: the held card follows the pointer,
 the others make room, and the order is kept for every copy of the panel and
 the status-bar strip. New cards go after by name, and cards that need
-attention stay last. "Reset Sandglass card order" in the palette puts them
-back in name order.
+attention stay last. "Reset card order" on the settings page, or "Reset
+Sandglass card order" in the palette, puts them back in name order.
 
 Focus dimming, off by default, keeps the card of the agent in the focused
 terminal lit and dims the others (all of them when the focused terminal runs
-no agent). Turn it on or off with "Toggle Sandglass focus dimming" in the
-palette, or fix it with `"focus": true` or `false` in the block's props.
+no agent). Turn it on or off on the settings page or with "Toggle Sandglass
+focus dimming" in the palette, or fix it with `"focus": true` or `false` in
+the block's props.
+### Settings page
+
+The gear in the panel's header, or "Sandglass settings" in the palette,
+opens the settings page: focus dimming, weekly numbers on the status bar,
+reading WSL (on Windows), hiding providers or single cards, and resetting
+the card order. Its choices are kept for every copy of the panel. A setting
+the layout's props fix shows as set there and can't be changed on the page;
+cards the props hide stay hidden. Login folders, card labels and ctrl-click
+commands are set only in the props (below).
+
 Several logins of one CLI are told apart by the terminal label
 `sandglass.profile=<folder>` (a launcher script for a second login can set it
-with `hc`); no label means the default folder (`.claude`, `.codex`).
+with `hc`). Herdr can't see which folder a running CLI uses, so without the
+label every login of the focused agent's CLI stays lit. A Claude Code `SessionStart`
+hook in each profile's `settings.json` sets the label on every start, so
+only the login in use stays lit:
+
+```json
+"hooks": {
+  "SessionStart": [{ "hooks": [{ "type": "command",
+    "command": "[ -n \"$HC_TERMINAL_ID\" ] && hc label \"$HC_TERMINAL_ID\" \"sandglass.profile=$(basename \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}\")\" >/dev/null 2>&1; true"
+  }] }]
+}
+```
 The panel switches to a compact icon-and-percentage list below 260 px.
 
 ## Profiles and settings

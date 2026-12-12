@@ -21,6 +21,11 @@
       "words": "status bar button chips limits usage"
     },
     {
+      "title": "Sandglass settings",
+      "command": "sandglass.settings",
+      "words": "options preferences configure hide cards wsl weekly dimming"
+    },
+    {
       "title": "Toggle Sandglass focus dimming",
       "command": "sandglass.toggle-focus",
       "words": "dim cards focused agent terminal"

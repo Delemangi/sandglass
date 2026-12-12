@@ -2,8 +2,9 @@
 // focused terminal stay lit and the others dim, all of them when the focused
 // terminal runs no agent. A terminal says which login it uses with the label
 // `sandglass.profile=<folder>` (e.g. `.claude-work`, set by a launcher script
-// with `hc`); without one, the CLI's default folder (`.claude`). Free of
-// Herdr imports, so the Node tests can load it.
+// with `hc`); without one, Herdr can't tell which login the terminal uses,
+// so every login of its program stays lit. Free of Herdr imports, so the
+// Node tests can load it.
 export const PROFILE_LABEL = 'sandglass.profile';
 // focusedAgent's answer while the focus is on no terminal.
 export const NO_TERMINAL = 'no terminal';
@@ -18,20 +19,22 @@ export const focusedAgent = (focus, terminals) => {
   if (!term?.program?.agent) return null;
   const label = term.labels?.[PROFILE_LABEL];
   return {
-    profile:
-      typeof label === 'string' && label !== ''
-        ? label
-        : `.${term.program.key}`,
+    profile: typeof label === 'string' && label !== '' ? label : null,
     program: term.program.key,
   };
 };
 
-// Whether a card dims while `agent` (from focusedAgent) has the focus. The
-// Claude desktop app's card, run by no terminal, always does.
+// Whether a card dims while `agent` (from focusedAgent) has the focus: a
+// labelled terminal keeps only its login lit, an unlabelled one every login
+// of its program. The Claude desktop app's card, run by no terminal
+// (`launch: false`), always dims.
 export const isDimmed = (provider, agent) =>
   !agent ||
   provider.program !== agent.program ||
-  (typeof provider.profile === 'string' && provider.profile !== agent.profile);
+  provider.launch === false ||
+  (agent.profile !== null &&
+    typeof provider.profile === 'string' &&
+    provider.profile !== agent.profile);
 
 // Whether dimming is on: the layout block's `focus` prop when it has one,
 // else the palette's toggle.

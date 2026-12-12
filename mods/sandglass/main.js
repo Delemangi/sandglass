@@ -27,6 +27,7 @@ import {
   launchAgent,
   listenForCommands,
   nameBlock,
+  openSettings,
   openUrl,
   shownLayout,
   togglePanel,
@@ -37,8 +38,14 @@ import { dimmingOn, focusedAgent, isDimmed, NO_TERMINAL } from './focus.js';
 import { ago, stamp } from './format.js';
 import { wantsLaunch } from './launch.js';
 import { copyName, isShipped } from './layout.js';
+import { applyPrefs, stripShow } from './options.js';
 import { prefs, setPrefs } from './prefs.js';
-import { createCollectors, usageUrlOf } from './providers/index.js';
+import {
+  createCollectors,
+  providerKinds,
+  usageUrlOf,
+} from './providers/index.js';
+import { settingsPage } from './settings-page.js';
 import {
   cachedProviders,
   isStale,
@@ -66,6 +73,13 @@ const STRIP_REDRAW_MS = 60 * 1_000;
 
 // The layout block's props (see readSettings in context.js).
 const block = { props: null };
+// The props with the settings page's choices where the props are silent.
+const settingsNow = () => applyPrefs(block.props, prefs());
+// Whether the settings hide a card: by its id or its whole program.
+const isShown = (provider) => {
+  const { hide } = settingsNow();
+  return !hide.includes(provider.id) && !hide.includes(provider.program);
+};
 
 const collectors = createCollectors({
   appHome,
@@ -76,13 +90,14 @@ const collectors = createCollectors({
   now: () => Date.now(),
   platform: () => window()?.platform,
   readTextFile,
-  settings: () => block.props,
+  settings: settingsNow,
 });
+const SETTINGS_ICON = 'mods/workspace-chrome/settings.svg';
 
 export default class AgentUsage extends View {
   body(view) {
     const { t } = view;
-    return this.providers.length === 0
+    return this.visible().length === 0
       ? emptyBody(t, this.loading)
       : vFlex()
           .id('usage-body')
@@ -198,8 +213,8 @@ export default class AgentUsage extends View {
 
   footer(t, now, narrow) {
     const stale = isStale(this.at, now);
-    const muted = this.loading || this.providers.length === 0;
-    const warn = stale || staleCount(this.providers) > 0;
+    const muted = this.loading || this.visible().length === 0;
+    const warn = stale || staleCount(this.visible()) > 0;
     let color = t.ansi2;
     if (muted) color = t.dim;
     else if (warn) color = t.ansi3;
@@ -224,13 +239,13 @@ export default class AgentUsage extends View {
   footerText(stale, narrow) {
     if (this.loading) return 'Refreshing';
     if (stale) return 'Stale reading';
-    if (this.providers.length === 0) return 'No local logins';
+    if (this.visible().length === 0) return 'No local logins';
     return narrow ? 'Local logins' : 'Local logins · refresh 5m';
   }
 
   header(t, now, blockId) {
     const stale = isStale(this.at, now);
-    const count = staleCount(this.providers);
+    const count = staleCount(this.visible());
     const hide = this.hideButton(t, blockId);
     return hFlex()
       .h(42)
@@ -254,6 +269,21 @@ export default class AgentUsage extends View {
           .text_color(stale || count > 0 ? t.ansi3 : t.dim)
           .tooltip(this.at ? `Updated ${stamp(this.at)}` : 'Not read yet')
           .child(this.headerLabel(count, now)),
+      )
+      .child(
+        div()
+          .id('usage-settings')
+          .size(22)
+          .flex_none()
+          .flex()
+          .items_center()
+          .justify_center()
+          .rounded(5)
+          .text_color(t.dim)
+          .hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .tooltip('Settings')
+          .on_click(() => openSettings())
+          .child(svg(SETTINGS_ICON).size(13)),
       )
       .child(
         div()
@@ -337,17 +367,26 @@ export default class AgentUsage extends View {
     // The status-bar button only reads what the panel publishes.
     this.button = given?.button === true;
     if (this.button) {
-      this.show = given.show === 'weekly' ? 'weekly' : 'lowest';
+      // Its own `show` prop, else the settings page's choice (stripShow).
+      this.show = given.show ?? null;
       // Redraws now and then so a reading that grows old is dimmed even when
       // the panel publishes nothing new.
       if (!checking()) {
         // eslint-disable-next-line unicorn/no-array-method-this-argument -- Herdr's timer, not Array#every.
         cx.timer.every(STRIP_REDRAW_MS, (later) => later.notify());
       }
+      if (!checking()) listenForCommands(cx, null, this);
       return;
     }
     // Set when the panel is open as a dialog (palette → "Sandglass").
     this.overlay = typeof given?.overlay === 'string' ? given.overlay : null;
+    // The settings page (settings-page.js) only reads the cards cached.
+    this.page = given?.page === 'settings';
+    if (this.page) {
+      this.providers = [];
+      this.loadCache();
+      return;
+    }
     // Copies share this module, so only the docked panel's props are settings.
     if (given && typeof given === 'object' && !this.overlay) {
       block.props = given;
@@ -386,7 +425,7 @@ export default class AgentUsage extends View {
   // drawn above the others (heldCard).
   listItems(view, render) {
     const held = this.drag.held();
-    return sortProviders(this.providers, prefs().order).map((p) =>
+    return sortProviders(this.visible(), prefs().order).map((p) =>
       p.id === held
         ? div()
             .id(`usage-slot-${p.id}`)
@@ -420,12 +459,12 @@ export default class AgentUsage extends View {
   }
 
   orderedIds() {
-    return sortProviders(this.providers, prefs().order).map((p) => p.id);
+    return sortProviders(this.visible(), prefs().order).map((p) => p.id);
   }
 
   // Shares the cards with the status-bar strip when they changed.
   publishStrip() {
-    const next = stripCards(this.providers, prefs().order);
+    const next = stripCards(this.visible(), prefs().order);
     // A copy with nothing read yet (a fresh dialog) leaves the last cards.
     const same =
       JSON.stringify(next) === JSON.stringify(shared(STRIP_KEY) ?? null);
@@ -506,6 +545,22 @@ export default class AgentUsage extends View {
   render() {
     const t = theme();
     if (this.button) return this.strip(t);
+    if (this.page) {
+      // The cards the panel published, as this copy's cache may be empty.
+      const published = shared(STRIP_KEY);
+      return settingsPage({
+        cards: [
+          ...this.providers,
+          ...(Array.isArray(published) ? published : []),
+        ],
+        isWindows: window()?.platform === 'windows',
+        kinds: providerKinds,
+        overlay: this.overlay,
+        prefs: prefs(),
+        props: block.props,
+        t,
+      });
+    }
     const now = Date.now();
     const width = this.width || 300;
     const narrow = width < COMPACT_WIDTH;
@@ -605,7 +660,7 @@ export default class AgentUsage extends View {
     const entries = Array.isArray(cards) ? cards : [];
     const all = [];
     for (const entry of entries) {
-      const chip = chipFor(entry, this.show, now);
+      const chip = chipFor(entry, stripShow(this.show, prefs()), now);
       if (!chip) continue;
       all.push({
         ...chip,
@@ -640,5 +695,11 @@ export default class AgentUsage extends View {
       .when(dropped > 0, (el) =>
         el.tooltip(`${dropped} healthier cards hidden for room`),
       );
+  }
+
+  // The cards the settings don't hide; a card hidden on the settings page
+  // goes at once, before the next refresh drops it.
+  visible() {
+    return this.providers.filter((p) => isShown(p));
   }
 }
