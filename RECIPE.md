@@ -27,6 +27,11 @@ chip, pace-marked remaining bars and reset countdowns.
   block to fit (`layout.resize`, at most 560 px), dropping the healthiest
   chips first. Clicking toggles the panel, or opens the dialog when the layout
   has none.
+- Under a card's limits, one muted-label line per thing the account can still
+  use once a limit runs out, only when it has some (`extras`): Codex credits
+  and usage resets, Claude extra usage, Cursor on-demand spending, Copilot
+  premium requests billed beyond the plan, Antigravity Google AI credits.
+  Copilot's requests left and Cursor's dollars left sit under their bars.
 - A scrollable stack of cards, sorted by provider name, then account:
   Antigravity, Claude, Codex, Copilot, Cursor, OpenCode Go. Cards with only a
   problem to report (a login to refresh) come last.
@@ -51,8 +56,8 @@ chip, pace-marked remaining bars and reset countdowns.
 ## How it behaves
 
 - Polls every 5 minutes while the window is visible; Antigravity’s CLI runs
-  every 10 minutes and its tier lookup, like Cursor's plan lookup, every 6
-  hours.
+  every 10 minutes and its tier and credits lookup every 30 minutes; Cursor's
+  plan lookup runs every 6 hours.
 - Copilot and Cursor try the login source that worked last time first, so a
   stale token is not sent on every refresh. OpenCode stops at a 429 or 5xx.
 - The refresh button reads every provider immediately, but still respects
@@ -164,14 +169,16 @@ chip, pace-marked remaining bars and reset countdowns.
   none, the dialog) answers.
 - An account too long for the card shows in full on hover.
 - Codex: one card per profile (`~/.codex`, `~/.codex-*`, `props.codex`), each
-  `auth.json` + `chatgpt.com/backend-api/wham/usage`.
+  `auth.json` + `chatgpt.com/backend-api/wham/usage`; while the account holds
+  usage resets, `wham/rate-limit-reset-credits` (at most hourly) for when the
+  next expires.
 - Copilot: `github-copilot/apps.json`/gh hosts + `copilot_internal/user`.
 - Cursor: `Cursor/auth.json` + `GetCurrentPeriodUsage`; plan from
   `GetPlanInfo`.
 - OpenCode Go: `opencode.db` credential or `auth.json` +
   `inference/go/v1/usage`.
-- Antigravity: `agy -p /usage --output-format json`; tier from
-  `loadCodeAssist`. A logged-out `agy` ("authentication required" on stderr)
+- Antigravity: `agy -p /usage --output-format json`; tier and Google AI
+  credits from `loadCodeAssist`. A logged-out `agy` ("authentication required" on stderr)
   shows "Run agy to sign in".
 
 ## Watch out
