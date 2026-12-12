@@ -36,6 +36,7 @@ const endTree = (child) => {
     );
     spawnSync(taskkill, ['/pid', String(child.pid), '/t', '/f'], {
       stdio: 'ignore',
+      timeout: 10_000,
       windowsHide: true,
     });
   } else {

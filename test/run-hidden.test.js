@@ -17,7 +17,10 @@ const HELPER = path.join(
 
 // Runs the helper with Node itself standing in for the program.
 const runHelper = (...args) =>
-  spawnSync(process.execPath, [HELPER, ...args], { encoding: 'utf8' });
+  spawnSync(process.execPath, [HELPER, ...args], {
+    encoding: 'utf8',
+    timeout: 30_000,
+  });
 
 test('run-hidden passes the output and exit code through', () => {
   const result = runHelper(

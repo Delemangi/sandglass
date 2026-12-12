@@ -12,6 +12,7 @@ const files = readdirSync(MOD_DIR, { recursive: true })
 const failed = files.filter((file) => {
   const result = spawnSync(process.execPath, ['--check', file], {
     stdio: 'inherit',
+    timeout: 60_000,
   });
   return result.status !== 0;
 });

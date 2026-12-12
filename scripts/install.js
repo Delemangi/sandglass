@@ -90,9 +90,7 @@ const addKey = () => {
   return 'keys.json could not be read as JSON; add the key by hand (see the mod README).';
 };
 
-if (await askToAdd()) process.stdout.write(`${addKey()}\n`);
-else {
-  process.stdout.write(
-    `Toggle key not added: run "Toggle Sandglass" from the palette, or bind ${KEY} (see the mod README).\n`,
-  );
-}
+const keyResult = (await askToAdd())
+  ? addKey()
+  : `Toggle key not added: run "Toggle Sandglass" from the palette, or bind ${KEY} (see the mod README).`;
+process.stdout.write(`${keyResult}\n`);
