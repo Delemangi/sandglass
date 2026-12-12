@@ -1,3 +1,5 @@
+import { shortDate } from './format.js';
+
 const HOUR = 3_600;
 const WEEK = 7 * 24 * HOUR;
 const MONTH = 30 * 24 * HOUR;
@@ -187,37 +189,64 @@ const shareDetails = (share, scope) => {
   ];
 };
 
-const money = (value) => {
+const moneyParts = (value) => {
   const minor = Number(value?.amount_minor);
   const exponent = Number(value?.exponent ?? 2);
-  if (
-    isMissing(value?.amount_minor) ||
-    !Number.isFinite(minor) ||
-    !Number.isSafeInteger(exponent) ||
-    exponent < 0
-  ) {
-    return null;
-  }
+  const valid =
+    !isMissing(value?.amount_minor) &&
+    Number.isFinite(minor) &&
+    Number.isSafeInteger(exponent) &&
+    exponent >= 0;
+  return valid
+    ? { currency: asText(value.currency, 'USD'), exponent, minor }
+    : null;
+};
+
+const formatMoney = ({ currency, exponent, minor }) => {
   const amount = (minor / 10 ** exponent).toFixed(exponent);
-  const currency = asText(value.currency, 'USD');
   return currency === 'USD' ? `$${amount}` : `${amount} ${currency}`;
 };
 
-// Extra usage (paid beyond the plan), only when it is turned on.
-const claudeNote = (body) => {
+// One of a card's extra lines under its limits: credits, extra usage or
+// usage resets, i.e. what can still be used once a limit runs out. Providers
+// add one only when there is something to show.
+const credit = (label, value, tip = null) => ({ label, tip, value });
+
+const lines = (...rows) => rows.filter(Boolean);
+
+// A plain count: at most two decimals, none when whole.
+const count = (n) => String(Math.round(n * 100) / 100);
+
+const positive = (n) => Number.isFinite(n) && n > 0;
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// Extra usage (paid beyond the plan), only when it is turned on: what is
+// left of its monthly limit, else what it has spent.
+const extraUsage = (body) => {
   const spend = body?.spend;
   if (!spend?.enabled && !body?.extra_usage?.is_enabled) return null;
-  if (body?.extra_usage?.spend_limit_reached) {
-    return 'Extra usage spend limit reached';
-  }
-  const used = money(spend?.used);
+  if (body?.extra_usage?.spend_limit_reached) return 'Limit reached';
+  const used = moneyParts(spend?.used);
   if (!used) return null;
-  const sameCurrency =
-    asText(spend.limit?.currency, 'USD') === asText(spend.used.currency, 'USD');
-  const limit = sameCurrency ? money(spend.limit) : null;
-  return limit
-    ? `Extra usage: ${used} of ${limit} spent`
-    : `Extra usage: ${used} spent`;
+  const limit = moneyParts(spend.limit);
+  const sameUnit =
+    limit?.currency === used.currency && limit.exponent === used.exponent;
+  if (!sameUnit || limit.minor <= 0) return `${formatMoney(used)} spent`;
+  const left = { ...limit, minor: Math.max(0, limit.minor - used.minor) };
+  return `${formatMoney(left)} of ${formatMoney(limit)} left`;
+};
+
+// Extra usage, plus a prepaid balance when the endpoint reports one.
+const claudeCredits = (body) => {
+  const balance = moneyParts(body?.spend?.balance);
+  const value = [
+    extraUsage(body),
+    balance && balance.minor > 0 ? `${formatMoney(balance)} balance` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return value ? credit('Extra usage', value) : null;
 };
 
 // Team and Enterprise seats: "team_standard" stays "Team"; a premium Team
@@ -272,7 +301,8 @@ export const parseClaude = (body, meta = {}) => {
   }
 
   return {
-    note: claudeNote(body),
+    extras: lines(claudeCredits(body)),
+    note: null,
     plan: seatPlan(
       prettyPlan(body?.subscription_type ?? meta.plan),
       meta.seatTier,
@@ -319,29 +349,60 @@ const unavailableModels = (body) =>
     .filter(([, usage]) => usage?.available === false)
     .map(([key]) => modelName(key));
 
-const creditsNote = (body) => {
-  const resetCredits =
-    Number(body?.rate_limit_reset_credits?.available_count) || 0;
-  if (resetCredits > 0) {
-    return `${resetCredits} reset credit${resetCredits === 1 ? '' : 's'} available`;
-  }
-  if (body?.credits?.has_credits && Number(body.credits.balance) > 0) {
-    return `$${body.credits.balance} credits`;
-  }
-  return null;
+export const codexResetCount = (body) =>
+  Number(body?.rate_limit_reset_credits?.available_count) || 0;
+
+// Usage resets the account holds: each refills Codex's limits at once.
+// `resets` is the reset list (/wham/rate-limit-reset-credits), read only when
+// there are some, for when the next one expires.
+const codexResets = (body, resets) => {
+  const available = codexResetCount(body);
+  if (available <= 0) return null;
+  const list = Array.isArray(resets?.credits) ? resets.credits : [];
+  const expiries = list
+    .filter((reset) => reset?.status === 'available')
+    .map((reset) => epochMs(reset.expires_at))
+    .filter((at) => at !== null);
+  const next = expiries.length > 0 ? Math.min(...expiries) : null;
+  const expires = next ? ` The next one expires ${shortDate(next)}.` : '';
+  return credit(
+    'Usage resets',
+    `${available} available`,
+    `Each one refills the limits at once.${expires}`,
+  );
+};
+
+// Codex's estimate of what the credits buy, as "low–high".
+const messageRange = (range) => {
+  const [low, high] = Array.isArray(range) ? range.map(Number) : [];
+  if (!positive(high)) return null;
+  return low !== high && low > 0 ? `${low}–${high}` : String(high);
+};
+
+// Purchased credits, spent once the plan's limits run out.
+const codexCredits = (body) => {
+  const credits = body?.credits;
+  if (credits?.unlimited === true) return credit('Credits', 'Unlimited');
+  const balance = Number(credits?.balance);
+  if (credits?.has_credits !== true || !positive(balance)) return null;
+  const local = messageRange(credits.approx_local_messages);
+  const cloud = messageRange(credits.approx_cloud_messages);
+  const tip = [
+    local ? `About ${local} local messages` : null,
+    cloud ? `about ${cloud} cloud tasks` : null,
+  ]
+    .filter(Boolean)
+    .join(', or ');
+  return credit('Credits', `${count(balance)} left`, tip || null);
 };
 
 const codexNote = (body) => {
   if (body?.rate_limit?.limit_reached) return 'Limit reached';
   const blocked = unavailableModels(body);
-  const notes = [
-    blocked.length > 0 ? `${blocked.join(', ')} unavailable` : null,
-    creditsNote(body),
-  ].filter(Boolean);
-  return notes.length > 0 ? notes.join(' · ') : null;
+  return blocked.length > 0 ? `${blocked.join(', ')} unavailable` : null;
 };
 
-export const parseCodex = (body) => {
+export const parseCodex = (body, { resets = null } = {}) => {
   const windows = [];
   const seen = new Set();
 
@@ -381,6 +442,7 @@ export const parseCodex = (body) => {
 
   return {
     account: isText(body?.email) ? body.email : null,
+    extras: lines(codexCredits(body), codexResets(body, resets)),
     note: codexNote(body),
     plan: prettyPlan(body?.plan_type),
     windows,
@@ -411,32 +473,44 @@ const copilotPercent = (quota) => {
     : null;
 };
 
-const copilotNote = (over, windows) => {
-  if (over > 0) return `Over quota by ${over}`;
-  return windows.length > 0 ? null : 'Unlimited';
+// The requests left under a window's bar; past the quota, by how many,
+// unless they are billed as extra usage (shown on its own line).
+const copilotLeft = (quota) => {
+  const entitlement = Number(quota.entitlement);
+  const remaining = Number(quota.remaining);
+  const known =
+    positive(entitlement) &&
+    !isMissing(quota.remaining) &&
+    Number.isFinite(remaining);
+  if (!known) return null;
+  if (remaining < 0 && quota.overage_permitted !== true) {
+    return `Over quota by ${Math.round(-remaining)}`;
+  }
+  return `${Math.max(0, Math.round(remaining))} of ${Math.round(entitlement)} left`;
+};
+
+// Premium requests billed beyond the plan, when the account allows them.
+const copilotCredits = (snapshots) => {
+  const extra = Object.values(snapshots)
+    .filter((quota) => quota?.overage_permitted === true)
+    .reduce((sum, quota) => sum + (Number(quota.overage_count) || 0), 0);
+  return positive(extra)
+    ? credit('Extra usage', plural(Math.round(extra), 'premium request'))
+    : null;
 };
 
 export const parseCopilot = (body) => {
   const windows = [];
-  let over = 0;
   const snapshots = body?.quota_snapshots ?? {};
   for (const [key, quota] of Object.entries(snapshots)) {
     if (!quota || quota.unlimited) continue;
     const percent = copilotPercent(quota);
     if (percent === null) continue;
-    const remaining = Number(quota.remaining);
-    if (remaining < 0) over = Math.max(over, -remaining);
-    const entitlement = Number(quota.entitlement);
     const window = makeWindow({
       durationSec: MONTH,
       id: `copilot:${key}`,
       label: COPILOT_LABELS[key] ?? title(key),
-      note:
-        entitlement > 0 &&
-        !isMissing(quota.remaining) &&
-        Number.isFinite(remaining)
-          ? `${Math.max(0, Math.round(remaining))} of ${Math.round(entitlement)} left`
-          : null,
+      note: copilotLeft(quota),
       remaining: percent,
       resetsAt: body?.quota_reset_date_utc,
       short: COPILOT_SHORT[key] ?? null,
@@ -445,7 +519,8 @@ export const parseCopilot = (body) => {
   }
   return {
     account: isText(body?.login) ? body.login : null,
-    note: copilotNote(over, windows),
+    extras: lines(copilotCredits(snapshots)),
+    note: windows.length > 0 ? null : 'Unlimited',
     plan: prettyPlan(body?.copilot_plan),
     windows,
   };
@@ -491,8 +566,9 @@ const cursorCycle = (body) => {
 
 const dollars = (cents) => `$${(cents / 100).toFixed(2)}`;
 
-// The included usage left in dollars; Cursor counts it in cents.
-const cursorNote = (usage) => {
+// The included usage left in dollars, under its bar; Cursor counts it in
+// cents.
+const cursorLeft = (usage) => {
   if (isMissing(usage?.limit) || isMissing(usage?.remaining)) return null;
   const limit = Number(usage.limit);
   const remaining = Number(usage.remaining);
@@ -510,19 +586,45 @@ const cursorPlan = (body) =>
       null,
   );
 
+// On-demand spending (paid beyond the plan): what is left of the person's
+// limit, else the team's pooled one; with no limit, what it has spent.
+// Cursor counts it in cents.
+const cursorCredits = (body) => {
+  const spend = body?.spendLimitUsage ?? body?.spend_limit_usage;
+  if (!spend || typeof spend !== 'object') return null;
+  const num = (key) => {
+    const n = Number(spend[key]);
+    return isMissing(spend[key]) || !Number.isFinite(n) ? null : n;
+  };
+  const own = num('individualLimit') > 0;
+  const prefix = own ? 'individual' : 'pooled';
+  const limit = num(`${prefix}Limit`);
+  const used = num(`${prefix}Used`);
+  if (limit > 0) {
+    const left =
+      num(`${prefix}Remaining`) ?? (used === null ? null : limit - used);
+    if (left === null) return null;
+    const value = `${dollars(Math.max(0, left))} of ${dollars(limit)} left`;
+    return credit('On-demand', value);
+  }
+  const spent = num('totalSpend') ?? used;
+  return spent > 0 ? credit('On-demand', `${dollars(spent)} spent`) : null;
+};
+
 export const parseCursor = (body) => {
   const usage =
     body?.planUsage ?? body?.plan_usage ?? body?.usage ?? body ?? {};
   const windows = [];
   const durationSec = cursorCycle(body);
   const resetsAt = body?.billingCycleEnd ?? body?.billing_cycle_end;
-  const add = (id, label, used) => {
+  const add = ({ id, label, note = null, used }) => {
     const n = Number(used);
     if (!Number.isFinite(n)) return;
     const window = makeWindow({
       durationSec,
       id: `cursor:${id}`,
       label,
+      note,
       resetsAt,
       short: label,
       used: n,
@@ -530,13 +632,27 @@ export const parseCursor = (body) => {
     if (window) windows.push(window);
   };
 
-  add('total', 'Included', usage.totalPercentUsed ?? usage.total_percent_used);
+  add({
+    id: 'total',
+    label: 'Included',
+    note: cursorLeft(usage),
+    used: usage.totalPercentUsed ?? usage.total_percent_used,
+  });
   const auto = Number(usage.autoPercentUsed ?? usage.auto_percent_used);
   const api = Number(usage.apiPercentUsed ?? usage.api_percent_used);
-  if (auto > 0 || windows.length === 0) add('auto', 'Auto', auto);
-  if (api > 0 || windows.length === 0) add('api', 'API', api);
+  if (auto > 0 || windows.length === 0) {
+    add({ id: 'auto', label: 'Auto', used: auto });
+  }
+  if (api > 0 || windows.length === 0) {
+    add({ id: 'api', label: 'API', used: api });
+  }
 
-  return { note: cursorNote(usage), plan: cursorPlan(body), windows };
+  return {
+    extras: lines(cursorCredits(body)),
+    note: null,
+    plan: cursorPlan(body),
+    windows,
+  };
 };
 
 const groupLabel = (name) => {
@@ -617,6 +733,20 @@ export const parseAntigravity = (stdout) => {
   }
 
   return { note: null, plan: null, windows };
+};
+
+// Google AI credits, which Antigravity spends once a limit runs out; the tier
+// helpers print only their amount and the least a request needs.
+export const antigravityCredits = (reply) => {
+  const amount = Number(reply?.credits?.amount);
+  if (isMissing(reply?.credits?.amount) || !positive(amount)) return null;
+  const minimum = Number(reply.credits.minimum);
+  const short = minimum > 0 && amount < minimum;
+  return credit(
+    'Credits',
+    `${count(amount)} AI credits${short ? ' (too few to use)' : ''}`,
+    minimum > 0 ? `Requests need at least ${count(minimum)} credits` : null,
+  );
 };
 
 export const antigravityTier = (reply) => {

@@ -12,6 +12,9 @@ const CODEX_URL = 'https://chatgpt.com/backend-api/wham/usage';
 const COPILOT_URL = 'https://api.github.com/copilot_internal/user';
 const CURSOR_URL =
   'https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage';
+// By the local clock, so either day may be it.
+const RESET_EXPIRY = /expires Dec 2[56]\./u;
+
 describe('Codex', () => {
   test('sends the account id and parses the reply', async () => {
     const host = fakeHost({
@@ -30,6 +33,40 @@ describe('Codex', () => {
       host.calls.fetch[0].options.headers['ChatGPT-Account-Id'],
       'acct',
     );
+  });
+
+  test('reads the usage resets only while there are some', async () => {
+    const resetsUrl =
+      'https://chatgpt.com/backend-api/wham/rate-limit-reset-credits';
+    let count = 0;
+    const host = fakeHost({
+      files: { '.codex/auth.json': { tokens: { access_token: 't' } } },
+      replies: {
+        get [CODEX_URL]() {
+          return json(200, {
+            rate_limit: {},
+            rate_limit_reset_credits: { available_count: count },
+          });
+        },
+        [resetsUrl]: json(200, {
+          credits: [
+            { expires_at: '2026-12-26T06:19:58Z', status: 'available' },
+          ],
+        }),
+      },
+    });
+    const collectors = createCollectors(host);
+    const resetCalls = () =>
+      host.calls.fetch.filter(({ url }) => url === resetsUrl).length;
+    const [none] = await collectors.collectCodex();
+    assert.deepEqual(none.extras, []);
+    assert.equal(resetCalls(), 0);
+    count = 1;
+    await collectors.collectCodex();
+    const [one] = await collectors.collectCodex();
+    assert.equal(resetCalls(), 1);
+    assert.equal(one.extras[0].value, '1 available');
+    assert.match(one.extras[0].tip, RESET_EXPIRY);
   });
 
   test('each Codex login gets its own named card', async () => {

@@ -1,6 +1,7 @@
 # Reads the Antigravity CLI login from Windows Credential Manager and asks the
 # Code Assist backend which paid tier it belongs to. Prints only
-# { tierId, tierName } (or { error }); the access token never leaves this process.
+# { tierId, tierName, credits } (or { error }), credits being the Google AI
+# credits' { amount, minimum } or null; the token never leaves this process.
 # Usage: antigravity-tier.ps1 [antigravity-cli-version]
 param([string]$CliVersion = "1.5.20")
 $ErrorActionPreference = "Stop"
@@ -124,7 +125,25 @@ try {
         return
     }
 
-    Write-Result ([ordered]@{ tierId = [string]$tier.id; tierName = [string]$tier.name })
+    # The Google AI credits: their amount and the least a request needs.
+    # Code Assist leaves the amount out when there are none.
+    $credits = $null
+    $entry = @($tier.availableCredits) |
+        Where-Object { $_ -and ([string]$_.creditType).ToUpper() -eq "GOOGLE_ONE_AI" } |
+        Select-Object -First 1
+    if ($entry -and $null -ne $entry.creditAmount) {
+        $minimum = 0
+        if ($null -ne $entry.minimumCreditAmountForUsage) {
+            $minimum = [double]$entry.minimumCreditAmountForUsage
+        }
+        $credits = [ordered]@{ amount = [double]$entry.creditAmount; minimum = $minimum }
+    }
+
+    Write-Result ([ordered]@{
+        tierId = [string]$tier.id
+        tierName = [string]$tier.name
+        credits = $credits
+    })
 }
 catch {
     Write-Result @{ error = "tier unavailable" }

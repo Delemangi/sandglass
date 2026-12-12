@@ -1,4 +1,9 @@
-import { antigravityTier, parseAntigravity, parseJsonReply } from '../parse.js';
+import {
+  antigravityCredits,
+  antigravityTier,
+  parseAntigravity,
+  parseJsonReply,
+} from '../parse.js';
 import { agyCommands, runHelper, runHidden } from './shared.js';
 
 export const provider = {
@@ -13,7 +18,7 @@ export const provider = {
 // CLI; this build is assumed when `agy --version` gives nothing usable.
 const ANTIGRAVITY_FALLBACK_VERSION = '1.5.20';
 const VERSION = /(?<version>\d{1,4}\.\d{1,4}\.\d{1,6})/u;
-const PLAN_TTL_MS = 6 * 60 * 60 * 1_000;
+const PLAN_TTL_MS = 30 * 60 * 1_000;
 const SIGN_IN = 'Run agy to sign in';
 // What agy prints to stderr with no login. Its JSON reply only says
 // "authentication failed or timed out", which a timeout also gives.
@@ -39,6 +44,9 @@ const agyVersion = async (ctx) => {
   return version ?? ANTIGRAVITY_FALLBACK_VERSION;
 };
 
+// The tier and the Google AI credits, from one Code Assist lookup.
+const NO_PLAN = { credits: null, plan: null };
+
 const lookUpAntigravityPlan = async (ctx) => {
   const version = await agyVersion(ctx);
   const result = ctx.isWindows()
@@ -57,12 +65,12 @@ const lookUpAntigravityPlan = async (ctx) => {
     : await runHelper(ctx, ['antigravity-tier.js', version], {
         timeout: 20_000,
       });
-  return result?.code === 0
-    ? antigravityTier(parseJsonReply(result.stdout))
-    : null;
+  if (result?.code !== 0) return NO_PLAN;
+  const reply = parseJsonReply(result.stdout);
+  return { credits: antigravityCredits(reply), plan: antigravityTier(reply) };
 };
 
-// The plan and CLI version rarely change; look them up every few hours.
+// The plan rarely changes, the credits seldom; look them up every half hour.
 const antigravityPlan = (ctx) =>
   ctx.remember('antigravity-plan', PLAN_TTL_MS, () =>
     lookUpAntigravityPlan(ctx),
@@ -91,8 +99,12 @@ const collectAntigravity = async (ctx) => {
   if (parsed.windows.length === 0) return null;
   // Only after agy answered: the lookup reads agy's saved login, which agy
   // renews when it has expired. Run alongside, it would read the old one.
-  const plan = await antigravityPlan(ctx);
-  return ctx.report(provider, { ...parsed, plan });
+  const { credits, plan } = (await antigravityPlan(ctx)) ?? NO_PLAN;
+  return ctx.report(provider, {
+    ...parsed,
+    extras: credits ? [credits] : [],
+    plan,
+  });
 };
 
 export const collect = collectAntigravity;
