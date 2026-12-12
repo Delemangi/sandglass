@@ -166,6 +166,13 @@ shows the account's email, prefixed with "Default" or the folder's `<name>`
 when there are several. Copilot shows the GitHub username, and Cursor the
 Cursor CLI's email.
 
+Copilot gets one card per GitHub account it finds: VS Code's `apps.json`
+logins, gh's hosts file and every account the GitHub CLI knows. To add a
+second account, sign it in with `gh auth login` (gh keeps both, and
+`gh auth switch` picks the active one); the first account keeps the card id
+`copilot`, the others get `copilot-<login>`. A token that belongs to an
+account already shown is not asked again, and a refused one waits an hour.
+
 The layout block's `props` can add Claude (`claude`) or Codex (`codex`)
 profiles kept elsewhere, rename cards, and hide cards or whole providers:
 
@@ -218,7 +225,7 @@ Copilot keeps its token in a file.
 | Claude Code | `.credentials.json` in `~/.claude`, each `~/.claude-*` profile and folders from the settings; on macOS the Keychain (`Claude Code-credentials`, or with `-<first 8 hex of the folder's SHA-256>` for other profiles); cached `.claude.json` | `GET https://api.anthropic.com/api/oauth/usage` |
 | Claude desktop app | `config.json` in `%APPDATA%Claude` or `~/Library/Application Support/Claude`, decrypted with the key in `Local State` (DPAPI) or the "Claude Safe Storage" Keychain item | `GET https://api.anthropic.com/api/oauth/usage`, and `/api/oauth/profile` for the account's name |
 | Codex | `auth.json` in `~/.codex`, each `~/.codex-*` profile and folders from the settings | `GET https://chatgpt.com/backend-api/wham/usage` |
-| GitHub Copilot | `github-copilot/apps.json` (`%LOCALAPPDATA%`, `~/Library/Application Support`, `~/.config`), `gh` hosts, or `gh auth token` | `GET https://api.github.com/copilot_internal/user` |
+| GitHub Copilot | `github-copilot/apps.json` (`%LOCALAPPDATA%`, `~/Library/Application Support`, `~/.config`), `gh` hosts, and `gh auth token` for each gh account | `GET https://api.github.com/copilot_internal/user` |
 | Cursor | `Cursor/auth.json` (`%APPDATA%`, `~/Library/Application Support`, `~/.config`) or `~/.cursor/auth.json`; otherwise the Cursor CLI's own login: `%APPDATA%\Cursor\auth.dpapi` (Windows, via a PowerShell helper), the Keychain (macOS), or the Secret Service (Linux, when `auth.json` says the login moved there) | `POST https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage`, and `GetPlanInfo` for the plan |
 | OpenCode Go | `opencode.db` credential table or `auth.json` in XDG, `%LOCALAPPDATA%`, `~/Library/Application Support`, or `~/.config` | `GET https://opencode.ai/inference/go/v1/usage` |
 | Antigravity | its own `agy` login; tier from Code Assist `loadCodeAssist` on Windows, macOS and Linux | `agy -p /usage --output-format json` |
@@ -321,4 +328,6 @@ pauses for five minutes instead of retrying every poll.
 - Only this computer's CLI logins are read; remote Herdr spaces/machines are
   not included yet.
 - A Copilot CLI token stored only in the OS keyring is not read directly; the
-  mod uses VS Code's `apps.json`, gh's hosts file, or `gh auth token`.
+  mod uses VS Code's `apps.json`, gh's hosts file, and `gh auth token` for
+  each gh account, so an account signed in only with the Copilot CLI's
+  `/login` needs `gh auth login` too.

@@ -101,6 +101,10 @@ describe('Codex', () => {
   });
 });
 
+// The tokens a test's host sent, in order.
+const asked = (host) =>
+  host.calls.fetch.map((c) => c.options.headers.Authorization);
+
 describe('Copilot', () => {
   const copilotBody = {
     copilot_plan: 'individual',
@@ -123,18 +127,17 @@ describe('Copilot', () => {
       },
       replies: { [COPILOT_URL]: [json(401, {}), json(200, copilotBody)] },
     });
-    const result = await createCollectors(host).collectCopilot();
+    const [result] = await createCollectors(host).collectCopilot();
     assert.equal(result.status, 'ok');
-    assert.deepEqual(
-      host.calls.fetch.map((c) => c.options.headers.Authorization),
-      ['Bearer first', 'Bearer second'],
-    );
+    assert.deepEqual(asked(host), ['Bearer first', 'Bearer second']);
   });
 
-  test('the next refresh starts with the login that worked', async () => {
+  test('a refused token waits an hour; a known account is asked once', async () => {
+    const mine = { ...copilotBody, login: 'me' };
     const host = fakeHost({
       files: {
-        '.config/gh/hosts.yml': 'github.com:\n    oauth_token: second\n',
+        '.config/gh/hosts.yml':
+          'github.com:\n    oauth_token: second\n    oauth_token: third\n',
         'AppData/Local/github-copilot/apps.json': {
           'github.com:app': { oauth_token: 'first' },
         },
@@ -142,18 +145,71 @@ describe('Copilot', () => {
       replies: {
         [COPILOT_URL]: [
           json(401, {}),
-          json(200, copilotBody),
-          json(200, copilotBody),
+          json(200, mine),
+          json(200, mine),
+          json(200, mine),
+          json(200, mine),
         ],
       },
     });
     const collectors = createCollectors(host);
+    const first = await collectors.collectCopilot();
+    assert.equal(first.length, 1);
     await collectors.collectCopilot();
-    await collectors.collectCopilot();
+    assert.deepEqual(asked(host), [
+      'Bearer first',
+      'Bearer second',
+      'Bearer third',
+      'Bearer second',
+    ]);
+  });
+
+  test('one card per GitHub account, with gh accounts read too', async () => {
+    const host = fakeHost({
+      commands: {
+        gh: (args) => ({
+          code: 0,
+          stdout: args.includes('--user')
+            ? `${args.at(-1).toLowerCase()}-token\n`
+            : 'work-token\n',
+        }),
+      },
+      files: {
+        '.config/gh/hosts.yml':
+          'github.com:\n    users:\n        Work: {}\n        Home-2: {}\n    user: Work\n',
+      },
+      replies: {
+        [COPILOT_URL]: [
+          json(200, { ...copilotBody, login: 'Work' }),
+          json(200, { ...copilotBody, login: 'Home-2' }),
+        ],
+      },
+    });
+    const cards = await createCollectors(host).collectCopilot();
     assert.deepEqual(
-      host.calls.fetch.map((c) => c.options.headers.Authorization),
-      ['Bearer first', 'Bearer second', 'Bearer second'],
+      cards.map((c) => [c.id, c.account]),
+      [
+        ['copilot', 'Work'],
+        ['copilot-home-2', 'Home-2'],
+      ],
     );
+    assert.deepEqual(asked(host), ['Bearer work-token', 'Bearer home-2-token']);
+  });
+
+  test('every token waiting after a refusal still asks to sign in', async () => {
+    const host = fakeHost({
+      files: {
+        'AppData/Local/github-copilot/apps.json': {
+          'github.com:app': { oauth_token: 'old' },
+        },
+      },
+      replies: { [COPILOT_URL]: [json(401, {})] },
+    });
+    const collectors = createCollectors(host);
+    await collectors.collectCopilot();
+    const again = await collectors.collectCopilot();
+    assert.equal(again.message, 'Sign in to GitHub Copilot');
+    assert.equal(host.calls.fetch.length, 1);
   });
 
   test('falls back to gh auth token when no file has one', async () => {
@@ -161,7 +217,7 @@ describe('Copilot', () => {
       commands: { gh: { code: 0, stdout: 'gh-token\n' } },
       replies: { [COPILOT_URL]: json(200, copilotBody) },
     });
-    const result = await createCollectors(host).collectCopilot();
+    const [result] = await createCollectors(host).collectCopilot();
     assert.equal(result.status, 'ok');
     assert.equal(
       host.calls.fetch[0].options.headers.Authorization,
