@@ -2,7 +2,8 @@
 // `~/.claude-2`, `~/.codex-work`. This finds them (plus folders from the
 // settings) and gives each a stable card id.
 import { parseJsonReply } from '../parse.js';
-import { nodeCommands } from './shared.js';
+import { parseWslPath } from '../wsl.js';
+import { runHelper } from './shared.js';
 
 const PROFILES_TTL_MS = 10 * 60 * 1_000;
 const NOT_ID_CHARACTERS = /[^\da-z-]+/gu;
@@ -23,10 +24,12 @@ const idFor = (base, folder) => {
 // likely names (`<folder>`, `<folder>-2` to `-9`) are checked directly. A
 // folder counts when it holds one of `markers` (its login file first).
 const discoverFolders = async (ctx, { folder, markers }) => {
-  const result = await ctx.runFirst(
-    nodeCommands(ctx),
-    [ctx.helper('find-profiles.js'), folder, ...markers],
-    { timeout: 10_000 },
+  const result = await runHelper(
+    ctx,
+    ['find-profiles.js', folder, ...markers],
+    {
+      timeout: 10_000,
+    },
   );
   const listed = result?.code === 0 ? parseJsonReply(result.stdout) : null;
   if (Array.isArray(listed?.profiles)) {
@@ -47,9 +50,15 @@ const discoverFolders = async (ctx, { folder, markers }) => {
   return found.filter(Boolean);
 };
 
+// Which machine a settings folder is on: its WSL distribution (lower case),
+// or null for this one.
+const machineOf = (dir) => parseWslPath(dir)?.distro.toLowerCase() ?? null;
+
 // Every profile to read: the default folder, siblings with a login, and the
 // settings' folders (which can also label a found one). Each has `dir`, `id`
-// and, from the settings, `label`; the default one has `isDefault`.
+// and, from the settings, `label`; the default one has `isDefault`. A folder
+// inside a WSL distribution is read by that distribution's context only, so
+// only while it runs.
 export const findProfiles = async (ctx, { base, extra, folder, markers }) => {
   const folders = await ctx.remember(`${base}-profiles`, PROFILES_TTL_MS, () =>
     discoverFolders(ctx, { folder, markers }),
@@ -59,8 +68,10 @@ export const findProfiles = async (ctx, { base, extra, folder, markers }) => {
   for (const name of found) {
     if (name !== folder) profiles.push({ dir: ctx.inHome(name) });
   }
+  const here = ctx.wsl?.distro.toLowerCase() ?? null;
   for (const { dir, label } of extra) {
     const path = ctx.expand(dir);
+    if (machineOf(path) !== here) continue;
     const known = profiles.find(
       (p) => p.dir.toLowerCase() === path.toLowerCase(),
     );

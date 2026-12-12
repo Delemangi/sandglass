@@ -20,6 +20,15 @@ export const nodeCommands = (ctx) =>
         '/usr/bin/node',
       ];
 
+// Runs one of the mod's Node helpers. For a WSL distribution it runs on
+// Windows with `--home` set to the distribution's home folder, so the
+// distribution needs no Node of its own.
+// `call` is the helper's file name, then its arguments.
+export const runHelper = (ctx, [name, ...args], options = {}) =>
+  ctx.wsl
+    ? runHelper(ctx.wsl.host, [name, '--home', ctx.wsl.home, ...args], options)
+    : ctx.runFirst(nodeCommands(ctx), [ctx.helper(name), ...args], options);
+
 // run-hidden.js exits with this when the program cannot start.
 const NOT_STARTED = 127;
 // Herdr waits this much longer than run-hidden.js, so the helper ends a slow

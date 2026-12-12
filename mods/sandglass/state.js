@@ -88,14 +88,25 @@ const hasReset = (w, now) => Boolean(w.resetsAt) && w.resetsAt <= now;
 
 // A card's limits with a reading that hasn't reset yet.
 export const liveWindows = (card, now) =>
-  card.windows.filter((w) => Number.isFinite(w.remaining) && !hasReset(w, now));
+  (card.windows ?? []).filter(
+    (w) => Number.isFinite(w.remaining) && !hasReset(w, now),
+  );
 
-export const tightest = (provider, now) => {
-  const lefts = (provider.windows ?? [])
-    .filter((w) => !hasReset(w, now))
-    .map((w) => w.remaining);
-  return lefts.length > 0 ? Math.min(...lefts) : null;
+// The limit with the least left, or null.
+export const lowestWindow = (windows) => {
+  let lowest = null;
+  for (const w of windows) {
+    if (!lowest || w.remaining < lowest.remaining) lowest = w;
+  }
+  return lowest;
 };
+
+// A card's live limit with the least left, or null.
+export const tightestWindow = (provider, now) =>
+  lowestWindow(liveWindows(provider, now));
+
+export const tightest = (provider, now) =>
+  tightestWindow(provider, now)?.remaining ?? null;
 
 // When a limit runs out if it keeps being used as fast as it has been since
 // the window began: ms from now, or null when it lasts until its reset (or
@@ -168,15 +179,24 @@ const needsAttention = (provider) =>
 
 // Plain code-point order: Herdr's QuickJS runtime has no Intl.
 const byName = (a, b) => {
-  const rank = needsAttention(a) - needsAttention(b);
-  if (rank !== 0) return rank;
   const left = sortKey(a);
   const right = sortKey(b);
   if (left < right) return -1;
   return left > right ? 1 : 0;
 };
 
-export const sortProviders = (providers) => providers.toSorted(byName);
+// Card order: cards that need attention last; then the ids in `order` (the
+// order dragged into place), in that order; then any other card by name.
+export const sortProviders = (providers, order = []) => {
+  const rank = new Map(order.map((id, i) => [id, i]));
+  const place = (p) => rank.get(p.id) ?? Infinity;
+  return providers.toSorted((a, b) => {
+    const attention = needsAttention(a) - needsAttention(b);
+    if (attention !== 0) return attention;
+    if (place(a) !== place(b)) return place(a) < place(b) ? -1 : 1;
+    return byName(a, b);
+  });
+};
 
 export const cachedProviders = (cached) =>
   Array.isArray(cached?.providers)

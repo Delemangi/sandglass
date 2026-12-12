@@ -1,5 +1,5 @@
 import { antigravityTier, parseAntigravity, parseJsonReply } from '../parse.js';
-import { agyCommands, nodeCommands, runHidden } from './shared.js';
+import { agyCommands, runHelper, runHidden } from './shared.js';
 
 export const provider = {
   icon: 'icons/antigravity.svg',
@@ -54,11 +54,9 @@ const lookUpAntigravityPlan = async (ctx) => {
         ],
         { timeout: 15_000 },
       )
-    : await ctx.runFirst(
-        nodeCommands(ctx),
-        [ctx.helper('antigravity-tier.js'), version],
-        { timeout: 20_000 },
-      );
+    : await runHelper(ctx, ['antigravity-tier.js', version], {
+        timeout: 20_000,
+      });
   return result?.code === 0
     ? antigravityTier(parseJsonReply(result.stdout))
     : null;

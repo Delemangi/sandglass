@@ -191,7 +191,18 @@ const usageFailed = (ctx, { card, document, error, plan, profile }) =>
 
 const collectProfile = async (ctx, profile, { account, document }) => {
   const oauth = await claudeOauth(ctx, profile);
-  const card = { ...provider, account, id: profile.id };
+  // A login already read elsewhere this refresh (a copy in WSL) is asked once.
+  if (oauth?.accessToken && !ctx.claim(oauth.accessToken)) return null;
+  const card = {
+    ...provider,
+    account,
+    // Another login folder, for ctrl-click to start Claude Code with it.
+    configDir: profile.isDefault ? null : profile.dir,
+    id: profile.id,
+    // The folder's name, matched against the focused terminal's
+    // `sandglass.profile` label (focus.js).
+    profile: baseName(profile.dir),
+  };
   if (ctx.isCooling(card.id)) return ctx.rateLimited(card);
   if (!oauth?.accessToken) {
     return profile.isDefault
@@ -291,7 +302,15 @@ const collectDesktop = async (ctx, documents) => {
   if (!accountUuid || !sealed || usesDesktopAccount(documents, accountUuid))
     return null;
 
-  const card = { ...provider, account: 'Desktop app', id: DESKTOP_ID };
+  // No terminal runs the desktop app, so focus dimming always dims it, and
+  // ctrl-click has nothing to start.
+  const card = {
+    ...provider,
+    account: 'Desktop app',
+    id: DESKTOP_ID,
+    launch: false,
+    profile: 'desktop-app',
+  };
   if (ctx.now() < (keychainPaused.get(ctx) ?? 0)) {
     return ctx.unavailable(card, KEYCHAIN_MESSAGE);
   }

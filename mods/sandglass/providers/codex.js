@@ -24,11 +24,18 @@ const labelFor = (profile) => {
 };
 
 const collectProfile = async (ctx, profile, label) => {
-  const card = { ...provider, account: label, id: profile.id };
+  const card = {
+    ...provider,
+    account: label,
+    configDir: profile.isDefault ? null : profile.dir,
+    id: profile.id,
+    profile: baseName(profile.dir),
+  };
   if (ctx.isCooling(card.id)) return ctx.rateLimited(card);
   const auth = await ctx.readJson(`${profile.dir}/auth.json`);
   const tokens = auth?.tokens;
-  if (!tokens?.access_token) return null;
+  // A login already read elsewhere this refresh (a copy in WSL) is asked once.
+  if (!tokens?.access_token || !ctx.claim(tokens.access_token)) return null;
 
   const headers = {
     Accept: 'application/json',

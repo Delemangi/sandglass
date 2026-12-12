@@ -5,6 +5,7 @@ import {
   checking,
   closeOverlay,
   exec,
+  focused,
   props as herdrProps,
   settings as herdrSettings,
   home,
@@ -13,6 +14,7 @@ import {
   run,
   setShared,
   shared,
+  terminals,
   theme,
   window,
 } from 'herdr';
@@ -22,15 +24,28 @@ import {
   BUTTON_ID,
   dockedId,
   isHidden,
+  launchAgent,
   listenForCommands,
   nameBlock,
+  openSettings,
+  openUrl,
   shownLayout,
   togglePanel,
 } from './actions.js';
 import { card, compactRow, emptyBody, SPINNER_ICON } from './cards.js';
+import { CardDrag, moved } from './drag.js';
+import { dimmingOn, focusedAgent, isDimmed, NO_TERMINAL } from './focus.js';
 import { ago, stamp } from './format.js';
+import { wantsLaunch } from './launch.js';
 import { copyName, isShipped } from './layout.js';
-import { createCollectors } from './providers/index.js';
+import { applyPrefs, stripShow } from './options.js';
+import { prefs, setPrefs } from './prefs.js';
+import {
+  createCollectors,
+  providerKinds,
+  usageUrlOf,
+} from './providers/index.js';
+import { settingsPage } from './settings-page.js';
 import {
   cachedProviders,
   isStale,
@@ -39,7 +54,7 @@ import {
   sortProviders,
   staleCount,
 } from './state.js';
-import { CHIP_GAP, chipValue, fitChips, stripCards } from './strip.js';
+import { CHIP_GAP, chipFor, fitChips, stripCards } from './strip.js';
 import { soonestRunOut, stripChip } from './widgets.js';
 
 const CACHE_KEY = 'sandglass.cache.v1';
@@ -54,9 +69,17 @@ const BUTTON_ICON = 'mods/sandglass/sandglass.svg';
 const STRIP_KEY = 'sandglass.strip';
 // The widest the strip makes its block, in px.
 const STRIP_MAX_PX = 560;
+const STRIP_REDRAW_MS = 60 * 1_000;
 
 // The layout block's props (see readSettings in context.js).
 const block = { props: null };
+// The props with the settings page's choices where the props are silent.
+const settingsNow = () => applyPrefs(block.props, prefs());
+// Whether the settings hide a card: by its id or its whole program.
+const isShown = (provider) => {
+  const { hide } = settingsNow();
+  return !hide.includes(provider.id) && !hide.includes(provider.program);
+};
 
 const collectors = createCollectors({
   appHome,
@@ -67,13 +90,14 @@ const collectors = createCollectors({
   now: () => Date.now(),
   platform: () => window()?.platform,
   readTextFile,
-  settings: () => block.props,
+  settings: settingsNow,
 });
+const SETTINGS_ICON = 'mods/workspace-chrome/settings.svg';
 
 export default class AgentUsage extends View {
   body(view) {
     const { t } = view;
-    return this.providers.length === 0
+    return this.visible().length === 0
       ? emptyBody(t, this.loading)
       : vFlex()
           .id('usage-body')
@@ -82,7 +106,7 @@ export default class AgentUsage extends View {
           .p(10)
           .gap(9)
           .overflow_y_scrollbar()
-          .children(sortProviders(this.providers).map((p) => card(p, view)));
+          .children(this.listItems(view, card));
   }
 
   compact(view) {
@@ -93,7 +117,22 @@ export default class AgentUsage extends View {
       .p(8)
       .gap(3)
       .overflow_y_scrollbar()
-      .children(sortProviders(this.providers).map((p) => compactRow(p, view)));
+      .children(this.listItems(view, compactRow));
+  }
+
+  // Whether a card dims: focus dimming is on and the focused terminal runs
+  // another agent (focus.js).
+  dimmer() {
+    if (!dimmingOn(block.props, prefs())) return null;
+    let agent;
+    try {
+      agent = focusedAgent(focused(), terminals());
+    } catch {
+      return null;
+    }
+    if (agent === NO_TERMINAL) agent = this.lastAgent;
+    else this.lastAgent = agent;
+    return (provider) => isDimmed(provider, agent);
   }
 
   // One add at a time; a failure replaces the notice's text.
@@ -174,8 +213,8 @@ export default class AgentUsage extends View {
 
   footer(t, now, narrow) {
     const stale = isStale(this.at, now);
-    const muted = this.loading || this.providers.length === 0;
-    const warn = stale || staleCount(this.providers) > 0;
+    const muted = this.loading || this.visible().length === 0;
+    const warn = stale || staleCount(this.visible()) > 0;
     let color = t.ansi2;
     if (muted) color = t.dim;
     else if (warn) color = t.ansi3;
@@ -200,13 +239,13 @@ export default class AgentUsage extends View {
   footerText(stale, narrow) {
     if (this.loading) return 'Refreshing';
     if (stale) return 'Stale reading';
-    if (this.providers.length === 0) return 'No local logins';
+    if (this.visible().length === 0) return 'No local logins';
     return narrow ? 'Local logins' : 'Local logins · refresh 5m';
   }
 
   header(t, now, blockId) {
     const stale = isStale(this.at, now);
-    const count = staleCount(this.providers);
+    const count = staleCount(this.visible());
     const hide = this.hideButton(t, blockId);
     return hFlex()
       .h(42)
@@ -230,6 +269,21 @@ export default class AgentUsage extends View {
           .text_color(stale || count > 0 ? t.ansi3 : t.dim)
           .tooltip(this.at ? `Updated ${stamp(this.at)}` : 'Not read yet')
           .child(this.headerLabel(count, now)),
+      )
+      .child(
+        div()
+          .id('usage-settings')
+          .size(22)
+          .flex_none()
+          .flex()
+          .items_center()
+          .justify_center()
+          .rounded(5)
+          .text_color(t.dim)
+          .hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .tooltip('Settings')
+          .on_click(() => openSettings())
+          .child(svg(SETTINGS_ICON).size(13)),
       )
       .child(
         div()
@@ -257,6 +311,29 @@ export default class AgentUsage extends View {
     if (this.loading) return 'refreshing';
     if (count > 0) return `${count} stale`;
     return this.at ? ago(this.at, now) : 'waiting';
+  }
+
+  // The card being dragged, drawn above everything else, or null.
+  heldCard(view, narrow) {
+    const id = this.drag.held();
+    const provider = this.providers.find((p) => p.id === id);
+    const top = this.drag.top();
+    const { root, size } = this.drag;
+    if (!provider || top === null) return null;
+    const z = view.zoom;
+    return div()
+      .absolute()
+      .top((top - root.top) / z)
+      .left((size.left - root.left) / z)
+      .w(size.w / z)
+      .shadow_2xl()
+      .child(
+        (narrow ? compactRow : card)(provider, {
+          ...view,
+          dragging: id,
+          note: null,
+        }),
+      );
   }
 
   // Hides the docked panel (the shortcut or "Toggle Sandglass" brings it
@@ -290,17 +367,40 @@ export default class AgentUsage extends View {
     // The status-bar button only reads what the panel publishes.
     this.button = given?.button === true;
     if (this.button) {
-      this.show = given.show === 'weekly' ? 'weekly' : 'lowest';
+      // Its own `show` prop, else the settings page's choice (stripShow).
+      this.show = given.show ?? null;
+      // Redraws now and then so a reading that grows old is dimmed even when
+      // the panel publishes nothing new.
+      if (!checking()) {
+        // eslint-disable-next-line unicorn/no-array-method-this-argument -- Herdr's timer, not Array#every.
+        cx.timer.every(STRIP_REDRAW_MS, (later) => later.notify());
+      }
+      if (!checking()) listenForCommands(cx, null, this);
       return;
     }
     // Set when the panel is open as a dialog (palette → "Sandglass").
     this.overlay = typeof given?.overlay === 'string' ? given.overlay : null;
+    // The settings page (settings-page.js) only reads the cards cached.
+    this.page = given?.page === 'settings';
+    if (this.page) {
+      this.providers = [];
+      this.loadCache();
+      return;
+    }
     // Copies share this module, so only the docked panel's props are settings.
     if (given && typeof given === 'object' && !this.overlay) {
       block.props = given;
     }
     this.width = 300;
     this.providers = [];
+    // Dragging a card onto another reorders the cards (drag.js).
+    this.drag = new CardDrag({
+      ids: () => this.orderedIds(),
+      reorder: (from, to, later) => this.moveCard(from, to, later),
+    });
+    // The agent the focused terminal ran last, for focus dimming while the
+    // focus is on no terminal.
+    this.lastAgent = null;
     this.at = 0;
     this.loading = false;
     this.docking = false;
@@ -321,6 +421,21 @@ export default class AgentUsage extends View {
     cx.timer.every(POLL_MS, (later) => this.refresh(later));
   }
 
+  // The cards in order; the held one leaves a gap of its height, as it is
+  // drawn above the others (heldCard).
+  listItems(view, render) {
+    const held = this.drag.held();
+    return sortProviders(this.visible(), prefs().order).map((p) =>
+      p.id === held
+        ? div()
+            .id(`usage-slot-${p.id}`)
+            .flex_none()
+            .h((this.drag.size?.h ?? 0) / view.zoom)
+            .on_window_mouse_move((event) => this.drag.note(p.id, event))
+        : render(p, view),
+    );
+  }
+
   loadCache() {
     try {
       const raw = localStorage.getItem(CACHE_KEY);
@@ -334,9 +449,22 @@ export default class AgentUsage extends View {
     }
   }
 
+  // Moves the card `from` to where the card `to` is, and keeps that order.
+  moveCard(from, to, cx) {
+    const ids = moved(this.orderedIds(), from, to);
+    if (!ids) return;
+    setPrefs({ order: ids });
+    this.publishStrip();
+    cx.notify();
+  }
+
+  orderedIds() {
+    return sortProviders(this.visible(), prefs().order).map((p) => p.id);
+  }
+
   // Shares the cards with the status-bar strip when they changed.
   publishStrip() {
-    const next = stripCards(this.providers);
+    const next = stripCards(this.visible(), prefs().order);
     // A copy with nothing read yet (a fresh dialog) leaves the last cards.
     const same =
       JSON.stringify(next) === JSON.stringify(shared(STRIP_KEY) ?? null);
@@ -355,7 +483,11 @@ export default class AgentUsage extends View {
       // Providers that read nothing; handled once every provider answered.
       const empty = [];
       try {
-        const { providers: list, removed } = await collectors.collectAll({
+        const {
+          hidden,
+          providers: list,
+          removed,
+        } = await collectors.collectAll({
           onResult: (program, cards) => {
             this.pending.delete(program);
             if (cards.length > 0) {
@@ -377,8 +509,13 @@ export default class AgentUsage extends View {
         });
         const now = Date.now();
         if (slow) this.slowAt = now;
+        // A program missing on Windows takes its Windows cards; its WSL
+        // cards go stale like any other unread card.
         this.providers = this.providers.filter(
-          (p) => !removed.includes(p.id) && !removed.includes(p.program),
+          (p) =>
+            !hidden.includes(p.id) &&
+            !hidden.includes(p.program) &&
+            (Boolean(p.wsl) || !removed.includes(p.program)),
         );
         // An empty refresh (offline, files mid-write) keeps the last cards.
         if (list.length > 0) {
@@ -408,6 +545,22 @@ export default class AgentUsage extends View {
   render() {
     const t = theme();
     if (this.button) return this.strip(t);
+    if (this.page) {
+      // The cards the panel published, as this copy's cache may be empty.
+      const published = shared(STRIP_KEY);
+      return settingsPage({
+        cards: [
+          ...this.providers,
+          ...(Array.isArray(published) ? published : []),
+        ],
+        isWindows: window()?.platform === 'windows',
+        kinds: providerKinds,
+        overlay: this.overlay,
+        prefs: prefs(),
+        props: block.props,
+        t,
+      });
+    }
     const now = Date.now();
     const width = this.width || 300;
     const narrow = width < COMPACT_WIDTH;
@@ -415,17 +568,35 @@ export default class AgentUsage extends View {
     const barWidth = Math.max(38, Math.min(220, width - 218));
     const view = {
       barWidth,
+      dim: this.dimmer(),
+      dragging: this.drag.drag?.lifted ? this.drag.drag.id : null,
+      note: (id, event) => this.drag.note(id, event),
       now,
+      // A plain click opens the usage page; ctrl-click (cmd-click on macOS)
+      // opens the agent in a new tab. The release that ends a drag is none.
+      open: (provider, event) => {
+        if (this.drag.swallowClick()) return;
+        if (wantsLaunch(event)) void launchAgent(provider, block.props);
+        else if (usageUrlOf(provider.id)) void openUrl(usageUrlOf(provider.id));
+      },
       pending: this.pending,
+      press: (provider, event, cx) => this.drag.press(provider.id, event, cx),
+      release: (cx) => this.drag.release(cx),
       renew: (provider, cx) => this.renewLogin(provider, cx),
       renewing: this.renewing,
       t,
+      zoom: Number(herdrSettings()?.zoom) || 1,
     };
+    const held = this.heldCard(view, narrow);
+    // A release anywhere in the panel ends a drag; the order stays as shown.
     return vFlex()
       .id('sandglass-root')
       .size_full()
       .min_h(0)
+      .relative()
       .bg(t.chrome)
+      .on_mouse_up('left', (_event, cx) => this.drag.release(cx))
+      .on_window_mouse_move((event, cx) => this.drag.move(event, cx))
       .on_size_change((size, later) => {
         // Reported in window px; the layout is in px before the zoom.
         const zoom = Number(herdrSettings()?.zoom) || 1;
@@ -440,7 +611,8 @@ export default class AgentUsage extends View {
       .child(this.header(t, now, blockId))
       .when(!narrow && blockId === null, (el) => el.child(this.dockNotice(t)))
       .child(narrow ? this.compact(view) : this.body(view))
-      .child(this.footer(t, now, narrow));
+      .child(this.footer(t, now, narrow))
+      .when(held !== null, (el) => el.child(held));
   }
 
   // Has Claude Code renew the card's login, then reads usage again.
@@ -452,7 +624,7 @@ export default class AgentUsage extends View {
     cx.spawn(async (later) => {
       let renewed = false;
       try {
-        renewed = await collectors.renewClaude(provider.renew?.dir ?? '');
+        renewed = await collectors.renewClaude(provider.renew ?? {});
       } catch {
         // Reported as not renewed.
       }
@@ -478,20 +650,25 @@ export default class AgentUsage extends View {
     }
   }
 
-  // The status-bar strip: one chip per card (the lowest limit, or the
-  // weekly one with `show: "weekly"`), sized to fit; clicking toggles the
-  // panel. It reads what the panel publishes and polls nothing itself.
+  // The status-bar strip: one chip per card (the lowest limit, or the lowest
+  // of a week or longer with `show: "weekly"`; "!" for a card that only says
+  // what is wrong), sized to fit; clicking toggles the panel. It reads what
+  // the panel publishes and polls nothing itself.
   strip(t) {
     const now = Date.now();
     const cards = shared(STRIP_KEY);
-    const all = (Array.isArray(cards) ? cards : [])
-      .map((entry) => ({
+    const entries = Array.isArray(cards) ? cards : [];
+    const all = [];
+    for (const entry of entries) {
+      const chip = chipFor(entry, stripShow(this.show, prefs()), now);
+      if (!chip) continue;
+      all.push({
+        ...chip,
         entry,
         label: entry.label ?? null,
-        value: chipValue(entry, this.show, now),
-        warn: !entry.stale && soonestRunOut(entry, now) !== null,
-      }))
-      .filter((c) => c.value !== null);
+        warn: !chip.stale && !chip.alert && soonestRunOut(entry, now) !== null,
+      });
+    }
     const { chips, width } = fitChips(all, STRIP_MAX_PX);
     this.fit(chips.length > 0 ? width : 40);
     const dropped = all.length - chips.length;
@@ -518,5 +695,11 @@ export default class AgentUsage extends View {
       .when(dropped > 0, (el) =>
         el.tooltip(`${dropped} healthier cards hidden for room`),
       );
+  }
+
+  // The cards the settings don't hide; a card hidden on the settings page
+  // goes at once, before the next refresh drops it.
+  visible() {
+    return this.providers.filter((p) => isShown(p));
   }
 }

@@ -16,11 +16,14 @@ chip, pace-marked remaining bars and reset countdowns.
   to `<name>-sandglass`, then add the block) or **Add to layout**.
 - A status-bar strip (a `sandglass-button` block with `props: {button: true}`
   beside `workspace-status`, sharing a new row): one chip per card, its icon
-  and lowest limit left (or lowest of a week or longer, with `show: "weekly"`), colored by level;
-  a short name when the provider has several cards (`chipLabel`), and an
-  amber dot when a limit runs out before its reset at its pace
-  (`runsOutIn`); hover lists every limit and reset. It reads the cards the panel publishes
-  with `setShared('sandglass.strip')` and polls nothing itself. It resizes its
+  and lowest limit left (or lowest of a week or longer, with
+  `show: "weekly"`), colored by level; a short name when the provider has
+  several cards (`chipLabel`), and an amber dot when a limit runs out before
+  its reset at its pace (`runsOutIn`); hover names the limit the number comes
+  from (`chipWindow`) and lists every limit and reset. A card that only says
+  what is wrong (an expired login) shows an amber "!" with its message on
+  hover, and a reading over 20 minutes old is dimmed (`chipFor`). It reads
+  the cards the panel publishes with `setShared('sandglass.strip')` and polls nothing itself. It resizes its
   block to fit (`layout.resize`, at most 560 px), dropping the healthiest
   chips first. Clicking toggles the panel, or opens the dialog when the layout
   has none.
@@ -55,7 +58,27 @@ chip, pace-marked remaining bars and reset countdowns.
 - The refresh button reads every provider immediately, but still respects
   rate-limit pauses.
 - Clicking a card opens the provider's usage page in the browser (Claude,
-  Codex, Copilot, Cursor and OpenCode; Antigravity has none).
+  Codex, Copilot, Cursor and OpenCode; Antigravity has none). Ctrl-click
+  (cmd-click) runs `tab.new` with the card's agent in the focused terminal's
+  folder (`launch.js`): the props' `launch` entry (`<program>:<folder>`,
+  `<program>:wsl` or the program), else the agent from `knownAgents()`, with
+  `CLAUDE_CONFIG_DIR`/`CODEX_HOME` for another folder through `/usr/bin/env`
+  (not on Windows) and through `wsl.exe` for a WSL card.
+- Focus dimming (`focus.js`), off by default: the focused terminal's agent
+  (its program key and the terminal label `sandglass.profile`; without the
+  label every login of the program, as Herdr can't see the folder in use)
+  keeps its cards lit, never the desktop app's; the rest dim to 0.35 opacity, all of
+  them when no agent is focused, and focus on a non-terminal block keeps the
+  last choice. The palette's "Toggle Sandglass focus dimming"
+  (`sandglass.toggle-focus`) flips it; `props.focus` wins when set.
+- Dragging a card reorders the cards (`drag.js`): the held card is drawn as an
+  absolute overlay that follows the pointer, swaps when its middle passes a
+  neighbour's, and eases back on release; the release is not a click. Card
+  positions are noted only while a card is held. The order (card ids) and the
+  dimming toggle are kept in the shared value `sandglass.prefs` (`prefs.js`);
+  new cards follow by name, cards that need attention stay last, the strip
+  uses the same order, and "Reset Sandglass card order"
+  (`sandglass.reset-order`) clears it.
 - "Toggle Sandglass" in the palette, and `ctrl-shift-u` (`cmd-shift-u` on
   macOS) from `keys.json`, run `layout.toggle {id: "sandglass"}`. The install
   script offers to add that key when it is free.
@@ -64,8 +87,19 @@ chip, pace-marked remaining bars and reset countdowns.
 - A provider that answers 429 keeps its last good values, is marked stale, and
   is not asked again for five minutes.
 - A provider whose CLI Herdr reports as not installed (`knownAgents()`) is
-  neither asked nor shown, and its card goes at once. One with no local login
+  not asked on Windows and its Windows cards go at once, unless the props
+  list profile folders for it. One with no local login
   is omitted; an expired login stays visible with a sign-in notice.
+- WSL (`wsl.js`, Windows only, unless `props.wsl` is false): `find-wsl.js`
+  lists the homes of running distributions (`wsl.exe --list --running`, never
+  starting one; Docker's and Podman's skipped), kept for a minute. Each home
+  gets its own provider context: files through `//wsl.localhost`, programs
+  through `wsl.exe -d <distro> --cd <dir> --exec bash -lc` with the Windows
+  folders taken off `PATH`, platform Linux, and Node helpers run on Windows
+  with `--home`. Every provider is asked there; its cards get
+  `-wsl-<distro>` ids, a "WSL" account prefix and `wsl`, and one whose
+  account (or, without one, readings) matches a Windows card is dropped.
+  Props folders inside a distribution are read only by its context.
 - A provider that fails or is missing from a refresh keeps its last reading,
   marked stale, for up to 30 minutes. A refresh that reads nothing at all
   (offline) keeps every card.
@@ -95,14 +129,20 @@ chip, pace-marked remaining bars and reset countdowns.
   limit), `widgets.js` (level colors, provider icons and the strip's
   chips), `claude-desktop-usage.js` (the Claude desktop app's encrypted
   login and its usage, with `desktop-login.js` picking the token),
-  `sha256.js` (names macOS Claude profiles' Keychain items),
+  `sha256.js` (names macOS Claude profiles' Keychain items), `wsl.js` (WSL
+  paths, `wsl.exe` arguments, WSL cards), `find-wsl.js` (Node: running
+  distributions' homes), `launch.js` (ctrl-click commands), `focus.js` (focus
+  dimming), `drag.js` (card dragging), `prefs.js` (the settings page's
+  choices and the card order, in a shared value), `options.js` (how those
+  choices meet the props), `settings-page.js` (the settings dialog),
   `mod.json`, `refresh.svg`, `sandglass.svg` (the empty strip's icon),
   `codex.svg` (Herdr's Codex icon without its white tile).
 - Herdr: `View`, `div`/`h_flex`/`v_flex`, `theme()`, `window()`,
   `cx.timer.every`, `cx.spawn`, `checking()`, `knownAgents()`, `layout()`,
-  `layouts()`, `shared`/`setShared`, `nextCommand`, `props()`, `closeOverlay`,
+  `layouts()`, `shared`/`setShared`, `nextCommand`, `props()`, `openOverlay`, `closeOverlay`,
+  `focused()`, `terminals()`,
   `run` (`layout.set`, `layout.clone`, `layout.switch`, `layout.hide`,
-  `layout.toggle`, `layout.resize`), `readTextFile`, `exec` (also to open
+  `layout.toggle`, `layout.resize`, `tab.new`), `readTextFile`, `exec` (also to open
   usage pages), `fetch`.
 - Claude Code: one card per profile (`~/.claude`, `~/.claude-*` folders found
   by `find-profiles.js`, and `props.claude` folders), each with its own
@@ -115,8 +155,13 @@ chip, pace-marked remaining bars and reset countdowns.
   Electron safeStorage token cache (Windows: the DPAPI-sealed key in
   `Local State`; macOS: the "Claude Safe Storage" Keychain item) and asks
   `/api/oauth/usage`, and `/api/oauth/profile` for the account's name.
-- Settings: the layout block's `props` (`claude`, `codex`, `hide`); see the mod
-  README.
+- Settings: the layout block's `props` (`claude`, `codex`, `hide`, `wsl`,
+  `focus`, `launch`); see the mod README. The settings page (gear in the
+  header, palette "Sandglass settings", `sandglass.settings`) sets focus
+  dimming, the strip's weekly numbers, WSL and hidden cards where the props
+  are silent; props win, and hidden cards add up. A change that needs new
+  readings runs `sandglass.refresh`, which only the docked panel (or, with
+  none, the dialog) answers.
 - An account too long for the card shows in full on hover.
 - Codex: one card per profile (`~/.codex`, `~/.codex-*`, `props.codex`), each
   `auth.json` + `chatgpt.com/backend-api/wham/usage`.

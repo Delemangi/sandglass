@@ -1,0 +1,301 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+import { createCollectors } from '../mods/sandglass/providers/index.js';
+import {
+  distroSlug,
+  isDuplicate,
+  NOT_FOUND,
+  parseWslPath,
+  toLinuxPath,
+  wslArgs,
+  wslCard,
+  wslPlaces,
+} from '../mods/sandglass/wsl.js';
+import { CLAUDE_URL, claudeLogin, claudeUsage } from './claude-fixtures.js';
+import { fakeHost, json } from './fake-host.js';
+
+const UBUNTU = '//wsl.localhost/Ubuntu/home/me';
+const LOGIN = claudeLogin()['.claude/.credentials.json'];
+
+test('parseWslPath reads both spellings and back slashes', () => {
+  assert.deepEqual(parseWslPath('//wsl.localhost/Ubuntu/home/me'), {
+    distro: 'Ubuntu',
+    path: '/home/me',
+  });
+  assert.deepEqual(parseWslPath(String.raw`\\wsl$\Debian\root\.codex`), {
+    distro: 'Debian',
+    path: '/root/.codex',
+  });
+  assert.deepEqual(parseWslPath('//wsl.localhost/Ubuntu'), {
+    distro: 'Ubuntu',
+    path: '/',
+  });
+  assert.equal(parseWslPath('C:/Users/me'), null);
+  assert.equal(parseWslPath('//server/share'), null);
+});
+
+test('toLinuxPath maps the distribution and drives, and keeps other text', () => {
+  assert.equal(toLinuxPath(`${UBUNTU}/.claude`, 'ubuntu'), '/home/me/.claude');
+  assert.equal(
+    toLinuxPath(String.raw`E:\sandglass`, 'Ubuntu'),
+    '/mnt/e/sandglass',
+  );
+  assert.equal(toLinuxPath('C:', 'Ubuntu'), '/mnt/c/');
+  assert.equal(toLinuxPath('-p', 'Ubuntu'), '-p');
+  // Another distribution's path is left alone.
+  assert.equal(
+    toLinuxPath('//wsl.localhost/Debian/root', 'Ubuntu'),
+    '//wsl.localhost/Debian/root',
+  );
+});
+
+test('wslArgs runs a Linux program from a folder, with paths mapped', () => {
+  const args = wslArgs(
+    'Ubuntu',
+    ['/usr/bin/env', `CLAUDE_CONFIG_DIR=${UBUNTU}/.claude-2`, 'claude'],
+    'E:/work',
+  );
+  assert.deepEqual(args.slice(0, 7), [
+    '-d',
+    'Ubuntu',
+    '--cd',
+    '/mnt/e/work',
+    '--exec',
+    'bash',
+    '-c',
+  ]);
+  assert.deepEqual(args.slice(8), [
+    '/usr/bin/env',
+    'CLAUDE_CONFIG_DIR=/home/me/.claude-2',
+    'claude',
+  ]);
+  assert.equal(wslArgs('Ubuntu', ['codex'])[3], '~');
+});
+
+test('distroSlug and wslPlaces name each home', () => {
+  assert.equal(distroSlug('Ubuntu-24.04'), 'ubuntu-24-04');
+  assert.equal(distroSlug('...'), 'wsl');
+  const one = wslPlaces([{ distro: 'Ubuntu', home: UBUNTU }]);
+  assert.deepEqual(
+    one.map((p) => [p.key, p.where]),
+    [['ubuntu', 'WSL']],
+  );
+  const several = wslPlaces([
+    { distro: 'Ubuntu', home: UBUNTU },
+    { distro: 'Ubuntu', home: '//wsl.localhost/Ubuntu/home/ana' },
+    { distro: 'Debian', home: '//wsl.localhost/Debian/home/me' },
+  ]);
+  assert.deepEqual(
+    several.map((p) => [p.key, p.where]),
+    [
+      ['ubuntu-me', 'WSL Ubuntu'],
+      ['ubuntu-ana', 'WSL Ubuntu'],
+      ['debian', 'WSL Debian'],
+    ],
+  );
+});
+
+test('wslCard renames a card and keeps where to renew it', () => {
+  const card = wslCard(
+    { account: 'Team', id: 'claude', renew: { dir: '' } },
+    { distro: 'Ubuntu', key: 'ubuntu', where: 'WSL' },
+  );
+  assert.equal(card.id, 'claude-wsl-ubuntu');
+  assert.equal(card.account, 'WSL · Team');
+  assert.equal(card.wsl, 'Ubuntu');
+  assert.deepEqual(card.renew, { dir: '', wsl: 'ubuntu' });
+});
+
+test('isDuplicate needs the same readings and the same person', () => {
+  const windows = [{ label: '5-hour', remaining: 40, resetsAt: 1 }];
+  const mine = [
+    { account: 'Default · me@x.com', program: 'codex', windows },
+    { account: 'Personal', program: 'claude', windows },
+    { account: null, program: 'opencode', windows },
+  ];
+  const codex = { account: 'me@x.com', program: 'codex', windows };
+  assert.equal(isDuplicate(codex, mine), true);
+  assert.equal(isDuplicate({ ...codex, account: 'ana@x.com' }, mine), false);
+  // Two personal logins with other readings are two logins.
+  const claude = {
+    account: 'Personal',
+    program: 'claude',
+    windows: [{ ...windows[0], remaining: 90 }],
+  };
+  assert.equal(isDuplicate(claude, mine), false);
+  const opencode = { account: null, program: 'opencode', windows };
+  assert.equal(isDuplicate(opencode, mine), true);
+  const other = { ...opencode, windows: [{ ...windows[0], remaining: 9 }] };
+  assert.equal(isDuplicate(other, mine), false);
+  assert.equal(isDuplicate({ ...opencode, windows: [] }, mine), false);
+});
+
+// A Windows machine with Ubuntu running (or, with `running: false`, none).
+const wslHost = ({ files = {}, running = true, ...rest } = {}) => {
+  const host = fakeHost({
+    agents: [{ installed: false, key: 'claude' }],
+    commands: {
+      node: (args) => {
+        if (args[0].endsWith('find-wsl.js')) {
+          const homes = running ? [{ distro: 'Ubuntu', home: UBUNTU }] : [];
+          return { code: 0, stdout: JSON.stringify({ homes }) };
+        }
+        return { code: 0, stdout: '{"profiles":[".claude"]}' };
+      },
+      'wsl.exe': () => ({ code: 127, stderr: NOT_FOUND, stdout: '' }),
+    },
+    files,
+    replies: { [CLAUDE_URL]: json(200, claudeUsage) },
+    ...rest,
+  });
+  const read = host.readTextFile;
+  host.reads = [];
+  host.readTextFile = (file) => {
+    host.reads.push(file);
+    return read(file);
+  };
+  return host;
+};
+
+describe('WSL', () => {
+  test('a login inside a running distribution gets its own card', async () => {
+    const host = wslHost({
+      files: { [`${UBUNTU}/.claude/.credentials.json`]: LOGIN },
+    });
+    const { providers, removed } = await createCollectors(host).collectAll({
+      slow: false,
+    });
+    const claude = providers.filter((p) => p.program === 'claude');
+    assert.deepEqual(
+      claude.map((p) => [p.id, p.wsl]),
+      [['claude-wsl-ubuntu', 'Ubuntu']],
+    );
+    assert.ok(claude[0].account.startsWith('WSL'));
+    // Missing on Windows: its Windows cards go, the WSL card stays.
+    assert.ok(removed.includes('claude'));
+  });
+
+  test('a stopped distribution is never read, even when the settings name it', async () => {
+    const host = wslHost({
+      files: { [`${UBUNTU}/.claude/.credentials.json`]: LOGIN },
+      running: false,
+    });
+    host.settings = () => ({ claude: [{ dir: `${UBUNTU}/.claude` }] });
+    const { providers } = await createCollectors(host).collectAll({
+      slow: false,
+    });
+    assert.equal(
+      providers.some((p) => p.program === 'claude'),
+      false,
+    );
+    assert.equal(
+      host.reads.some((file) => file.startsWith('//wsl')),
+      false,
+    );
+  });
+
+  test('the settings can label a WSL folder', async () => {
+    const host = wslHost({
+      files: { [`${UBUNTU}/.claude/.credentials.json`]: LOGIN },
+    });
+    host.settings = () => ({
+      claude: [{ dir: `${UBUNTU}/.claude`, label: 'Linux' }],
+    });
+    const { providers } = await createCollectors(host).collectAll({
+      slow: false,
+    });
+    assert.deepEqual(
+      providers.filter((p) => p.program === 'claude').map((p) => p.account),
+      ['WSL · Linux'],
+    );
+  });
+
+  test('the same login on Windows and in WSL shows once', async () => {
+    const host = wslHost({
+      agents: [{ installed: true, key: 'claude' }],
+      files: {
+        ...claudeLogin(),
+        [`${UBUNTU}/.claude/.credentials.json`]: LOGIN,
+      },
+    });
+    const { providers } = await createCollectors(host).collectAll({
+      slow: false,
+    });
+    assert.deepEqual(
+      providers.filter((p) => p.program === 'claude').map((p) => p.id),
+      ['claude'],
+    );
+  });
+
+  test('one login copied to Windows and WSL is asked once', async () => {
+    const host = wslHost({
+      agents: [{ installed: true, key: 'claude' }],
+      files: {
+        ...claudeLogin(),
+        [`${UBUNTU}/.claude/.credentials.json`]: LOGIN,
+      },
+    });
+    const collectors = createCollectors(host);
+    await collectors.collectAll({ slow: false });
+    await collectors.collectAll({ slow: false });
+    const asked = host.calls.fetch.filter(({ url }) => url === CLAUDE_URL);
+    assert.equal(asked.length, 2);
+  });
+
+  test('the running distributions are asked on every refresh', async () => {
+    const host = wslHost();
+    const collectors = createCollectors(host);
+    await collectors.collectAll({ slow: false });
+    await collectors.collectAll({ slow: false });
+    const lists = host.calls.exec.filter(([, script]) =>
+      String(script).endsWith('find-wsl.js'),
+    );
+    assert.equal(lists.length, 2);
+  });
+
+  test('`wsl: false` turns WSL off', async () => {
+    const host = wslHost({
+      files: { [`${UBUNTU}/.claude/.credentials.json`]: LOGIN },
+    });
+    host.settings = () => ({ wsl: false });
+    await createCollectors(host).collectAll({ slow: false });
+    assert.equal(
+      host.calls.exec.some(([, script]) =>
+        String(script).endsWith('find-wsl.js'),
+      ),
+      false,
+    );
+  });
+
+  test('a WSL login is renewed inside its distribution', async () => {
+    const host = wslHost();
+    host.calls.exec.length = 0;
+    const renewed = await createCollectors(host).renewClaude({
+      dir: `${UBUNTU}/.claude-2`,
+      wsl: 'ubuntu',
+    });
+    assert.equal(renewed, false);
+    const call = host.calls.exec.find(([command]) => command === 'wsl.exe');
+    assert.ok(call.includes('CLAUDE_CONFIG_DIR=/home/me/.claude-2'));
+    assert.deepEqual(call.slice(1, 5), [
+      '-d',
+      'Ubuntu',
+      '--cd',
+      '/home/me/.claude-2',
+    ]);
+  });
+
+  test('a WSL login is not renewed once its distribution stopped', async () => {
+    const host = wslHost({ running: false });
+    const renewed = await createCollectors(host).renewClaude({
+      dir: '',
+      wsl: 'ubuntu',
+    });
+    assert.equal(renewed, false);
+    assert.equal(
+      host.calls.exec.some(([command]) => command === 'wsl.exe'),
+      false,
+    );
+  });
+});

@@ -59,9 +59,11 @@ The hide button in the panel's header hides it. The right end of the status
 bar holds one chip per card: its icon and lowest limit left ("15%", colored
 like the cards). When a provider has several cards, each chip adds a short
 name ("Red", "Pro", "Desktop") from its account row or plan, and an amber dot
-marks a card with a limit that runs out early. Hovering a chip shows the
-account and every limit with its reset; clicking the strip shows or hides the
-panel, and it stays when the panel is hidden. It sizes itself to its chips (at
+marks a card with a limit that runs out early. A card that only says what is
+wrong, such as an expired login, shows an amber "!" instead of a number, and
+a chip whose reading is over 20 minutes old is dimmed. Hovering a chip shows
+the account, which limit its number comes from, and every limit with its
+reset (or the card's message); clicking the strip shows or hides the panel, and it stays when the panel is hidden. It sizes itself to its chips (at
 most 560 px), dropping the healthiest when there is no room. **Add to layout**
 places it too, and "Add Sandglass status bar" in the palette adds it while the
 panel (or its dialog) is shown; on Herdr's own layouts it makes the personal
@@ -69,9 +71,10 @@ copy first. The strip sits beside Herdr's status bar (`workspace-status`),
 which Herdr's own layouts dropped in 0.1.19: on those, and copies of them,
 the dialog says there is no status bar instead. To show each card's lowest
 weekly or monthly limit instead, skipping shorter ones (the lowest limit for
-cards without one), set the strip block's
-props to
-`{ "button": true, "show": "weekly" }`. "Toggle Sandglass" in the
+cards without one), turn on "Weekly numbers on the status bar" on the
+settings page, or set the strip block's props to
+`{ "button": true, "show": "weekly" }` (or `"lowest"`), which wins over the
+page. "Toggle Sandglass" in the
 command palette (`ctrl-shift-p`) shows or hides the panel, as does
 `ctrl-shift-u` (`cmd-shift-u` on macOS) when the install script or Herdr's
 agent added it (the repo's `keys.json`). To bind it yourself, add
@@ -80,7 +83,55 @@ to `global` in `~/.config/herdr-app/keys.json`. The
 mod gives its block that id the first time it runs. "Sandglass" in the palette
 opens it as a dialog instead, and `pane.split { "direction": "right", "mod":
 "sandglass" }` opens it as a pane. Clicking a card opens that provider's usage
-page in the browser (all but Antigravity, which has none).
+page in the browser (all but Antigravity, which has none). Ctrl-clicking a
+card (cmd-click on macOS) opens a new tab in the focused terminal's folder
+running that card's agent, as Herdr's new-tab menu knows it. Another login
+folder starts the CLI with it (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) on macOS,
+Linux and in WSL; on Windows it needs its command in the block's props, which
+can also replace any card's command (`{cwd}` becomes the folder):
+
+```json
+"launch": {
+  "claude:.claude-work": ["claude-work"],
+  "codex:wsl": ["wsl.exe", "--cd", "{cwd}", "-e", "bash", "-lic", "codex"]
+}
+```
+
+Drag a card onto another to reorder them: the held card follows the pointer,
+the others make room, and the order is kept for every copy of the panel and
+the status-bar strip. New cards go after by name, and cards that need
+attention stay last. "Reset card order" on the settings page, or "Reset
+Sandglass card order" in the palette, puts them back in name order.
+
+Focus dimming, off by default, keeps the card of the agent in the focused
+terminal lit and dims the others (all of them when the focused terminal runs
+no agent). Turn it on or off on the settings page or with "Toggle Sandglass
+focus dimming" in the palette, or fix it with `"focus": true` or `false` in
+the block's props.
+### Settings page
+
+The gear in the panel's header, or "Sandglass settings" in the palette,
+opens the settings page: focus dimming, weekly numbers on the status bar,
+reading WSL (on Windows), hiding providers or single cards, and resetting
+the card order. Its choices are kept for every copy of the panel. A setting
+the layout's props fix shows as set there and can't be changed on the page;
+cards the props hide stay hidden. Login folders, card labels and ctrl-click
+commands are set only in the props (below).
+
+Several logins of one CLI are told apart by the terminal label
+`sandglass.profile=<folder>` (a launcher script for a second login can set it
+with `hc`). Herdr can't see which folder a running CLI uses, so without the
+label every login of the focused agent's CLI stays lit. A Claude Code `SessionStart`
+hook in each profile's `settings.json` sets the label on every start, so
+only the login in use stays lit:
+
+```json
+"hooks": {
+  "SessionStart": [{ "hooks": [{ "type": "command",
+    "command": "[ -n \"$HC_TERMINAL_ID\" ] && hc label \"$HC_TERMINAL_ID\" \"sandglass.profile=$(basename \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}\")\" >/dev/null 2>&1; true"
+  }] }]
+}
+```
 The panel switches to a compact icon-and-percentage list below 260 px.
 
 ## Profiles and settings
@@ -126,9 +177,32 @@ profiles kept elsewhere, rename cards, and hide cards or whole providers:
 }
 ```
 
-`hide` takes a card id (`claude`, `claude-2`, `claude-desktop`, `codex`, `opencode-go`, ...) or a
+`"wsl": false` stops reading WSL (see below). `hide` takes a card id (`claude`, `claude-2`, `claude-desktop`, `codex`, `opencode-go`, ...) or a
 provider (`claude`, `copilot`, `cursor`, `opencode`, `antigravity`). The panel
 opened as a dialog has no props of its own; it uses the docked panel's.
+
+## WSL
+
+On Windows, Sandglass also reads the logins inside each running WSL
+distribution (not Docker's or Podman's own): Claude Code and Codex profiles,
+OpenCode Go, Copilot, Cursor and Antigravity, each as on Linux. Their files
+are read through `//wsl.localhost/<distro>/home/<user>`, their programs run
+through `wsl.exe` (never a Windows copy on the distribution's `PATH`), and
+the Node helpers run on Windows, so the distribution needs no Node. A WSL
+card's second row starts with "WSL" (with the distribution's name when
+several run), its id ends in `-wsl-<distro>` (`claude-wsl-ubuntu`), and the
+same login seen on Windows and in WSL shows once. Refresh on an expired WSL
+Claude login runs Claude Code inside the distribution, and ctrl-click opens
+the agent there.
+
+A stopped distribution is never started: its cards keep their last reading,
+marked stale, for up to 30 minutes, like any provider that wasn't read.
+Folders in the props (`"claude": [{ "dir":
+"//wsl.localhost/Ubuntu/home/me/.claude-work" }]`) are read the same way, only
+while their distribution runs. `"wsl": false` in the props turns WSL off.
+Cursor's and Antigravity's logins are found only when their CLI keeps them in
+a file there, as it does without a secret store; Copilot's when `gh` or
+Copilot keeps its token in a file.
 
 ## Where the numbers come from
 
@@ -177,7 +251,9 @@ database cannot be opened, the helper falls back to OpenCode's `auth.json`.
 Antigravity needs `agy`; the mod checks `PATH` and common install folders.
 Providers whose CLI Herdr does not find installed (the same check as its agent
 menu: `claude`, `codex`, `copilot`, `agent` for Cursor, `opencode`, `agy`)
-are not shown or asked, even if an old login file is still on disk. Providers
+are not shown or asked on that machine, even if an old login file is still
+on disk, unless the props name profile folders for them; inside a running WSL
+distribution every provider is asked. Providers
 with no local login are left out; one whose login has expired stays visible
 with a sign-in message.
 

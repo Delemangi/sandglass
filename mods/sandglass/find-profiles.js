@@ -3,14 +3,17 @@
 // (its login file, or on macOS Claude Code's `.claude.json`, as the login is
 // in Keychain). Herdr mods cannot list folders, so the panel asks this
 // helper. Prints only folder names.
-// Usage: node find-profiles.js <prefix> <file> [<file>...]
+// `--home` looks in another home folder (a WSL distribution's).
+// Usage: node find-profiles.js [--home <folder>] <prefix> <file> [<file>...]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const [prefix = '.claude', ...given] = process.argv.slice(2);
+const argv = process.argv.slice(2);
+const homeArg = argv[0] === '--home' ? argv.splice(0, 2)[1] : null;
+const [prefix = '.claude', ...given] = argv;
 const markers = given.length > 0 ? given : ['.credentials.json'];
-const home = os.homedir();
+const home = homeArg || os.homedir();
 
 const isProfile = (entry) =>
   entry.isDirectory() &&

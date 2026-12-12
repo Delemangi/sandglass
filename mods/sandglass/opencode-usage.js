@@ -1,11 +1,14 @@
 // Reads the OpenCode Go usage endpoint using the login OpenCode already stored.
 // Prints only the usage reply (or { error }); never prints the credential.
-// Exits with code 2 when this machine has no OpenCode login.
+// Exits with code 2 when this machine has no OpenCode login. `--home` reads a
+// WSL distribution's login instead, from its Linux folders.
+// Usage: node opencode-usage.js [--home <folder>]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const HOME = os.homedir();
+const homeArg = process.argv[2] === '--home' ? process.argv[3] : null;
+const HOME = homeArg || os.homedir();
 // The documented Go usage endpoint (opencode.ai/docs/console/go).
 const URL = 'https://opencode.ai/inference/go/v1/usage';
 const MAX_TOKENS = 8;
@@ -22,10 +25,11 @@ const loadSqlite = async () => {
 
 const DatabaseSync = await loadSqlite();
 
-const dataHome =
-  process.env.XDG_DATA_HOME || path.join(HOME, '.local', 'share');
+// This machine's variables don't describe a WSL distribution's folders.
+const env = homeArg ? {} : process.env;
+const dataHome = env.XDG_DATA_HOME || path.join(HOME, '.local', 'share');
 const dbPaths = [
-  process.env.OPENCODE_DB,
+  env.OPENCODE_DB,
   path.join(dataHome, 'opencode', 'opencode.db'),
   path.join(HOME, 'AppData', 'Local', 'opencode', 'opencode.db'),
   path.join(HOME, 'Library', 'Application Support', 'opencode', 'opencode.db'),

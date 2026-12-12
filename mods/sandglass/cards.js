@@ -3,10 +3,16 @@
 import { h_flex as hFlex, v_flex as vFlex } from 'gpui-base';
 import { div, svg } from 'gpui-kit';
 
-import { openUrl } from './actions.js';
 import { resetIn, stamp } from './format.js';
 import { usageUrlOf } from './providers/index.js';
-import { levelOf, pace, runsOutIn, tightest, unusedAtReset } from './state.js';
+import {
+  levelOf,
+  pace,
+  runsOutIn,
+  tightest,
+  tightestWindow,
+  unusedAtReset,
+} from './state.js';
 import {
   backLabel,
   iconTile,
@@ -18,6 +24,8 @@ import {
 
 // Herdr's built-in spinner, shared by its own mods.
 export const SPINNER_ICON = 'mods/workspace-chrome/spinner.svg';
+// Focus dimming (focus.js): cards the focused terminal doesn't use.
+const DIM_OPACITY = 0.35;
 
 const pill = (text, t) =>
   div()
@@ -45,8 +53,9 @@ const cardSpinner = (t) =>
     .tooltip('Refreshing');
 
 export const chip = (provider, t, now) => {
-  const left = tightest(provider, now);
-  if (left === null) return null;
+  const w = tightestWindow(provider, now);
+  if (!w) return null;
+  const left = w.remaining;
   const color = levelColor(left, t);
   const label = `${Math.round(left)}%`;
   return div()
@@ -61,7 +70,7 @@ export const chip = (provider, t, now) => {
     .text_color(color)
     .text_size(9.5)
     .font_semibold()
-    .tooltip(`Tightest limit: ${label} remaining`)
+    .tooltip(`Tightest limit: ${w.label}, ${label} left`)
     .child(label);
 };
 
@@ -241,6 +250,8 @@ const renewNotice = (provider, { renew, renewing, t }) => {
         .text_color(t.accent)
         .hover((s) => s.underline())
         .tooltip(RENEW_TIP)
+        // Not the start of dragging the card.
+        .on_mouse_down('left', (_event, cx) => cx.stop_propagation())
         .on_click((_event, cx) => {
           cx.stop_propagation();
           renew(provider, cx);
@@ -342,12 +353,17 @@ export const card = (provider, view) => {
     .border(1)
     .border_color(t.border)
     .when(Boolean(usageUrlOf(provider.id)), (el) =>
-      el
-        .cursor_pointer()
-        .hover((s) => s.border_color(t.accent))
-        .on_click(() => openUrl(usageUrlOf(provider.id))),
+      el.cursor_pointer().hover((s) => s.border_color(t.accent)),
     )
+    .on_click((event) => view.open(provider, event))
+    .on_mouse_down('left', (event, cx) => view.press(provider, event, cx))
+    .on_mouse_up('left', (_event, cx) => view.release(cx))
+    .when(Boolean(view.note), (el) =>
+      el.on_window_mouse_move((event) => view.note(provider.id, event)),
+    )
+    .when(view.dragging === provider.id, (el) => el.border_color(t.accent))
     .when(provider.stale, (el) => el.opacity(0.82))
+    .when(view.dim?.(provider) === true, (el) => el.opacity(DIM_OPACITY))
     .child(cardHeader(provider, view))
     .when(provider.windows.length > 0, (el) =>
       el.child(
@@ -369,7 +385,8 @@ export const card = (provider, view) => {
     );
 };
 
-export const compactRow = (provider, { now, pending, t }) => {
+export const compactRow = (provider, view) => {
+  const { now, pending, t } = view;
   const left = tightest(provider, now);
   const tip = [
     provider.name,
@@ -387,9 +404,15 @@ export const compactRow = (provider, { now, pending, t }) => {
     .items_center()
     .rounded(6)
     .hover((s) => s.bg(t.hover))
-    .when(Boolean(usageUrlOf(provider.id)), (el) =>
-      el.cursor_pointer().on_click(() => openUrl(usageUrlOf(provider.id))),
+    .on_mouse_down('left', (event, cx) => view.press(provider, event, cx))
+    .on_mouse_up('left', (_event, cx) => view.release(cx))
+    .when(Boolean(view.note), (el) =>
+      el.on_window_mouse_move((event) => view.note(provider.id, event)),
     )
+    .when(view.dim?.(provider) === true, (el) => el.opacity(DIM_OPACITY))
+    .when(view.dragging === provider.id, (el) => el.bg(t.hover))
+    .when(Boolean(usageUrlOf(provider.id)), (el) => el.cursor_pointer())
+    .on_click((event) => view.open(provider, event))
     .tooltip(tip)
     .child(iconTile(provider, t))
     .child(

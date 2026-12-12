@@ -15,6 +15,7 @@ import {
   sortProviders,
   staleCount,
   tightest,
+  tightestWindow,
   unusedAtReset,
 } from '../mods/sandglass/state.js';
 
@@ -201,6 +202,19 @@ test('tightest ignores windows that already reset', () => {
   });
   assert.equal(tightest(p, NOW), 40);
   assert.equal(tightest(provider('x', { windows: [] }), NOW), null);
+});
+
+test('tightestWindow names the limit and skips missing readings', () => {
+  const p = provider('opencode', {
+    windows: [
+      { label: 'Weekly', remaining: 94, resetsAt: null },
+      { label: 'Monthly', remaining: 0, resetsAt: NOW + 1_000 },
+      { label: 'Broken', remaining: null, resetsAt: null },
+    ],
+  });
+  assert.equal(tightestWindow(p, NOW).label, 'Monthly');
+  assert.equal(tightest(p, NOW), 0);
+  assert.equal(tightestWindow({ id: 'none' }, NOW), null);
 });
 
 test('pace places the even-burn mark', () => {

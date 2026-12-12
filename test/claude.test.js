@@ -289,7 +289,7 @@ describe('Claude profiles', () => {
       claude: [{ dir: 'D:/profiles/client', label: 'Client' }],
       hide: ['claude-2'],
     });
-    const { providers, removed } = await createCollectors(host).collectAll({
+    const { hidden, providers } = await createCollectors(host).collectAll({
       slow: false,
     });
     const claude = providers.filter((p) => p.program === 'claude');
@@ -300,7 +300,7 @@ describe('Claude profiles', () => {
         ['claude-client', 'Client'],
       ],
     );
-    assert.ok(removed.includes('claude-2'));
+    assert.ok(hidden.includes('claude-2'));
   });
 
   test('seats on one team are told apart by display name', async () => {
@@ -344,7 +344,9 @@ describe('Claude profiles', () => {
 describe('renewing a Claude login', () => {
   test('Windows runs Claude Code through run-hidden.js with the folder', async () => {
     const host = fakeHost({ commands: { node: { code: 0, stdout: 'OK' } } });
-    const renewed = await createCollectors(host).renewClaude('D:/p/two');
+    const renewed = await createCollectors(host).renewClaude({
+      dir: 'D:/p/two',
+    });
     assert.equal(renewed, true);
     assert.deepEqual(host.calls.exec[0], [
       'node',
@@ -368,7 +370,10 @@ describe('renewing a Claude login', () => {
       },
       platform: 'macos',
     });
-    assert.equal(await createCollectors(host).renewClaude('/p/two'), true);
+    assert.equal(
+      await createCollectors(host).renewClaude({ dir: '/p/two' }),
+      true,
+    );
     const [first, second] = host.calls.exec;
     assert.deepEqual(first.slice(0, 3), [
       '/usr/bin/env',
@@ -384,13 +389,16 @@ describe('renewing a Claude login', () => {
       commands: { '/usr/bin/env': { code: 1, stdout: '' } },
       platform: 'linux',
     });
-    assert.equal(await createCollectors(host).renewClaude(''), false);
+    assert.equal(await createCollectors(host).renewClaude({ dir: '' }), false);
     assert.equal(host.calls.exec[0][1], 'claude');
   });
 
   test('Windows without Node renews nothing rather than the wrong profile', async () => {
     const host = fakeHost({ commands: { claude: { code: 0, stdout: 'OK' } } });
-    assert.equal(await createCollectors(host).renewClaude('D:/p/two'), false);
+    assert.equal(
+      await createCollectors(host).renewClaude({ dir: 'D:/p/two' }),
+      false,
+    );
     assert.ok(host.calls.exec.every(([command]) => command !== 'claude'));
   });
 
@@ -399,7 +407,10 @@ describe('renewing a Claude login', () => {
       commands: { '/usr/bin/env': { code: 127, stdout: '' } },
       platform: 'macos',
     });
-    assert.equal(await createCollectors(host).renewClaude('/p/two'), false);
+    assert.equal(
+      await createCollectors(host).renewClaude({ dir: '/p/two' }),
+      false,
+    );
     assert.equal(host.calls.exec.length, 4);
   });
 });
