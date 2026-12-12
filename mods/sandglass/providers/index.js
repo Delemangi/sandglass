@@ -22,6 +22,8 @@ const QUICK = [claude, codex, copilot, cursor, opencode];
 const SLOW = [antigravity];
 const ALL = [...QUICK, ...SLOW];
 
+const WSL_ABSENT_MS = 60 * 60 * 1_000;
+
 // Every provider, for the settings page.
 export const providerKinds = ALL.map(({ provider }) => provider);
 
@@ -82,12 +84,19 @@ export const createCollectors = (host) => {
   // `wsl: false`), asked fresh each time: a list even a minute old could
   // name a distribution that has stopped since, and reading it would start
   // it again.
+  // A PC without any distribution is believed for an hour (WSL_ABSENT_MS),
+  // so it doesn't start the helper on every refresh.
+  const absence = { until: 0 };
+  const markAbsent = () => {
+    absence.until = ctx.now() + WSL_ABSENT_MS;
+  };
   const wslPlacesNow = async () => {
-    if (!ctx.isWindows() || !ctx.settings().wsl) return [];
+    if (!ctx.isWindows() || !ctx.settings().wsl || ctx.now() < absence.until)
+      return [];
     const result = await runHelper(ctx, ['find-wsl.js'], { timeout: 20_000 });
-    const homes =
-      result?.code === 0 ? parseWslHomes(parseJsonReply(result.stdout)) : [];
-    return wslPlaces(homes);
+    const reply = result?.code === 0 ? parseJsonReply(result.stdout) : null;
+    if (reply?.installed === false) markAbsent();
+    return wslPlaces(parseWslHomes(reply));
   };
 
   // A provider's cards inside each running distribution, without the

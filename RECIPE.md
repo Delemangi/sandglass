@@ -70,12 +70,13 @@ chip, pace-marked remaining bars and reset countdowns.
   `CLAUDE_CONFIG_DIR`/`CODEX_HOME` for another folder through `/usr/bin/env`
   (not on Windows) and through `wsl.exe` for a WSL card.
 - Focus dimming (`focus.js`), off by default: the focused terminal's agent
-  (its program key and the terminal label `sandglass.profile`; without the
-  label every login of the program, as Herdr can't see the folder in use)
-  keeps its cards lit, never the desktop app's; the rest dim to 0.35 opacity, all of
-  them when no agent is focused, and focus on a non-terminal block keeps the
-  last choice. The palette's "Toggle Sandglass focus dimming"
-  (`sandglass.toggle-focus`) flips it; `props.focus` wins when set.
+  (its program key and the terminal label `sandglass.profile`, else a
+  `CLAUDE_CONFIG_DIR`/`CODEX_HOME` assignment on its command line; without
+  either every login of the program, as Herdr can't see the folder in use)
+  keeps its cards lit, never the desktop app's; the rest dim to 0.35
+  opacity, all of them when no agent is focused, and focus on a non-terminal
+  block keeps the last choice. The palette's "Toggle Sandglass focus
+  dimming" (`sandglass.toggle-focus`) flips it; `props.focus` wins when set.
 - Dragging a card reorders the cards (`drag.js`): the held card is drawn as an
   absolute overlay that follows the pointer, swaps when its middle passes a
   neighbour's, and eases back on release; the release is not a click. Card
@@ -114,8 +115,7 @@ chip, pace-marked remaining bars and reset countdowns.
 
 ## Built from
 
-- A personal `main-panels` layout: a 300 px `sandglass` block (min 250, max
-  420) as the last child of `work-body`, after the Files/Changes panel. It can
+- A personal `main-panels` layout: a 300 px `sandglass` block (min 250, max 420) as the last child of `work-body`, after the Files/Changes panel. It can
   also be opened with `mod.open`, as a dialog, or as a pane.
 - `mods/sandglass/`: `main.js` (view and polling), `cards.js` (the
   panel's cards and compact list), `actions.js` (layout changes, palette

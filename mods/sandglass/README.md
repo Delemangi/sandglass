@@ -108,6 +108,7 @@ terminal lit and dims the others (all of them when the focused terminal runs
 no agent). Turn it on or off on the settings page or with "Toggle Sandglass
 focus dimming" in the palette, or fix it with `"focus": true` or `false` in
 the block's props.
+
 ### Settings page
 
 The gear in the panel's header, or "Sandglass settings" in the palette,
@@ -116,14 +117,17 @@ reading WSL (on Windows), hiding providers or single cards, and resetting
 the card order. Its choices are kept for every copy of the panel. A setting
 the layout's props fix shows as set there and can't be changed on the page;
 cards the props hide stay hidden. Login folders, card labels and ctrl-click
-commands are set only in the props (below).
+commands are set only in the props (below). A status-bar block's own `show`
+prop wins over the weekly switch, which then shows as set in the layout.
 
 Several logins of one CLI are told apart by the terminal label
 `sandglass.profile=<folder>` (a launcher script for a second login can set it
-with `hc`). Herdr can't see which folder a running CLI uses, so without the
-label every login of the focused agent's CLI stays lit. A Claude Code `SessionStart`
-hook in each profile's `settings.json` sets the label on every start, so
-only the login in use stays lit:
+with `hc`), or by `CLAUDE_CONFIG_DIR`/`CODEX_HOME` on the terminal's command
+line, as a ctrl-clicked card starts it. Herdr can't see the folder of a CLI
+started by hand in a shell, so without either every login of the focused
+agent's CLI stays lit. A Claude Code `SessionStart` hook in each profile's
+`settings.json` sets the label on every start, so only the login in use stays
+lit:
 
 ```json
 "hooks": {
@@ -132,6 +136,7 @@ only the login in use stays lit:
   }] }]
 }
 ```
+
 The panel switches to a compact icon-and-percentage list below 260 px.
 
 ## Profiles and settings
@@ -188,7 +193,8 @@ distribution (not Docker's or Podman's own): Claude Code and Codex profiles,
 OpenCode Go, Copilot, Cursor and Antigravity, each as on Linux. Their files
 are read through `//wsl.localhost/<distro>/home/<user>`, their programs run
 through `wsl.exe` (never a Windows copy on the distribution's `PATH`), and
-the Node helpers run on Windows, so the distribution needs no Node. A WSL
+the Node helpers run on Windows, so the distribution needs no Node. A PC
+with no distribution at all is checked again only once an hour. A WSL
 card's second row starts with "WSL" (with the distribution's name when
 several run), its id ends in `-wsl-<distro>` (`claude-wsl-ubuntu`), and the
 same login seen on Windows and in WSL shows once. Refresh on an expired WSL
@@ -206,6 +212,7 @@ Copilot keeps its token in a file.
 
 ## Where the numbers come from
 
+<!-- prettier-ignore -->
 | Provider | Login read | Usage request |
 |---|---|---|
 | Claude Code | `.credentials.json` in `~/.claude`, each `~/.claude-*` profile and folders from the settings; on macOS the Keychain (`Claude Code-credentials`, or with `-<first 8 hex of the folder's SHA-256>` for other profiles); cached `.claude.json` | `GET https://api.anthropic.com/api/oauth/usage` |

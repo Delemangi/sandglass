@@ -7,6 +7,7 @@ import {
   hasBlock,
   hasNode,
   isShipped,
+  stripShowProp,
   withBlockAdded,
   withBlockId,
   withButtonAdded,
@@ -206,4 +207,25 @@ test('hasNode finds a node by id anywhere in the tree', () => {
   };
   assert.ok(hasNode(nested, 'deep'));
   assert.ok(!hasNode(nested, 'missing'));
+});
+
+// A layout with the panel and a strip block with `props`.
+const stripTree = (props) => ({
+  children: [
+    { content: { mod: 'sandglass', props: {} }, id: 'sandglass' },
+    { content: { mod: 'sandglass', props }, id: 'sandglass-button' },
+  ],
+});
+
+test("stripShowProp reads the strip block's own `show` prop", () => {
+  assert.equal(
+    stripShowProp(stripTree({ button: true, show: 'weekly' }), 'sandglass'),
+    'weekly',
+  );
+  assert.equal(stripShowProp(stripTree({ button: true }), 'sandglass'), null);
+  assert.equal(
+    stripShowProp(stripTree({ button: true, show: 'odd' }), 'sandglass'),
+    null,
+  );
+  assert.equal(stripShowProp({ children: [] }, 'sandglass'), null);
 });

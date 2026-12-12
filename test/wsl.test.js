@@ -131,15 +131,21 @@ test('isDuplicate needs the same readings and the same person', () => {
   assert.equal(isDuplicate({ ...opencode, windows: [] }, mine), false);
 });
 
-// A Windows machine with Ubuntu running (or, with `running: false`, none).
-const wslHost = ({ files = {}, running = true, ...rest } = {}) => {
+// A Windows machine with Ubuntu running (or, with `running: false`, none;
+// with `installed: false`, no distribution at all).
+const wslHost = ({
+  files = {},
+  installed = true,
+  running = true,
+  ...rest
+} = {}) => {
   const host = fakeHost({
     agents: [{ installed: false, key: 'claude' }],
     commands: {
       node: (args) => {
         if (args[0].endsWith('find-wsl.js')) {
           const homes = running ? [{ distro: 'Ubuntu', home: UBUNTU }] : [];
-          return { code: 0, stdout: JSON.stringify({ homes }) };
+          return { code: 0, stdout: JSON.stringify({ homes, installed }) };
         }
         return { code: 0, stdout: '{"profiles":[".claude"]}' };
       },
@@ -252,6 +258,23 @@ describe('WSL', () => {
       String(script).endsWith('find-wsl.js'),
     );
     assert.equal(lists.length, 2);
+  });
+
+  test('a PC without WSL is not asked again for an hour', async () => {
+    const host = wslHost({ installed: false, running: false });
+    let now = 1_000_000;
+    host.now = () => now;
+    const collectors = createCollectors(host);
+    const lists = () =>
+      host.calls.exec.filter(([, script]) =>
+        String(script).endsWith('find-wsl.js'),
+      ).length;
+    await collectors.collectAll({ slow: false });
+    await collectors.collectAll({ slow: false });
+    assert.equal(lists(), 1);
+    now += 61 * 60 * 1_000;
+    await collectors.collectAll({ slow: false });
+    assert.equal(lists(), 2);
   });
 
   test('`wsl: false` turns WSL off', async () => {
