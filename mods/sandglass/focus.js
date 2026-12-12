@@ -4,8 +4,8 @@
 // `sandglass.profile=<folder>` (e.g. `.claude-work`, set by a launcher script
 // with `hc`), or by starting its CLI with CLAUDE_CONFIG_DIR or CODEX_HOME on
 // its command line, as ctrl-click does; otherwise Herdr can't tell which
-// login the terminal uses, so every login of its program stays lit. Free of Herdr imports, so the
-// Node tests can load it.
+// login the terminal uses, so every login of its program stays lit. Free of
+// Herdr imports, so the Node tests can load it.
 export const PROFILE_LABEL = 'sandglass.profile';
 // The variables that point a CLI at another login folder (launch.js sets
 // them when ctrl-click opens one).

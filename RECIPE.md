@@ -73,10 +73,10 @@ chip, pace-marked remaining bars and reset countdowns.
   (its program key and the terminal label `sandglass.profile`, else a
   `CLAUDE_CONFIG_DIR`/`CODEX_HOME` assignment on its command line; without
   either every login of the program, as Herdr can't see the folder in use)
-  keeps its cards lit, never the desktop app's; the rest dim to 0.35 opacity, all of
-  them when no agent is focused, and focus on a non-terminal block keeps the
-  last choice. The palette's "Toggle Sandglass focus dimming"
-  (`sandglass.toggle-focus`) flips it; `props.focus` wins when set.
+  keeps its cards lit, never the desktop app's; the rest dim to 0.35
+  opacity, all of them when no agent is focused, and focus on a non-terminal
+  block keeps the last choice. The palette's "Toggle Sandglass focus
+  dimming" (`sandglass.toggle-focus`) flips it; `props.focus` wins when set.
 - Dragging a card reorders the cards (`drag.js`): the held card is drawn as an
   absolute overlay that follows the pointer, swaps when its middle passes a
   neighbour's, and eases back on release; the release is not a click. Card
