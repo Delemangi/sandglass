@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  antigravityCredits,
   antigravityTier,
   epochMs,
   parseAntigravity,
@@ -114,7 +115,14 @@ test('Codex windows, additional limits and reset credits', () => {
     rate_limit_reset_credits: { available_count: 3 },
   });
   assert.equal(parsed.plan, 'Pro Lite');
-  assert.equal(parsed.note, '3 reset credits available');
+  assert.equal(parsed.note, null);
+  assert.deepEqual(parsed.extras, [
+    {
+      label: 'Usage resets',
+      tip: 'Each one refills the limits at once.',
+      value: '3 available',
+    },
+  ]);
   assert.deepEqual(
     parsed.windows.map((w) => [w.label, Math.round(w.remaining)]),
     [
@@ -174,10 +182,10 @@ test('Copilot keeps premium requests and skips unlimited lanes', () => {
     },
   });
   assert.equal(parsed.plan, 'Individual');
-  assert.equal(parsed.note, 'Over quota by 102');
+  assert.equal(parsed.note, null);
   assert.equal(parsed.windows.length, 1);
+  assert.equal(parsed.windows[0].note, 'Over quota by 102');
   assert.equal(parsed.windows[0].label, 'Premium requests');
-  assert.equal(parsed.windows[0].note, '0 of 300 left');
   assert.equal(parsed.windows[0].remaining, 0);
 });
 
@@ -223,7 +231,8 @@ test('Cursor shows the dollars left and paces over its real cycle', () => {
     billingCycleStart: '1795689902000',
     planUsage: { limit: 2_000, remaining: 1_250, totalPercentUsed: 37.5 },
   });
-  assert.equal(parsed.note, '$12.50 of $20.00 left');
+  assert.equal(parsed.note, null);
+  assert.equal(parsed.windows[0].note, '$12.50 of $20.00 left');
   assert.equal(parsed.windows[0].durationSec, 30 * 24 * 60 * 60);
 });
 
@@ -411,36 +420,165 @@ const spend = (enabled, limit = null) => ({
 
 test('Claude shows extra usage only when it is on', () => {
   const limits = [{ kind: 'session', percent: 10, resets_at: null }];
-  assert.equal(parseClaude({ limits, spend: spend(false) }).note, null);
+  const value = (body) => parseClaude({ limits, ...body }).extras[0]?.value;
+  assert.deepEqual(parseClaude({ limits, spend: spend(false) }).extras, []);
+  assert.deepEqual(parseClaude({ limits, spend: spend(true) }).extras[0], {
+    label: 'Extra usage',
+    tip: null,
+    value: '$4.20 spent',
+  });
   assert.equal(
-    parseClaude({ limits, spend: spend(true) }).note,
-    'Extra usage: $4.20 spent',
-  );
-  assert.equal(
-    parseClaude({
-      limits,
+    value({
       spend: spend(true, { amount_minor: 2_000, currency: 'USD', exponent: 2 }),
-    }).note,
-    'Extra usage: $4.20 of $20.00 spent',
+    }),
+    '$15.80 of $20.00 left',
   );
   assert.equal(
-    parseClaude({
-      limits,
+    value({
       spend: spend(true, { amount_minor: 2_000, currency: 'EUR', exponent: 2 }),
-    }).note,
-    'Extra usage: $4.20 spent',
+    }),
+    '$4.20 spent',
   );
+  assert.equal(
+    value({ extra_usage: { is_enabled: true, spend_limit_reached: true } }),
+    'Limit reached',
+  );
+  assert.equal(
+    value({ extra_usage: { spend_limit_reached: true } }),
+    undefined,
+  );
+  assert.equal(parseClaude({ limits, spend: spend(true) }).note, null);
+});
+
+test('Claude adds a prepaid balance, and shows nothing when out of credits', () => {
+  const limits = [{ kind: 'session', percent: 10, resets_at: null }];
   assert.equal(
     parseClaude({
-      extra_usage: { is_enabled: true, spend_limit_reached: true },
       limits,
-    }).note,
-    'Extra usage spend limit reached',
+      spend: {
+        ...spend(true),
+        balance: { amount_minor: 1_250, currency: 'USD', exponent: 2 },
+      },
+    }).extras[0].value,
+    '$4.20 spent · $12.50 balance',
+  );
+  assert.deepEqual(
+    parseClaude({
+      extra_usage: { disabled_reason: 'out_of_credits', is_enabled: false },
+      limits,
+      spend: { ...spend(false), balance: null },
+    }).extras,
+    [],
+  );
+});
+
+test('Codex shows purchased credits only when there are some', () => {
+  const credits = (value) => ({
+    credits: parseCodex({ credits: value, rate_limit: {} }).extras[0] ?? null,
+  });
+  assert.equal(credits({ balance: '0', has_credits: false }).credits, null);
+  assert.equal(credits({ balance: '12', has_credits: false }).credits, null);
+  assert.deepEqual(
+    credits({
+      approx_cloud_messages: [5, 8],
+      approx_local_messages: [20, 30],
+      balance: '125.5',
+      has_credits: true,
+    }).credits,
+    {
+      label: 'Credits',
+      tip: 'About 20–30 local messages, or about 5–8 cloud tasks',
+      value: '125.5 left',
+    },
   );
   assert.equal(
-    parseClaude({ extra_usage: { spend_limit_reached: true }, limits }).note,
+    credits({ balance: '0', has_credits: false, unlimited: true }).credits
+      .value,
+    'Unlimited',
+  );
+  const both = parseCodex({
+    credits: { balance: '40', has_credits: true },
+    rate_limit: {},
+    rate_limit_reset_credits: { available_count: 1 },
+  });
+  assert.deepEqual(
+    both.extras.map((row) => [row.label, row.value]),
+    [
+      ['Credits', '40 left'],
+      ['Usage resets', '1 available'],
+    ],
+  );
+  assert.equal(both.note, null);
+});
+
+const premium = (quota) =>
+  parseCopilot({
+    quota_snapshots: {
+      premium_interactions: {
+        entitlement: 300,
+        percent_remaining: 0,
+        remaining: 0,
+        unlimited: false,
+        ...quota,
+      },
+    },
+  }).extras[0] ?? null;
+
+test('Copilot shows premium requests billed beyond the plan', () => {
+  assert.equal(premium({ overage_count: 0, overage_permitted: true }), null);
+  assert.equal(premium({ overage_count: 7, overage_permitted: false }), null);
+  assert.deepEqual(premium({ overage_count: 7, overage_permitted: true }), {
+    label: 'Extra usage',
+    tip: null,
+    value: '7 premium requests',
+  });
+});
+
+const onDemand = (spendLimitUsage) =>
+  parseCursor({ planUsage: { totalPercentUsed: 0 }, spendLimitUsage })
+    .extras[0] ?? null;
+
+test('Cursor shows on-demand spending only when it is set up', () => {
+  assert.equal(onDemand({ limitType: 'user' }), null);
+  assert.equal(onDemand(), null);
+  assert.deepEqual(
+    onDemand({ individualLimit: 5_000, individualRemaining: 1_250 }),
+    { label: 'On-demand', tip: null, value: '$12.50 of $50.00 left' },
+  );
+  assert.equal(
+    onDemand({ individualLimit: 5_000, individualUsed: 6_000 }).value,
+    '$0.00 of $50.00 left',
+  );
+  assert.equal(
+    onDemand({ pooledLimit: 20_000, pooledRemaining: 15_000 }).value,
+    '$150.00 of $200.00 left',
+  );
+  assert.equal(onDemand({ totalSpend: 320 }).value, '$3.20 spent');
+});
+
+test('Antigravity shows Google AI credits only when there are some', () => {
+  assert.equal(antigravityCredits({ tierId: 'g1-pro-tier' }), null);
+  assert.equal(antigravityCredits({ credits: null }), null);
+  assert.equal(
+    antigravityCredits({ credits: { amount: 0, minimum: 50 } }),
     null,
   );
+  assert.deepEqual(
+    antigravityCredits({ credits: { amount: 25, minimum: 50 } }),
+    {
+      label: 'Credits',
+      tip: 'Requests need at least 50 credits',
+      value: '25 AI credits (too few to use)',
+    },
+  );
+  assert.equal(
+    antigravityCredits({ credits: { amount: 300, minimum: 0 } }).tip,
+    null,
+  );
+});
+
+test('OpenCode reports no credits', () => {
+  assert.equal(parseOpenCode({ usage: {} }).extras, undefined);
 });
 
 test('Codex names models that are not available', () => {
@@ -454,16 +592,30 @@ test('Codex names models that are not available', () => {
   assert.equal(parsed.note, 'GPT-6 Astra unavailable');
 });
 
-test('Codex shows unavailable models and reset credits together', () => {
-  const parsed = parseCodex({
-    model_usage: { 'gpt-6-astra': { available: false } },
-    rate_limit: {},
-    rate_limit_reset_credits: { available_count: 2 },
-  });
-  assert.equal(
-    parsed.note,
-    'GPT-6 Astra unavailable · 2 reset credits available',
+// The expiry is shown by the local clock, so either day may be it.
+const NEXT_EXPIRY = /The next one expires Dec 1[23]\.$/u;
+
+test('Codex keeps unavailable models in the note and resets on their line', () => {
+  const parsed = parseCodex(
+    {
+      model_usage: { 'gpt-6-astra': { available: false } },
+      rate_limit: {},
+      rate_limit_reset_credits: { available_count: 2 },
+    },
+    {
+      resets: {
+        credits: [
+          { expires_at: '2026-12-26T06:19:58Z', status: 'available' },
+          { expires_at: '2026-12-12T22:51:34Z', status: 'available' },
+          { expires_at: '2026-12-01T00:00:00Z', status: 'redeemed' },
+        ],
+      },
+    },
   );
+  assert.equal(parsed.note, 'GPT-6 Astra unavailable');
+  const [resets] = parsed.extras;
+  assert.equal(resets.value, '2 available');
+  assert.match(resets.tip, NEXT_EXPIRY);
 });
 
 test('Copilot shows no count when the reply has none', () => {

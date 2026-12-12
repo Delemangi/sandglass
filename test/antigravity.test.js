@@ -56,12 +56,21 @@ describe('Antigravity', () => {
             : { code: 0, stdout: usage },
         powershell: {
           code: 0,
-          stdout: '{"tierId":"g1-ultra-tier","tierName":"Google AI Ultra"}',
+          stdout:
+            '{"tierId":"g1-ultra-tier","tierName":"Google AI Ultra",' +
+            '"credits":{"amount":1200,"minimum":50}}',
         },
       },
     });
     const result = await createCollectors(host).collectAntigravity();
     assert.equal(result.plan, 'Ultra');
+    assert.deepEqual(result.extras, [
+      {
+        label: 'Credits',
+        tip: 'Requests need at least 50 credits',
+        value: '1200 AI credits',
+      },
+    ]);
     assert.equal(result.windows[0].remaining, 40);
     const tierCall = host.calls.exec.find(
       ([command]) => command === 'powershell',
@@ -69,7 +78,7 @@ describe('Antigravity', () => {
     assert.equal(tierCall.at(-1), '1.6.2');
   });
 
-  test('the plan is looked up again only after six hours', async () => {
+  test('the plan and credits are looked up again only after half an hour', async () => {
     const host = fakeHost({
       commands: {
         agy: { code: 0, stdout: usage },
@@ -82,10 +91,11 @@ describe('Antigravity', () => {
     await collectors.collectAntigravity();
     await collectors.collectAntigravity();
     assert.equal(tierCalls(), 1);
-    host.advance(6 * 60 * 60 * 1_000 + 1);
+    host.advance(30 * 60 * 1_000 + 1);
     const result = await collectors.collectAntigravity();
     assert.equal(tierCalls(), 2);
     assert.equal(result.plan, 'Pro');
+    assert.deepEqual(result.extras, []);
   });
 
   test('the tier lookup falls back to a known CLI version', async () => {

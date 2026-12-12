@@ -1,4 +1,4 @@
-import { parseCodex } from '../parse.js';
+import { codexResetCount, parseCodex } from '../parse.js';
 import { baseName, findProfiles } from './profiles.js';
 import { USER_AGENT } from './shared.js';
 
@@ -12,6 +12,26 @@ export const provider = {
 };
 
 const FOLDER = '.codex';
+const USAGE = 'https://chatgpt.com/backend-api/wham/usage';
+// The usage resets themselves, for when they expire; asked only while the
+// account holds some, and again when their count changes or after an hour.
+const RESETS = 'https://chatgpt.com/backend-api/wham/rate-limit-reset-credits';
+const RESETS_TTL_MS = 60 * 60 * 1_000;
+
+const fetchResets = async (ctx, headers) => {
+  try {
+    return await ctx.getJson(RESETS, headers);
+  } catch {
+    return null;
+  }
+};
+
+const resetList = (ctx, { count, headers, id }) =>
+  count > 0
+    ? ctx.remember(`codex-resets:${id}:${count}`, RESETS_TTL_MS, () =>
+        fetchResets(ctx, headers),
+      )
+    : null;
 
 // "Default" for ~/.codex, "work" for ~/.codex-work, else the folder name.
 const labelFor = (profile) => {
@@ -47,11 +67,13 @@ const collectProfile = async (ctx, profile, label) => {
   }
 
   try {
-    const body = await ctx.getJson(
-      'https://chatgpt.com/backend-api/wham/usage',
+    const body = await ctx.getJson(USAGE, headers);
+    const resets = await resetList(ctx, {
+      count: codexResetCount(body),
       headers,
-    );
-    const parsed = parseCodex(body);
+      id: card.id,
+    });
+    const parsed = parseCodex(body, { resets });
     const account =
       label && parsed.account ? `${label} · ${parsed.account}` : null;
     return ctx.report(card, {

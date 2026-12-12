@@ -265,12 +265,19 @@ pauses for five minutes instead of retrying every poll.
 
 ## Notes
 
+- Under its limits, a card adds a line for each thing the account can still
+  use once a limit runs out, and only when it has some: Codex's purchased
+  credits and usage resets, Claude's extra usage, Cursor's on-demand
+  spending, Copilot's premium requests billed beyond the plan, or
+  Antigravity's Google AI credits. Grey text under a bar belongs to that
+  limit; grey text at the bottom of a card is about the whole account.
 - Copilot reports `premium_interactions`, with the request count left
-  ("212 of 300 left"); unlimited chat/completion lanes are hidden. A negative
-  remaining count is shown as "Over quota".
+  ("212 of 300 left") under its bar; unlimited chat/completion lanes are
+  hidden. A negative remaining count is shown there as "Over quota", unless
+  those requests are billed as extra usage.
 - Cursor shows the included-usage percentage over its real billing cycle,
   plus the Auto and API windows when they have been used, and the included
-  dollars left ("$12.50 of $20.00 left"). Its plan badge comes from
+  dollars left ("$12.50 of $20.00 left") under the Included bar. Its plan badge comes from
   `GetPlanInfo` on the same API with the same login, only after the usage
   answered. Only the plan's name is kept, per login and account, for 6 hours
   (30 minutes when Cursor gave none). If its local token has expired, sign in
@@ -279,16 +286,23 @@ pauses for five minutes instead of retrying every poll.
 - Claude shows every window the endpoint reports, including model-scoped
   weekly limits. Hovering a model's row shows how much of the weekly limit
   that model may use; hovering Weekly shows what each surface (Claude Code,
-  chats) used. When extra usage is on, the card shows the amount spent.
+  chats) used. When extra usage is on, the card shows what is left of its
+  monthly limit, or the amount spent when it has none.
 - Codex shows the 5-hour/weekly windows (and any additional rate limits) plus
-  available reset credits, and names any model the account cannot use now.
+  purchased credits (hover for the messages they buy) and usage resets (hover
+  for when the next one expires), and names any model the account cannot use
+  now. The resets' expiry dates come from `/wham/rate-limit-reset-credits`,
+  asked only while the account holds some, at most hourly.
+- Claude's own limit resets are not shown: the usage endpoint serves them only
+  to Claude's own apps.
 - OpenCode Go shows its rolling 5-hour, weekly and monthly meters.
 - Antigravity shows the Gemini and Claude/GPT groups separately. Its plan tier
   (Free, Pro or Ultra) comes from the Antigravity login in Windows Credential
   Manager, the macOS Keychain, or the Linux Secret Service/token file; the
   bundled helpers ask Code Assist's `loadCodeAssist` and print only the tier
-  label. The non-Windows helper needs Node.js; without it, usage still renders
-  without a tier.
+  label and the Google AI credit amount, looked up every 30 minutes. The
+  non-Windows helper needs Node.js; without it, usage still renders without a
+  tier.
 - This is a personal mod, not a Herdr-shipped one. Keep the folder when
   updating Herdr.
 - Provider icons (`icons/*.svg`) and the refresh spinner

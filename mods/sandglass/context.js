@@ -91,6 +91,7 @@ export const createContext = (host, used = null) => {
   const report = (provider, parsed) => ({
     ...provider,
     account: parsed?.account ?? provider.account ?? null,
+    extras: parsed?.extras ?? [],
     message: null,
     note: parsed?.note ?? null,
     plan: parsed?.plan ?? null,
@@ -102,6 +103,7 @@ export const createContext = (host, used = null) => {
 
   const unavailable = (provider, message) => ({
     ...provider,
+    extras: [],
     message,
     note: null,
     plan: null,

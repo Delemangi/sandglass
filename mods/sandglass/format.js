@@ -52,6 +52,14 @@ const dayStart = (at) => {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 };
 
+// A date for tooltips, by the local clock: "Dec 12".
+export const shortDate = (at) => {
+  const d = new Date(at);
+  return !at || Number.isNaN(d.getTime())
+    ? ''
+    : `${MONTHS[d.getMonth()]} ${d.getDate()}`;
+};
+
 // When a used-up limit is back, by the local clock, short enough for the bar's
 // place: "22:40" today, "Fri 09:00" within a week, else "Dec 12".
 export const backAt = (at, now = Date.now()) => {

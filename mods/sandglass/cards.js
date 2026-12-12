@@ -207,6 +207,18 @@ ${mark.text}`,
     );
 };
 
+// What can still be used once a limit runs out (credits, extra usage, usage
+// resets), one line each under the limits; providers add them only when there
+// are some.
+const extraRow = ({ label, tip, value }, t) =>
+  hFlex()
+    .gap(6)
+    .items_center()
+    .text_size(10.5)
+    .when(Boolean(tip), (el) => el.tooltip(tip))
+    .child(div().flex_none().text_color(t.muted).child(label))
+    .child(div().min_w(0).truncate().text_color(t.foreground).child(value));
+
 // What a refused (not expired) Claude Code login says; see claude.js.
 const SIGN_IN_AGAIN = 'Run Claude Code to sign in';
 
@@ -372,6 +384,13 @@ export const card = (provider, view) => {
           .children(provider.windows.map((w) => windowRow(w, view))),
       ),
     )
+    .when(provider.extras?.length > 0, (el) =>
+      el.child(
+        vFlex()
+          .gap(3)
+          .children(provider.extras.map((row) => extraRow(row, t))),
+      ),
+    )
     .when(provider.stale, (el) =>
       el.child(
         div()
@@ -392,6 +411,7 @@ export const compactRow = (provider, view) => {
     provider.name,
     provider.account,
     provider.plan,
+    ...(provider.extras ?? []).map((row) => `${row.label}: ${row.value}`),
     provider.message ?? provider.note,
   ]
     .filter(Boolean)

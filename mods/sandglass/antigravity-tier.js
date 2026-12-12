@@ -1,6 +1,7 @@
 // Reads the Antigravity CLI login from the macOS Keychain or Linux Secret
 // Service and asks Code Assist which paid tier it belongs to. Prints only
-// { tierId, tierName } (or { error }); the access token never leaves this
+// { tierId, tierName, credits } (or { error }), credits being the Google AI
+// credits' { amount, minimum } or null; the access token never leaves this
 // process. `--home` reads a WSL distribution's login from its token file.
 // Usage: node antigravity-tier.js [--home <folder>] [antigravity-cli-version]
 import { execFileSync } from 'node:child_process';
@@ -89,6 +90,21 @@ const readProject = () => {
   }
 };
 
+// The Google AI credits on the tier: their amount and the least a request
+// needs, or null. Code Assist leaves the amount out when there are none.
+const googleCredits = (tier) => {
+  const list = tier?.availableCredits;
+  const entries = Array.isArray(list) ? list : [list];
+  const entry = entries.find(
+    (item) => String(item?.creditType ?? '').toUpperCase() === 'GOOGLE_ONE_AI',
+  );
+  if (!entry || entry.creditAmount === undefined) return null;
+  return {
+    amount: Number(entry.creditAmount),
+    minimum: Number(entry.minimumCreditAmountForUsage ?? 0),
+  };
+};
+
 const lookupTier = async () => {
   if (!homeArg && process.platform === 'win32') {
     return { error: 'unsupported platform' };
@@ -121,7 +137,11 @@ const lookupTier = async () => {
   }
   const tier = body?.paidTier ?? body?.currentTier;
   return tier
-    ? { tierId: String(tier.id ?? ''), tierName: String(tier.name ?? '') }
+    ? {
+        credits: googleCredits(tier),
+        tierId: String(tier.id ?? ''),
+        tierName: String(tier.name ?? ''),
+      }
     : { error: 'no tier reported' };
 };
 
