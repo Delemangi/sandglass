@@ -7,6 +7,7 @@ import {
   focusedAgent,
   isDimmed,
   NO_TERMINAL,
+  profileFromArgv,
 } from '../mods/sandglass/focus.js';
 import { launchCommand, wantsLaunch } from '../mods/sandglass/launch.js';
 import { sortProviders } from '../mods/sandglass/state.js';
@@ -34,6 +35,44 @@ test('focusedAgent reads the focused terminal and its profile label', () => {
   assert.equal(focusedAgent({ terminal: 't3' }, terminals), null);
   assert.equal(focusedAgent({ terminal: null }, terminals), NO_TERMINAL);
   assert.equal(focusedAgent(null, terminals), NO_TERMINAL);
+});
+
+test('a terminal started with a login folder on its command line names it', () => {
+  assert.equal(
+    profileFromArgv([
+      '/usr/bin/env',
+      'CLAUDE_CONFIG_DIR=/home/me/.claude-2',
+      'claude',
+    ]),
+    '.claude-2',
+  );
+  assert.equal(
+    profileFromArgv([
+      'wsl.exe',
+      '-d',
+      'Ubuntu',
+      'CODEX_HOME=/home/me/.codex-work/',
+    ]),
+    '.codex-work',
+  );
+  assert.equal(profileFromArgv(['pwsh.exe', '-NoExit']), null);
+  assert.equal(profileFromArgv(), null);
+  const terminals = [
+    {
+      address: 't9',
+      argv: [
+        '/usr/bin/env',
+        String.raw`CLAUDE_CONFIG_DIR=C:\Users\me\.claude-3`,
+        'claude',
+      ],
+      labels: {},
+      program: { agent: true, key: 'claude' },
+    },
+  ];
+  assert.deepEqual(focusedAgent({ terminal: 't9' }, terminals), {
+    profile: '.claude-3',
+    program: 'claude',
+  });
 });
 
 test('isDimmed keeps the focused agent and its login lit', () => {

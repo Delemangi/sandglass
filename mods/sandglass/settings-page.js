@@ -135,7 +135,8 @@ const header = (t, overlay) =>
       ),
     );
 
-// `model`: { cards, isWindows, kinds, overlay, prefs, props, t }.
+// `model`: { cards, isWindows, kinds, overlay, prefs, props, stripShow, t };
+// `stripShow` is the strip block's own `show` prop, or null.
 export const settingsPage = ({
   cards,
   isWindows,
@@ -143,6 +144,7 @@ export const settingsPage = ({
   overlay,
   prefs,
   props,
+  stripShow,
   t,
 }) => {
   const switches = [
@@ -157,11 +159,11 @@ export const settingsPage = ({
     {
       about:
         "Show each card's limit of a week or longer on the status bar, instead of its lowest.",
-      fixed: false,
+      fixed: stripShow !== null,
       flip: (on) => setPrefs({ show: on ? 'weekly' : 'lowest' }),
       id: 'weekly',
       label: 'Weekly numbers on the status bar',
-      on: prefs.show === 'weekly',
+      on: (stripShow ?? prefs.show) === 'weekly',
     },
   ];
   if (isWindows) {

@@ -2,10 +2,33 @@
 // focused terminal stay lit and the others dim, all of them when the focused
 // terminal runs no agent. A terminal says which login it uses with the label
 // `sandglass.profile=<folder>` (e.g. `.claude-work`, set by a launcher script
-// with `hc`); without one, Herdr can't tell which login the terminal uses,
-// so every login of its program stays lit. Free of Herdr imports, so the
+// with `hc`), or by starting its CLI with CLAUDE_CONFIG_DIR or CODEX_HOME on
+// its command line, as ctrl-click does; otherwise Herdr can't tell which
+// login the terminal uses, so every login of its program stays lit. Free of Herdr imports, so the
 // Node tests can load it.
 export const PROFILE_LABEL = 'sandglass.profile';
+// The variables that point a CLI at another login folder (launch.js sets
+// them when ctrl-click opens one).
+const FOLDER_VARIABLES = new Set(['CLAUDE_CONFIG_DIR', 'CODEX_HOME']);
+const PATH_SEPARATOR = /[/\\]/u;
+
+// The login folder a terminal's command line names, as "NAME=<folder>" (an
+// `env` or `wsl.exe` argument), else null.
+export const profileFromArgv = (argv) => {
+  if (!Array.isArray(argv)) return null;
+  for (const arg of argv) {
+    const text = String(arg);
+    const at = text.indexOf('=');
+    if (at <= 0 || !FOLDER_VARIABLES.has(text.slice(0, at))) continue;
+    const name = text
+      .slice(at + 1)
+      .split(PATH_SEPARATOR)
+      .findLast(Boolean);
+    if (name) return name;
+  }
+  return null;
+};
+
 // focusedAgent's answer while the focus is on no terminal.
 export const NO_TERMINAL = 'no terminal';
 
@@ -19,7 +42,10 @@ export const focusedAgent = (focus, terminals) => {
   if (!term?.program?.agent) return null;
   const label = term.labels?.[PROFILE_LABEL];
   return {
-    profile: typeof label === 'string' && label !== '' ? label : null,
+    profile:
+      typeof label === 'string' && label !== ''
+        ? label
+        : profileFromArgv(term.argv),
     program: term.program.key,
   };
 };

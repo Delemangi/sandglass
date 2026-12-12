@@ -10,6 +10,7 @@ import {
   settings as herdrSettings,
   home,
   knownAgents,
+  layout,
   readTextFile,
   run,
   setShared,
@@ -37,7 +38,7 @@ import { CardDrag, moved } from './drag.js';
 import { dimmingOn, focusedAgent, isDimmed, NO_TERMINAL } from './focus.js';
 import { ago, stamp } from './format.js';
 import { wantsLaunch } from './launch.js';
-import { copyName, isShipped } from './layout.js';
+import { copyName, isShipped, stripShowProp } from './layout.js';
 import { applyPrefs, stripShow } from './options.js';
 import { prefs, setPrefs } from './prefs.js';
 import {
@@ -558,6 +559,7 @@ export default class AgentUsage extends View {
         overlay: this.overlay,
         prefs: prefs(),
         props: block.props,
+        stripShow: stripShowProp(layout(), 'sandglass'),
         t,
       });
     }

@@ -62,6 +62,24 @@ export const blockIdOf = (tree, mod) => {
 
 export const hasBlock = (tree, mod) => blockIdOf(tree, mod) !== null;
 
+// The status-bar strip's own `show` prop ("weekly" or "lowest"), or null
+// when its block sets none (or the layout has no strip).
+export const stripShowProp = (tree, mod) => {
+  let shown = null;
+  walk(tree, (node) => {
+    const content = node.content;
+    if (
+      shown !== null ||
+      content?.mod !== mod ||
+      content.props?.button !== true
+    )
+      return;
+    const value = content.props.show;
+    if (value === 'weekly' || value === 'lowest') shown = value;
+  });
+  return shown;
+};
+
 export const hasNode = (tree, id) => {
   let found = false;
   walk(tree, (node) => {

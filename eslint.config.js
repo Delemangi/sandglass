@@ -7,14 +7,25 @@ const HERDR_MODULES = ['^herdr$', '^gpui-kit$', '^gpui-base$'];
 // helpers (`*-usage.js`, `*-tier.js`, `find-profiles.js`, `go-keyring.js`,
 // `run-hidden.js`) are not listed.
 const QUICKJS_FILES = [
+  'mods/sandglass/actions.js',
+  'mods/sandglass/cards.js',
   'mods/sandglass/context.js',
+  'mods/sandglass/drag.js',
+  'mods/sandglass/focus.js',
   'mods/sandglass/format.js',
+  'mods/sandglass/launch.js',
   'mods/sandglass/layout.js',
   'mods/sandglass/main.js',
+  'mods/sandglass/options.js',
   'mods/sandglass/parse.js',
+  'mods/sandglass/prefs.js',
   'mods/sandglass/providers/**/*.js',
+  'mods/sandglass/settings-page.js',
   'mods/sandglass/sha256.js',
   'mods/sandglass/state.js',
+  'mods/sandglass/strip.js',
+  'mods/sandglass/widgets.js',
+  'mods/sandglass/wsl.js',
 ];
 const NOT_IN_QUICKJS = 'Herdr runs this in QuickJS, which does not have it.';
 const NODE_ONLY_GLOBALS = [
