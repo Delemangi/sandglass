@@ -90,11 +90,13 @@ const ghLogins = async (ctx) => {
 };
 
 // The Copilot CLI's own accounts (`copilot login`): `loggedInUsers` in its
-// config.json, which starts with a comment line. Its tokens stay in the OS
-// credential store under the service "copilot-cli" and the account
-// "<host>:<login>", or with `storeTokenPlaintext` in the same file.
-
+// config.json, which starts with comment lines. The CLI keeps each token
+// twice, under "<host>:<login>" and "<host>:<login>:github": in the OS
+// credential store (service "copilot-cli"), or with `storeTokenPlaintext`
+// (or no keyring, as in most WSL distributions) in that file's `authTokens`.
+// Only github.com accounts: their usage endpoint is api.github.com.
 const CLI_SERVICE = 'copilot-cli';
+const GITHUB = 'https://github.com';
 
 const cliConfig = async (ctx) => {
   const text = await ctx.readText(ctx.inHome('.copilot/config.json'));
@@ -112,53 +114,46 @@ const cliConfig = async (ctx) => {
 
 const cliUsers = (config) =>
   (Array.isArray(config?.loggedInUsers) ? config.loggedInUsers : []).filter(
-    (user) => typeof user?.login === 'string' && user.login !== '',
+    (user) =>
+      typeof user?.login === 'string' &&
+      user.login !== '' &&
+      (user.host ?? GITHUB) === GITHUB,
   );
 
-const storeAccount = (user) =>
-  `${user.host ?? 'https://github.com'}:${user.login}`;
+const storeAccounts = (user) => [
+  `${GITHUB}:${user.login}`,
+  `${GITHUB}:${user.login}:github`,
+];
 
-// A token the CLI kept in its config file (`storeTokenPlaintext`).
 const plaintextToken = (config, user) => {
-  for (const key of ['copilotTokens', 'authTokens']) {
-    const value = config?.[key]?.[storeAccount(user)];
-    const token = typeof value === 'string' ? value : value?.token;
-    if (typeof token === 'string' && token !== '') return token;
+  for (const account of storeAccounts(user)) {
+    for (const key of ['authTokens', 'copilotTokens']) {
+      const value = config?.[key]?.[account];
+      const token = typeof value === 'string' ? value : value?.token;
+      if (typeof token === 'string' && token !== '') return token;
+    }
   }
   return null;
 };
 
-// macOS Keychain or Linux Secret Service (the Copilot CLI's keyring).
+// macOS Keychain or Linux Secret Service, as the CLI's keyring writes them.
 const storedToken = async (ctx, user) => {
-  const account = storeAccount(user);
-  const [command, args] =
-    ctx.platform() === 'macos'
-      ? [
-          '/usr/bin/security',
-          ['find-generic-password', '-s', CLI_SERVICE, '-a', account, '-w'],
-        ]
-      : [
-          'secret-tool',
-          ['lookup', 'service', CLI_SERVICE, 'username', account],
-        ];
-  const result = await ctx.run(command, args, { timeout: 10_000 });
-  const token = result?.code === 0 ? String(result.stdout).trim() : '';
-  return token || null;
-};
-
-// The Copilot CLI's logins, asked with the others. On Windows only the
-// plain-text ones: the credential store's tokens stay in copilot-usage.ps1
-// (cliCards).
-const cliLogins = async (ctx, config) => {
-  const tokens = await Promise.all(
-    cliUsers(config).map((user) => {
-      const plain = plaintextToken(config, user);
-      return plain || ctx.isWindows() ? plain : storedToken(ctx, user);
-    }),
-  );
-  return tokens
-    .filter(Boolean)
-    .map((token) => ({ source: 'copilot login', token }));
+  for (const account of storeAccounts(user)) {
+    const [command, args] =
+      ctx.platform() === 'macos'
+        ? [
+            '/usr/bin/security',
+            ['find-generic-password', '-s', CLI_SERVICE, '-a', account, '-w'],
+          ]
+        : [
+            'secret-tool',
+            ['lookup', 'service', CLI_SERVICE, 'username', account],
+          ];
+    const result = await ctx.run(command, args, { timeout: 10_000 });
+    const token = result?.code === 0 ? String(result.stdout).trim() : '';
+    if (token) return token;
+  }
+  return null;
 };
 
 // Per collector, in memory only: which account each token belongs to and
@@ -227,22 +222,22 @@ const askLogin = async (ctx, memory, { hash, token }) => {
   }
 };
 
-// Windows: the Copilot CLI's accounts not shown yet, asked by
-// copilot-usage.ps1, which reads their tokens from Credential Manager and
-// prints only the usage.
-const cliCards = async (ctx, memory, { config, shown }) => {
-  const users = cliUsers(config).filter(
-    (user) => !shown.has(user.login.toLowerCase()),
+const signInAgain = (ctx, memory, login) =>
+  ctx.unavailable(
+    { ...cardFor(memory, login), account: login },
+    'Run copilot login to sign in again',
   );
-  if (!ctx.isWindows() || users.length === 0) return [];
+
+// Windows: copilot-usage.ps1 reads these accounts' tokens from Credential
+// Manager and asks for their usage itself, printing only the usage.
+const credentialManagerCards = async (ctx, memory, { shown, users }) => {
+  if (users.length === 0) return [];
   const result = await ctx.run(
     'powershell',
     [
       ...POWERSHELL_ARGS,
       ctx.helper('copilot-usage.ps1'),
-      ...users.map(
-        (user) => `${user.host ?? 'https://github.com'}|${user.login}`,
-      ),
+      ...users.map((user) => `${GITHUB}|${user.login}`),
     ],
     { timeout: 40_000 },
   );
@@ -259,14 +254,57 @@ const cliCards = async (ctx, memory, { config, shown }) => {
       cards.push(ctx.report(cardFor(memory, account), parsed));
     } else if (entry.status === 401 || entry.status === 403) {
       shown.add(login.toLowerCase());
-      cards.push(
-        ctx.unavailable(
-          { ...cardFor(memory, login), account: login },
-          'Run copilot login to sign in again',
-        ),
-      );
+      cards.push(signInAgain(ctx, memory, login));
     }
   }
+  return cards;
+};
+
+// One Copilot CLI account whose token Sandglass may read: from the config
+// file, or off Windows from the keyring.
+const cliCard = async (ctx, memory, { config, shown, user }) => {
+  const token =
+    plaintextToken(config, user) ??
+    (ctx.isWindows() ? null : await storedToken(ctx, user));
+  if (!token) return null;
+  const hash = sha256Hex(token);
+  if (isSkipped(ctx, memory, { hash, shown }) || !ctx.claim(token)) {
+    return null;
+  }
+  try {
+    const { account, parsed } = await askLogin(ctx, memory, { hash, token });
+    if (shown.has(account.toLowerCase())) return null;
+    shown.add(account.toLowerCase());
+    return ctx.report(cardFor(memory, account), parsed);
+  } catch (error) {
+    if (!isAuthError(error)) return null;
+    shown.add(user.login.toLowerCase());
+    return signInAgain(ctx, memory, user.login);
+  }
+};
+
+// The Copilot CLI's accounts that no other login showed. They are read
+// last, and only when needed: the keyring may ask the person to allow it.
+const cliCards = async (ctx, memory, { config, shown }) => {
+  const users = cliUsers(config).filter(
+    (user) => !shown.has(user.login.toLowerCase()),
+  );
+  const cards = [];
+  const elsewhere = [];
+  for (const user of users) {
+    if (ctx.isWindows() && !plaintextToken(config, user)) {
+      elsewhere.push(user);
+      continue;
+    }
+    const card = await cliCard(ctx, memory, { config, shown, user });
+    if (card) cards.push(card);
+  }
+  cards.push(
+    ...(await credentialManagerCards(ctx, memory, {
+      shown,
+      users: elsewhere,
+    })),
+  );
   return cards;
 };
 
@@ -276,11 +314,9 @@ const cliCards = async (ctx, memory, { config, shown }) => {
 const collectCopilot = async (ctx) => {
   if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
   const memory = memoryOf(ctx);
-  const config = await cliConfig(ctx);
   const logins = uniqueLogins([
     ...(await copilotFileLogins(ctx)),
     ...(await ghLogins(ctx)),
-    ...(await cliLogins(ctx, config)),
   ]);
 
   const cards = [];
@@ -301,6 +337,7 @@ const collectCopilot = async (ctx) => {
     }
   }
 
+  const config = await cliConfig(ctx);
   cards.push(...(await cliCards(ctx, memory, { config, shown })));
   if (cards.length > 0) return cards;
   // Every token waits after a refusal: the card still says to sign in.

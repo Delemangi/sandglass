@@ -114,18 +114,18 @@ const cliConfig = (logins) =>
     })),
   })}`;
 
-describe('Copilot', () => {
-  const copilotBody = {
-    copilot_plan: 'individual',
-    quota_snapshots: {
-      premium_interactions: {
-        entitlement: 300,
-        percent_remaining: 50,
-        remaining: 150,
-      },
+const copilotBody = {
+  copilot_plan: 'individual',
+  quota_snapshots: {
+    premium_interactions: {
+      entitlement: 300,
+      percent_remaining: 50,
+      remaining: 150,
     },
-  };
+  },
+};
 
+describe('Copilot', () => {
   test('tries the next token after a rejected one', async () => {
     const host = fakeHost({
       files: {
@@ -234,6 +234,21 @@ describe('Copilot', () => {
     );
   });
 
+  test('no token anywhere means no card', async () => {
+    assert.equal(await createCollectors(fakeHost()).collectCopilot(), null);
+  });
+
+  test('404 means the account has no Copilot plan', async () => {
+    const host = fakeHost({
+      files: { '.config/gh/hosts.yml': 'oauth_token: t' },
+      replies: { [COPILOT_URL]: json(404, {}) },
+    });
+    const result = await createCollectors(host).collectCopilot();
+    assert.equal(result.message, 'No Copilot plan found');
+  });
+});
+
+describe('Copilot CLI logins', () => {
   test("Windows: the Copilot CLI's accounts come from its helper", async () => {
     const host = fakeHost({
       commands: {
@@ -301,17 +316,77 @@ describe('Copilot', () => {
     assert.deepEqual(asked(host), ['Bearer cli-token']);
   });
 
-  test('no token anywhere means no card', async () => {
-    assert.equal(await createCollectors(fakeHost()).collectCopilot(), null);
+  test('Linux: the keyring is read only for accounts nothing else showed', async () => {
+    const host = fakeHost({
+      commands: {
+        gh: { code: 0, stdout: 'gh-token\n' },
+        'secret-tool': (args) =>
+          args.at(-1) === 'https://github.com:Work:github'
+            ? { code: 0, stdout: 'cli-token\n' }
+            : { code: 1, stdout: '' },
+      },
+      files: { '.copilot/config.json': cliConfig(['Me', 'Work']) },
+      platform: 'linux',
+      replies: {
+        [COPILOT_URL]: [
+          json(200, { ...copilotBody, login: 'Me' }),
+          json(200, { ...copilotBody, login: 'Work' }),
+        ],
+      },
+    });
+    const cards = await createCollectors(host).collectCopilot();
+    assert.deepEqual(
+      cards.map((c) => c.account),
+      ['Me', 'Work'],
+    );
+    assert.deepEqual(
+      host.calls.exec
+        .filter(([command]) => command === 'secret-tool')
+        .map((call) => call.at(-1)),
+      ['https://github.com:Work', 'https://github.com:Work:github'],
+    );
+    assert.deepEqual(asked(host), ['Bearer gh-token', 'Bearer cli-token']);
   });
 
-  test('404 means the account has no Copilot plan', async () => {
-    const host = fakeHost({
-      files: { '.config/gh/hosts.yml': 'oauth_token: t' },
-      replies: { [COPILOT_URL]: json(404, {}) },
+  test('a plain-text login (WSL without a keyring) is read from config.json', async () => {
+    const config = JSON.stringify({
+      authTokens: {
+        'https://example.ghe.com:Corp': { token: 'ghe-token' },
+        'https://github.com:Work': { token: 'plain-token' },
+      },
+      loggedInUsers: [
+        { host: 'https://github.com', login: 'Work' },
+        { host: 'https://example.ghe.com', login: 'Corp' },
+      ],
     });
-    const result = await createCollectors(host).collectCopilot();
-    assert.equal(result.message, 'No Copilot plan found');
+    const host = fakeHost({
+      files: { '.copilot/config.json': `// comment\n${config}` },
+      platform: 'linux',
+      replies: { [COPILOT_URL]: json(200, { ...copilotBody, login: 'Work' }) },
+    });
+    const cards = await createCollectors(host).collectCopilot();
+    assert.deepEqual(
+      cards.map((c) => c.account),
+      ['Work'],
+    );
+    // Not the keyring, and never a GitHub Enterprise token to github.com.
+    assert.ok(host.calls.exec.every(([command]) => command.endsWith('gh')));
+    assert.deepEqual(asked(host), ['Bearer plain-token']);
+  });
+
+  test('a refused Copilot CLI login asks to run copilot login', async () => {
+    const config = JSON.stringify({
+      authTokens: { 'https://github.com:Work': { token: 'old-token' } },
+      loggedInUsers: [{ host: 'https://github.com', login: 'Work' }],
+    });
+    const host = fakeHost({
+      files: { '.copilot/config.json': config },
+      platform: 'macos',
+      replies: { [COPILOT_URL]: json(401, {}) },
+    });
+    const [card] = await createCollectors(host).collectCopilot();
+    assert.equal(card.account, 'Work');
+    assert.equal(card.message, 'Run copilot login to sign in again');
   });
 });
 

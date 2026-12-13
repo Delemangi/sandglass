@@ -166,16 +166,20 @@ shows the account's email, prefixed with "Default" or the folder's `<name>`
 when there are several. Copilot shows the GitHub username, and Cursor the
 Cursor CLI's email.
 
-Copilot gets one card per GitHub account it finds: the Copilot CLI's own
-logins (`copilot login`; its accounts in `~/.copilot/config.json`, their
-tokens in Windows Credential Manager, the macOS Keychain or the Secret
-Service under `copilot-cli`), VS Code's `apps.json`, gh's hosts file and every
-account the GitHub CLI knows. A second account signed in with `copilot login`
-(or `gh auth login`) gets its own card. On Windows `copilot-usage.ps1` reads
-the CLI's tokens and asks GitHub itself, so they never leave it. The first
-account keeps the card id `copilot`, the others get `copilot-<login>`. A token
-that belongs to an account already shown is not asked again, and a refused
-one waits an hour.
+Copilot gets one card per GitHub account it finds: VS Code's `apps.json`,
+gh's hosts file, every account the GitHub CLI knows, and the Copilot CLI's
+own logins (`copilot login`). A second account signed in with `copilot login`
+(or `gh auth login`) gets its own card. The Copilot CLI lists its accounts in
+`~/.copilot/config.json` and keeps their tokens in Windows Credential
+Manager, the macOS Keychain or the Secret Service (service `copilot-cli`,
+account `https://github.com:<login>`), or in that file when there is no
+keyring, as in most WSL distributions. Those are read last, and only for
+accounts no other login showed, since a keyring may ask to allow the read.
+On Windows `copilot-usage.ps1` reads them and asks GitHub itself, so they
+never leave it. Only github.com accounts are asked. The first account keeps
+the card id `copilot`, the others get `copilot-<login>`. A token that belongs
+to an account already shown is not asked again, and a refused one waits an
+hour.
 
 The layout block's `props` can add Claude (`claude`) or Codex (`codex`)
 profiles kept elsewhere, rename cards, and hide cards or whole providers:
@@ -331,6 +335,7 @@ pauses for five minutes instead of retrying every poll.
   to 30 minutes. A refresh that reads nothing at all keeps every card.
 - Only this computer's CLI logins are read; remote Herdr spaces/machines are
   not included yet.
-- The Copilot CLI's credential store is read under the service `copilot-cli`
-  and the account `<host>:<login>`. That was checked on Windows; macOS and
-  Linux are expected to match but are untested.
+- The Copilot CLI's logins are read from `~/.copilot/config.json`;
+  `COPILOT_HOME` is not followed. On macOS, reading its Keychain item may ask
+  once to allow `security`, the first time an account is shown only by the
+  Copilot CLI.
