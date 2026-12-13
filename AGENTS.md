@@ -18,7 +18,8 @@ behavior and `mods/sandglass/README.md` for provider details.
 - `opencode-usage.js`, `antigravity-tier.js` (with `go-keyring.js`),
   `claude-desktop-usage.js` (with `desktop-login.js`), `find-profiles.js`,
   `find-wsl.js` and `run-hidden.js` run under Node 24+;
-  `antigravity-tier.ps1` and `cursor-usage.ps1` run under Windows
+  `antigravity-tier.ps1`, `copilot-usage.ps1` and `cursor-usage.ps1` run
+  under Windows
   PowerShell 5.1.
 - `mods/sandglass/package.json` marks the helpers as ES modules once the
   mod is copied out of this repo; keep it.

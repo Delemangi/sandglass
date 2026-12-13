@@ -101,18 +101,31 @@ describe('Codex', () => {
   });
 });
 
-describe('Copilot', () => {
-  const copilotBody = {
-    copilot_plan: 'individual',
-    quota_snapshots: {
-      premium_interactions: {
-        entitlement: 300,
-        percent_remaining: 50,
-        remaining: 150,
-      },
-    },
-  };
+// The tokens a test's host sent, in order.
+const asked = (host) =>
+  host.calls.fetch.map((c) => c.options.headers.Authorization);
 
+// The Copilot CLI's config.json, with its comment line, for these logins.
+const cliConfig = (logins) =>
+  `// User settings belong in settings.json.\n${JSON.stringify({
+    loggedInUsers: logins.map((login) => ({
+      host: 'https://github.com',
+      login,
+    })),
+  })}`;
+
+const copilotBody = {
+  copilot_plan: 'individual',
+  quota_snapshots: {
+    premium_interactions: {
+      entitlement: 300,
+      percent_remaining: 50,
+      remaining: 150,
+    },
+  },
+};
+
+describe('Copilot', () => {
   test('tries the next token after a rejected one', async () => {
     const host = fakeHost({
       files: {
@@ -123,18 +136,17 @@ describe('Copilot', () => {
       },
       replies: { [COPILOT_URL]: [json(401, {}), json(200, copilotBody)] },
     });
-    const result = await createCollectors(host).collectCopilot();
+    const [result] = await createCollectors(host).collectCopilot();
     assert.equal(result.status, 'ok');
-    assert.deepEqual(
-      host.calls.fetch.map((c) => c.options.headers.Authorization),
-      ['Bearer first', 'Bearer second'],
-    );
+    assert.deepEqual(asked(host), ['Bearer first', 'Bearer second']);
   });
 
-  test('the next refresh starts with the login that worked', async () => {
+  test('a refused token waits an hour; a known account is asked once', async () => {
+    const mine = { ...copilotBody, login: 'me' };
     const host = fakeHost({
       files: {
-        '.config/gh/hosts.yml': 'github.com:\n    oauth_token: second\n',
+        '.config/gh/hosts.yml':
+          'github.com:\n    oauth_token: second\n    oauth_token: third\n',
         'AppData/Local/github-copilot/apps.json': {
           'github.com:app': { oauth_token: 'first' },
         },
@@ -142,18 +154,71 @@ describe('Copilot', () => {
       replies: {
         [COPILOT_URL]: [
           json(401, {}),
-          json(200, copilotBody),
-          json(200, copilotBody),
+          json(200, mine),
+          json(200, mine),
+          json(200, mine),
+          json(200, mine),
         ],
       },
     });
     const collectors = createCollectors(host);
+    const first = await collectors.collectCopilot();
+    assert.equal(first.length, 1);
     await collectors.collectCopilot();
-    await collectors.collectCopilot();
+    assert.deepEqual(asked(host), [
+      'Bearer first',
+      'Bearer second',
+      'Bearer third',
+      'Bearer second',
+    ]);
+  });
+
+  test('one card per GitHub account, with gh accounts read too', async () => {
+    const host = fakeHost({
+      commands: {
+        gh: (args) => ({
+          code: 0,
+          stdout: args.includes('--user')
+            ? `${args.at(-1).toLowerCase()}-token\n`
+            : 'work-token\n',
+        }),
+      },
+      files: {
+        '.config/gh/hosts.yml':
+          'github.com:\n    users:\n        Work: {}\n        Home-2: {}\n    user: Work\n',
+      },
+      replies: {
+        [COPILOT_URL]: [
+          json(200, { ...copilotBody, login: 'Work' }),
+          json(200, { ...copilotBody, login: 'Home-2' }),
+        ],
+      },
+    });
+    const cards = await createCollectors(host).collectCopilot();
     assert.deepEqual(
-      host.calls.fetch.map((c) => c.options.headers.Authorization),
-      ['Bearer first', 'Bearer second', 'Bearer second'],
+      cards.map((c) => [c.id, c.account]),
+      [
+        ['copilot', 'Work'],
+        ['copilot-home-2', 'Home-2'],
+      ],
     );
+    assert.deepEqual(asked(host), ['Bearer work-token', 'Bearer home-2-token']);
+  });
+
+  test('every token waiting after a refusal still asks to sign in', async () => {
+    const host = fakeHost({
+      files: {
+        'AppData/Local/github-copilot/apps.json': {
+          'github.com:app': { oauth_token: 'old' },
+        },
+      },
+      replies: { [COPILOT_URL]: [json(401, {})] },
+    });
+    const collectors = createCollectors(host);
+    await collectors.collectCopilot();
+    const again = await collectors.collectCopilot();
+    assert.equal(again.message, 'Sign in to GitHub Copilot');
+    assert.equal(host.calls.fetch.length, 1);
   });
 
   test('falls back to gh auth token when no file has one', async () => {
@@ -161,7 +226,7 @@ describe('Copilot', () => {
       commands: { gh: { code: 0, stdout: 'gh-token\n' } },
       replies: { [COPILOT_URL]: json(200, copilotBody) },
     });
-    const result = await createCollectors(host).collectCopilot();
+    const [result] = await createCollectors(host).collectCopilot();
     assert.equal(result.status, 'ok');
     assert.equal(
       host.calls.fetch[0].options.headers.Authorization,
@@ -180,6 +245,148 @@ describe('Copilot', () => {
     });
     const result = await createCollectors(host).collectCopilot();
     assert.equal(result.message, 'No Copilot plan found');
+  });
+});
+
+describe('Copilot CLI logins', () => {
+  test("Windows: the Copilot CLI's accounts come from its helper", async () => {
+    const host = fakeHost({
+      commands: {
+        gh: { code: 0, stdout: 'gh-token\n' },
+        powershell: (args) => {
+          assert.deepEqual(args.slice(-2), [
+            'https://github.com|Work',
+            'https://github.com|gone',
+          ]);
+          return {
+            code: 0,
+            stdout: JSON.stringify({
+              accounts: [
+                {
+                  login: 'Work',
+                  status: 200,
+                  usage: { ...copilotBody, login: 'Work' },
+                },
+                { login: 'gone', status: 401, usage: null },
+              ],
+            }),
+          };
+        },
+      },
+      files: { '.copilot/config.json': cliConfig(['Me', 'Work', 'gone']) },
+      replies: { [COPILOT_URL]: json(200, { ...copilotBody, login: 'Me' }) },
+    });
+    const cards = await createCollectors(host).collectCopilot();
+    assert.deepEqual(
+      cards.map((c) => [c.id, c.account, c.status, c.message]),
+      [
+        ['copilot', 'Me', 'ok', null],
+        ['copilot-work', 'Work', 'ok', null],
+        [
+          'copilot-gone',
+          'gone',
+          'unavailable',
+          'Run copilot login to sign in again',
+        ],
+      ],
+    );
+  });
+
+  test("macOS: the Copilot CLI's Keychain logins are asked like the others", async () => {
+    const host = fakeHost({
+      commands: {
+        '/usr/bin/security': (args) => {
+          assert.deepEqual(args, [
+            'find-generic-password',
+            '-s',
+            'copilot-cli',
+            '-a',
+            'https://github.com:Work',
+            '-w',
+          ]);
+          return { code: 0, stdout: 'cli-token\n' };
+        },
+      },
+      files: { '.copilot/config.json': cliConfig(['Work']) },
+      platform: 'macos',
+      replies: { [COPILOT_URL]: json(200, { ...copilotBody, login: 'Work' }) },
+    });
+    const [card] = await createCollectors(host).collectCopilot();
+    assert.equal(card.account, 'Work');
+    assert.deepEqual(asked(host), ['Bearer cli-token']);
+  });
+
+  test('Linux: the keyring is read only for accounts nothing else showed', async () => {
+    const host = fakeHost({
+      commands: {
+        gh: { code: 0, stdout: 'gh-token\n' },
+        'secret-tool': (args) =>
+          args.at(-1) === 'https://github.com:Work:github'
+            ? { code: 0, stdout: 'cli-token\n' }
+            : { code: 1, stdout: '' },
+      },
+      files: { '.copilot/config.json': cliConfig(['Me', 'Work']) },
+      platform: 'linux',
+      replies: {
+        [COPILOT_URL]: [
+          json(200, { ...copilotBody, login: 'Me' }),
+          json(200, { ...copilotBody, login: 'Work' }),
+        ],
+      },
+    });
+    const cards = await createCollectors(host).collectCopilot();
+    assert.deepEqual(
+      cards.map((c) => c.account),
+      ['Me', 'Work'],
+    );
+    assert.deepEqual(
+      host.calls.exec
+        .filter(([command]) => command === 'secret-tool')
+        .map((call) => call.at(-1)),
+      ['https://github.com:Work', 'https://github.com:Work:github'],
+    );
+    assert.deepEqual(asked(host), ['Bearer gh-token', 'Bearer cli-token']);
+  });
+
+  test('a plain-text login (WSL without a keyring) is read from config.json', async () => {
+    const config = JSON.stringify({
+      authTokens: {
+        'https://example.ghe.com:Corp': { token: 'ghe-token' },
+        'https://github.com:Work': { token: 'plain-token' },
+      },
+      loggedInUsers: [
+        { host: 'https://github.com', login: 'Work' },
+        { host: 'https://example.ghe.com', login: 'Corp' },
+      ],
+    });
+    const host = fakeHost({
+      files: { '.copilot/config.json': `// comment\n${config}` },
+      platform: 'linux',
+      replies: { [COPILOT_URL]: json(200, { ...copilotBody, login: 'Work' }) },
+    });
+    const cards = await createCollectors(host).collectCopilot();
+    assert.deepEqual(
+      cards.map((c) => c.account),
+      ['Work'],
+    );
+    // Not the keyring, and never a GitHub Enterprise token to github.com.
+    assert.ok(host.calls.exec.every(([command]) => command.endsWith('gh')));
+    assert.deepEqual(asked(host), ['Bearer plain-token']);
+  });
+
+  test('a refused Copilot CLI login asks to run copilot login', async () => {
+    const config = JSON.stringify({
+      authTokens: { 'https://github.com:Work': { token: 'old-token' } },
+      loggedInUsers: [{ host: 'https://github.com', login: 'Work' }],
+    });
+    const host = fakeHost({
+      files: { '.copilot/config.json': config },
+      platform: 'macos',
+      replies: { [COPILOT_URL]: json(401, {}) },
+    });
+    const [card] = await createCollectors(host).collectCopilot();
+    assert.equal(card.account, 'Work');
+    assert.equal(card.message, 'Run copilot login to sign in again');
   });
 });
 
