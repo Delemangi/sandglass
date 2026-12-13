@@ -1,9 +1,10 @@
 import { isAuthError } from '../context.js';
-import { parseCopilot } from '../parse.js';
+import { parseCopilot, parseJsonReply } from '../parse.js';
 import { sha256Hex } from '../sha256.js';
 import {
   ghCommands,
   isRetryableTokenError,
+  POWERSHELL_ARGS,
   uniqueLogins,
   USER_AGENT,
 } from './shared.js';
@@ -88,6 +89,78 @@ const ghLogins = async (ctx) => {
     .map((token) => ({ source: 'gh auth token', token }));
 };
 
+// The Copilot CLI's own accounts (`copilot login`): `loggedInUsers` in its
+// config.json, which starts with a comment line. Its tokens stay in the OS
+// credential store under the service "copilot-cli" and the account
+// "<host>:<login>", or with `storeTokenPlaintext` in the same file.
+
+const CLI_SERVICE = 'copilot-cli';
+
+const cliConfig = async (ctx) => {
+  const text = await ctx.readText(ctx.inHome('.copilot/config.json'));
+  try {
+    if (!text) return null;
+    const json = text
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('//'))
+      .join('\n');
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+};
+
+const cliUsers = (config) =>
+  (Array.isArray(config?.loggedInUsers) ? config.loggedInUsers : []).filter(
+    (user) => typeof user?.login === 'string' && user.login !== '',
+  );
+
+const storeAccount = (user) =>
+  `${user.host ?? 'https://github.com'}:${user.login}`;
+
+// A token the CLI kept in its config file (`storeTokenPlaintext`).
+const plaintextToken = (config, user) => {
+  for (const key of ['copilotTokens', 'authTokens']) {
+    const value = config?.[key]?.[storeAccount(user)];
+    const token = typeof value === 'string' ? value : value?.token;
+    if (typeof token === 'string' && token !== '') return token;
+  }
+  return null;
+};
+
+// macOS Keychain or Linux Secret Service (the Copilot CLI's keyring).
+const storedToken = async (ctx, user) => {
+  const account = storeAccount(user);
+  const [command, args] =
+    ctx.platform() === 'macos'
+      ? [
+          '/usr/bin/security',
+          ['find-generic-password', '-s', CLI_SERVICE, '-a', account, '-w'],
+        ]
+      : [
+          'secret-tool',
+          ['lookup', 'service', CLI_SERVICE, 'username', account],
+        ];
+  const result = await ctx.run(command, args, { timeout: 10_000 });
+  const token = result?.code === 0 ? String(result.stdout).trim() : '';
+  return token || null;
+};
+
+// The Copilot CLI's logins, asked with the others. On Windows only the
+// plain-text ones: the credential store's tokens stay in copilot-usage.ps1
+// (cliCards).
+const cliLogins = async (ctx, config) => {
+  const tokens = await Promise.all(
+    cliUsers(config).map((user) => {
+      const plain = plaintextToken(config, user);
+      return plain || ctx.isWindows() ? plain : storedToken(ctx, user);
+    }),
+  );
+  return tokens
+    .filter(Boolean)
+    .map((token) => ({ source: 'copilot login', token }));
+};
+
 // Per collector, in memory only: which account each token belongs to and
 // when a refused token may be tried again (by the token's SHA-256), so a
 // second token of an account already shown is not asked again; the last
@@ -133,7 +206,7 @@ const askCopilot = (ctx, token) =>
 const isSkipped = (ctx, memory, { hash, shown }) => {
   const owner = memory.owners.get(hash);
   return (
-    (owner !== undefined && shown.has(owner)) ||
+    (owner !== undefined && shown.has(owner.toLowerCase())) ||
     ctx.now() < (memory.refusedUntil.get(hash) ?? 0)
   );
 };
@@ -154,15 +227,60 @@ const askLogin = async (ctx, memory, { hash, token }) => {
   }
 };
 
+// Windows: the Copilot CLI's accounts not shown yet, asked by
+// copilot-usage.ps1, which reads their tokens from Credential Manager and
+// prints only the usage.
+const cliCards = async (ctx, memory, { config, shown }) => {
+  const users = cliUsers(config).filter(
+    (user) => !shown.has(user.login.toLowerCase()),
+  );
+  if (!ctx.isWindows() || users.length === 0) return [];
+  const result = await ctx.run(
+    'powershell',
+    [
+      ...POWERSHELL_ARGS,
+      ctx.helper('copilot-usage.ps1'),
+      ...users.map(
+        (user) => `${user.host ?? 'https://github.com'}|${user.login}`,
+      ),
+    ],
+    { timeout: 40_000 },
+  );
+  const reply = result?.code === 0 ? parseJsonReply(result.stdout) : null;
+  const cards = [];
+  const accounts = Array.isArray(reply?.accounts) ? reply.accounts : [];
+  for (const entry of accounts) {
+    const login = String(entry?.login ?? '');
+    if (!login || shown.has(login.toLowerCase())) continue;
+    if (entry.usage && typeof entry.usage === 'object') {
+      const parsed = parseCopilot(entry.usage);
+      const account = parsed.account ?? login;
+      shown.add(account.toLowerCase());
+      cards.push(ctx.report(cardFor(memory, account), parsed));
+    } else if (entry.status === 401 || entry.status === 403) {
+      shown.add(login.toLowerCase());
+      cards.push(
+        ctx.unavailable(
+          { ...cardFor(memory, login), account: login },
+          'Run copilot login to sign in again',
+        ),
+      );
+    }
+  }
+  return cards;
+};
+
 // One card per GitHub account: every login found is asked, except a token
 // already known to belong to an account shown this refresh, or one refused
 // within the hour.
 const collectCopilot = async (ctx) => {
   if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
   const memory = memoryOf(ctx);
+  const config = await cliConfig(ctx);
   const logins = uniqueLogins([
     ...(await copilotFileLogins(ctx)),
     ...(await ghLogins(ctx)),
+    ...(await cliLogins(ctx, config)),
   ]);
 
   const cards = [];
@@ -174,8 +292,8 @@ const collectCopilot = async (ctx) => {
     if (isSkipped(ctx, memory, { hash, shown }) || !ctx.claim(token)) continue;
     try {
       const { account, parsed } = await askLogin(ctx, memory, { hash, token });
-      if (shown.has(account)) continue;
-      shown.add(account);
+      if (shown.has(account.toLowerCase())) continue;
+      shown.add(account.toLowerCase());
       cards.push(ctx.report(cardFor(memory, account), parsed));
     } catch (error) {
       last = error;
@@ -183,6 +301,7 @@ const collectCopilot = async (ctx) => {
     }
   }
 
+  cards.push(...(await cliCards(ctx, memory, { config, shown })));
   if (cards.length > 0) return cards;
   // Every token waits after a refusal: the card still says to sign in.
   last ??= logins.length > 0 ? memory.refusal : null;

@@ -1,6 +1,6 @@
 import { isAuthError } from '../context.js';
 import { parseCursor, parseJsonReply, prettyPlan } from '../parse.js';
-import { uniqueLogins, USER_AGENT } from './shared.js';
+import { POWERSHELL_ARGS, uniqueLogins, USER_AGENT } from './shared.js';
 
 export const provider = {
   icon: 'icons/cursor.svg',
@@ -18,7 +18,6 @@ const PLAN_URL = `${DASHBOARD}/GetPlanInfo`;
 const PLAN_TTL_MS = 6 * 60 * 60 * 1_000;
 // A lookup that gave no plan is tried again after this long.
 const PLAN_RETRY_MS = 30 * 60 * 1_000;
-const POWERSHELL_ARGS = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File'];
 
 // The Cursor CLI's names for its login in the OS secret store.
 const KEYCHAIN_SERVICE = 'cursor-access-token';

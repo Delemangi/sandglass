@@ -105,6 +105,15 @@ describe('Codex', () => {
 const asked = (host) =>
   host.calls.fetch.map((c) => c.options.headers.Authorization);
 
+// The Copilot CLI's config.json, with its comment line, for these logins.
+const cliConfig = (logins) =>
+  `// User settings belong in settings.json.\n${JSON.stringify({
+    loggedInUsers: logins.map((login) => ({
+      host: 'https://github.com',
+      login,
+    })),
+  })}`;
+
 describe('Copilot', () => {
   const copilotBody = {
     copilot_plan: 'individual',
@@ -223,6 +232,73 @@ describe('Copilot', () => {
       host.calls.fetch[0].options.headers.Authorization,
       'Bearer gh-token',
     );
+  });
+
+  test("Windows: the Copilot CLI's accounts come from its helper", async () => {
+    const host = fakeHost({
+      commands: {
+        gh: { code: 0, stdout: 'gh-token\n' },
+        powershell: (args) => {
+          assert.deepEqual(args.slice(-2), [
+            'https://github.com|Work',
+            'https://github.com|gone',
+          ]);
+          return {
+            code: 0,
+            stdout: JSON.stringify({
+              accounts: [
+                {
+                  login: 'Work',
+                  status: 200,
+                  usage: { ...copilotBody, login: 'Work' },
+                },
+                { login: 'gone', status: 401, usage: null },
+              ],
+            }),
+          };
+        },
+      },
+      files: { '.copilot/config.json': cliConfig(['Me', 'Work', 'gone']) },
+      replies: { [COPILOT_URL]: json(200, { ...copilotBody, login: 'Me' }) },
+    });
+    const cards = await createCollectors(host).collectCopilot();
+    assert.deepEqual(
+      cards.map((c) => [c.id, c.account, c.status, c.message]),
+      [
+        ['copilot', 'Me', 'ok', null],
+        ['copilot-work', 'Work', 'ok', null],
+        [
+          'copilot-gone',
+          'gone',
+          'unavailable',
+          'Run copilot login to sign in again',
+        ],
+      ],
+    );
+  });
+
+  test("macOS: the Copilot CLI's Keychain logins are asked like the others", async () => {
+    const host = fakeHost({
+      commands: {
+        '/usr/bin/security': (args) => {
+          assert.deepEqual(args, [
+            'find-generic-password',
+            '-s',
+            'copilot-cli',
+            '-a',
+            'https://github.com:Work',
+            '-w',
+          ]);
+          return { code: 0, stdout: 'cli-token\n' };
+        },
+      },
+      files: { '.copilot/config.json': cliConfig(['Work']) },
+      platform: 'macos',
+      replies: { [COPILOT_URL]: json(200, { ...copilotBody, login: 'Work' }) },
+    });
+    const [card] = await createCollectors(host).collectCopilot();
+    assert.equal(card.account, 'Work');
+    assert.deepEqual(asked(host), ['Bearer cli-token']);
   });
 
   test('no token anywhere means no card', async () => {

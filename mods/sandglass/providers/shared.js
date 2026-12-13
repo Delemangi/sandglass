@@ -2,6 +2,14 @@ import { isAuthError } from '../context.js';
 
 export const USER_AGENT = 'herdr-sandglass/1';
 
+// How a PowerShell helper is started: no profile, no policy prompt.
+export const POWERSHELL_ARGS = [
+  '-NoProfile',
+  '-ExecutionPolicy',
+  'Bypass',
+  '-File',
+];
+
 export const isRetryableTokenError = (error) =>
   isAuthError(error) || error?.status === 404;
 

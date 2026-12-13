@@ -172,10 +172,13 @@ chip, pace-marked remaining bars and reset countdowns.
   `auth.json` + `chatgpt.com/backend-api/wham/usage`; while the account holds
   usage resets, `wham/rate-limit-reset-credits` (at most hourly) for when the
   next expires.
-- Copilot: `github-copilot/apps.json`, gh hosts and `gh auth token
-[--user <each gh account>]` + `copilot_internal/user`; one card per GitHub
-  account (`copilot`, then `copilot-<login>`), each token's account and
-  refusals remembered in memory by its SHA-256.
+- Copilot: one card per GitHub account (`copilot`, then `copilot-<login>`)
+  from the Copilot CLI's `loggedInUsers` (`~/.copilot/config.json`, tokens
+  in the OS store under `copilot-cli` and `<host>:<login>`; on Windows read
+  and asked by `copilot-usage.ps1`), `github-copilot/apps.json`, gh hosts
+  and `gh auth token` for each gh account, all asking
+  `copilot_internal/user`. Each token's account and refusals are remembered
+  in memory by its SHA-256.
 - Cursor: `Cursor/auth.json` + `GetCurrentPeriodUsage`; plan from
   `GetPlanInfo`.
 - OpenCode Go: `opencode.db` credential or `auth.json` +
