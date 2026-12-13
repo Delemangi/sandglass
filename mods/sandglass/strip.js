@@ -95,6 +95,7 @@ export const stripCards = (providers, order = []) => {
     id: p.id,
     label: labelOf(p),
     name: p.name,
+    program: p.program ?? null,
     stale: Boolean(p.stale),
     tint: Boolean(p.tint),
     updatedAt: p.updatedAt ?? null,

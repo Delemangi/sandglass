@@ -26,7 +26,8 @@ chip, pace-marked remaining bars and reset countdowns.
   the cards the panel publishes with `setShared('sandglass.strip')` and polls nothing itself. It resizes its
   block to fit (`layout.resize`, at most 560 px), dropping the healthiest
   chips first. Clicking toggles the panel, or opens the dialog when the layout
-  has none.
+  has none. "Add Sandglass status bar" in the palette
+  (`sandglass.add-button`) adds it, as does **Add to layout**.
 - Under a card's limits, one muted-label line per thing the account can still
   use once a limit runs out, only when it has some (`extras`): Codex credits
   and usage resets, Claude extra usage, Cursor on-demand spending, Copilot
@@ -36,9 +37,10 @@ chip, pace-marked remaining bars and reset countdowns.
   Antigravity, Claude, Codex, Copilot, Cursor, OpenCode Go. Cards with only a
   problem to report (a login to refresh) come last.
 - Each card header: a 24 px rounded icon tile, provider name, uppercase plan
-  badge (Pro, Pro Lite, Team or Team Premium for a premium seat, Individual,
-  Free/Pro/Ultra; none for OpenCode Go, whose API does not report Go vs Go
-  Plus), and a tightest-limit chip. A dim second row names the account: the
+  badge (the plan's name: Free, Plus, Pro, Pro Lite, Max, Max 20x, Team or
+  Team Premium for a premium seat, Individual, Business, Enterprise; Free,
+  Standard, Pro or Ultra for Antigravity; none for OpenCode Go, whose API
+  does not report Go vs Go Plus), and a tightest-limit chip. A dim second row names the account: the
   Claude team (and the person, when several seats share it) or email, the
   Codex email (with its folder when there are several logins), the GitHub
   username, the Cursor CLI's email. A card without a reading shows its problem
@@ -58,8 +60,10 @@ chip, pace-marked remaining bars and reset countdowns.
 - Polls every 5 minutes while the window is visible; Antigravity’s CLI runs
   every 10 minutes and its tier and credits lookup every 30 minutes; Cursor's
   plan lookup runs every 6 hours.
-- Copilot and Cursor try the login source that worked last time first, so a
-  stale token is not sent on every refresh. OpenCode stops at a 429 or 5xx.
+- Cursor tries the login source that worked last time first, so a stale
+  token is not sent on every refresh. Copilot skips a token known to belong
+  to an account already shown, and one refused within the hour. OpenCode
+  stops at a 429 or 5xx.
 - The refresh button reads every provider immediately, but still respects
   rate-limit pauses.
 - Clicking a card opens the provider's usage page in the browser (Claude,
@@ -98,12 +102,14 @@ chip, pace-marked remaining bars and reset countdowns.
   is omitted; an expired login stays visible with a sign-in notice.
 - WSL (`wsl.js`, Windows only, unless `props.wsl` is false): `find-wsl.js`
   lists the homes of running distributions (`wsl.exe --list --running`, never
-  starting one; Docker's and Podman's skipped), kept for a minute. Each home
-  gets its own provider context: files through `//wsl.localhost`, programs
+  starting one; Docker's and Podman's skipped), asked fresh every refresh; a
+  PC with no distribution is believed for an hour. Each `/home/<user>` gets
+  its own provider context: files through `//wsl.localhost`, programs
   through `wsl.exe -d <distro> --cd <dir> --exec bash -lc` with the Windows
   folders taken off `PATH`, platform Linux, and Node helpers run on Windows
   with `--home`. Every provider is asked there; its cards get
-  `-wsl-<distro>` ids, a "WSL" account prefix and `wsl`, and one whose
+  `-wsl-<distro>` ids (`-wsl-<distro>-<user>` when a distribution has several
+  homes), a "WSL" account prefix and `wsl`, and one whose
   account (or, without one, readings) matches a Windows card is dropped.
   Props folders inside a distribution are read only by its context.
 - A provider that fails or is missing from a refresh keeps its last reading,
@@ -115,43 +121,48 @@ chip, pace-marked remaining bars and reset countdowns.
 
 ## Built from
 
-- A personal `main-panels` layout: a 300 px `sandglass` block (min 250, max 420) as the last child of `work-body`, after the Files/Changes panel. It can
+- A personal layout: a 300 px `sandglass` block (min 250, max 420) as the last child of `work-body`, after the Files/Changes panel. It can
   also be opened with `mod.open`, as a dialog, or as a pane.
 - `mods/sandglass/`: `main.js` (view and polling), `cards.js` (the
   panel's cards and compact list), `actions.js` (layout changes, palette
   commands, opening usage pages), `state.js` (merging, staleness,
   ordering, run-out estimate), `strip.js` (the status-bar chips' cards,
-  values, names and fit), `providers/` (one file per CLI; `index.js` runs them),
+  values, names and fit), `providers/` (one file per CLI; `index.js` runs them, `profiles.js` finds
+  Claude and Codex profile folders, `shared.js` holds what they share),
   `context.js` (machine access, 429 cooldowns), `parse.js` (pure response
   parsers), `format.js` (countdowns and stamps), `layout.js` (names the mod's
   block, or adds it to a layout without one), `opencode-usage.js` (Node
   SQLite helper), `find-profiles.js` (lists `~/.claude-*` profiles),
   `antigravity-tier.ps1` (Windows Credential Manager and Code Assist tier),
   `cursor-usage.ps1` (Windows: the Cursor CLI's encrypted login, its usage
-  and plan name), `antigravity-tier.js` (macOS Keychain/Linux Secret Service
+  and plan name), `copilot-usage.ps1` (Windows: the Copilot CLI's logins in
+  Credential Manager and their usage), `antigravity-tier.js` (macOS Keychain/Linux Secret Service
   and Code Assist tier, with `go-keyring.js` decoding the Keychain value),
   `run-hidden.js` (Windows: runs `agy` with its auto-updater off and a time
   limit), `widgets.js` (level colors, provider icons and the strip's
   chips), `claude-desktop-usage.js` (the Claude desktop app's encrypted
   login and its usage, with `desktop-login.js` picking the token),
-  `sha256.js` (names macOS Claude profiles' Keychain items), `wsl.js` (WSL
+  `sha256.js` (names macOS Claude profiles' Keychain items, and hashes tokens
+  so a login is used once a refresh and Copilot can remember them), `wsl.js` (WSL
   paths, `wsl.exe` arguments, WSL cards), `find-wsl.js` (Node: running
   distributions' homes), `launch.js` (ctrl-click commands), `focus.js` (focus
   dimming), `drag.js` (card dragging), `prefs.js` (the settings page's
   choices and the card order, in a shared value), `options.js` (how those
   choices meet the props), `settings-page.js` (the settings dialog),
-  `mod.json`, `refresh.svg`, `sandglass.svg` (the empty strip's icon),
+  `mod.json`, `package.json` (marks the Node helpers as ES modules),
+  `refresh.svg`, `sandglass.svg` (the empty strip's icon),
   `codex.svg` (Herdr's Codex icon without its white tile).
-- Herdr: `View`, `div`/`h_flex`/`v_flex`, `theme()`, `window()`,
+- Herdr: `View`, `div`/`h_flex`/`v_flex`, `theme()`, `window()`, `appHome`,
+  `home`, `settings`,
   `cx.timer.every`, `cx.spawn`, `checking()`, `knownAgents()`, `layout()`,
   `layouts()`, `shared`/`setShared`, `nextCommand`, `props()`, `openOverlay`, `closeOverlay`,
   `focused()`, `terminals()`,
   `run` (`layout.set`, `layout.clone`, `layout.switch`, `layout.hide`,
-  `layout.toggle`, `layout.resize`, `tab.new`), `readTextFile`, `exec` (also to open
+  `layout.toggle`, `layout.resize`, `tab.new`, `mod.open`), `readTextFile`, `exec` (also to open
   usage pages), `fetch`.
 - Claude Code: one card per profile (`~/.claude`, `~/.claude-*` folders found
   by `find-profiles.js`, and `props.claude` folders), each with its own
-  `.credentials.json` (or the macOS Keychain for the default) +
+  `.credentials.json` (or its macOS Keychain item) +
   `/api/oauth/usage`, and its `.claude.json` cache as an expired-token
   fallback. Account row: `props` label, team name, email for a personal plan,
   "Personal", or folder; shared teams add the person's name.
@@ -161,7 +172,8 @@ chip, pace-marked remaining bars and reset countdowns.
   `Local State`; macOS: the "Claude Safe Storage" Keychain item) and asks
   `/api/oauth/usage`, and `/api/oauth/profile` for the account's name.
 - Settings: the layout block's `props` (`claude`, `codex`, `hide`, `wsl`,
-  `focus`, `launch`); see the mod README. The settings page (gear in the
+  `focus`, `launch`), and the strip block's (`button`, `show`); see the mod
+  README. The settings page (gear in the
   header, palette "Sandglass settings", `sandglass.settings`) sets focus
   dimming, the strip's weekly numbers, WSL and hidden cards where the props
   are silent; props win, and hidden cards add up. A change that needs new
@@ -179,11 +191,13 @@ chip, pace-marked remaining bars and reset countdowns.
   and `gh auth token` for each gh account, all asking
   `copilot_internal/user`. Each token's account and refusals are remembered
   in memory by its SHA-256.
-- Cursor: `Cursor/auth.json` + `GetCurrentPeriodUsage`; plan from
+- Cursor: one card, from `Cursor/auth.json` or `~/.cursor/auth.json`, else the
+  Cursor CLI's login (Windows: `auth.dpapi` via `cursor-usage.ps1`; macOS:
+  Keychain; Linux: Secret Service) + `GetCurrentPeriodUsage`; plan from
   `GetPlanInfo`.
-- OpenCode Go: `opencode.db` credential or `auth.json` +
+- OpenCode Go: one card, from the `opencode.db` credential or `auth.json` +
   `inference/go/v1/usage`.
-- Antigravity: `agy -p /usage --output-format json`; tier and Google AI
+- Antigravity: one card, from `agy -p /usage --output-format json`; tier and Google AI
   credits from `loadCodeAssist`. A logged-out `agy` ("authentication required" on stderr)
   shows "Run agy to sign in".
 

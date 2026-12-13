@@ -61,6 +61,7 @@ import { soonestRunOut, stripChip } from './widgets.js';
 const CACHE_KEY = 'sandglass.cache.v1';
 const POLL_MS = 5 * 60 * 1_000;
 const SLOW_EVERY_MS = 10 * 60 * 1_000;
+const SLOW_SLACK_MS = 30 * 1_000;
 const COMPACT_WIDTH = 260;
 const HIDE_ICON = 'mods/workspace-chrome/panel-right.svg';
 const CLOSE_ICON = 'mods/workspace-chrome/x.svg';
@@ -479,8 +480,13 @@ export default class AgentUsage extends View {
     cx.notify();
 
     cx.spawn(async (later) => {
+      // Timed from when a slow refresh starts, with a little slack for the
+      // poll timer, so every second 5-minute poll is a slow one.
+      const started = Date.now();
       const slow =
-        manual || this.slowAt === 0 || Date.now() - this.slowAt > SLOW_EVERY_MS;
+        manual ||
+        this.slowAt === 0 ||
+        started - this.slowAt > SLOW_EVERY_MS - SLOW_SLACK_MS;
       // Providers that read nothing; handled once every provider answered.
       const empty = [];
       try {
@@ -509,7 +515,7 @@ export default class AgentUsage extends View {
           slow,
         });
         const now = Date.now();
-        if (slow) this.slowAt = now;
+        if (slow) this.slowAt = started;
         // A program missing on Windows takes its Windows cards; its WSL
         // cards go stale like any other unread card.
         this.providers = this.providers.filter(

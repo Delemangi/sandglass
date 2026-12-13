@@ -168,6 +168,9 @@ const memoryOf = (ctx) => {
       owners: new Map(),
       primary: null,
       refusal: null,
+      // Copilot CLI logins Credential Manager's token was refused for, by
+      // login: not asked again within the hour.
+      refusedLogins: new Map(),
       refusedUntil: new Map(),
     });
   }
@@ -231,18 +234,28 @@ const signInAgain = (ctx, memory, login) =>
 // Windows: copilot-usage.ps1 reads these accounts' tokens from Credential
 // Manager and asks for their usage itself, printing only the usage.
 const credentialManagerCards = async (ctx, memory, { shown, users }) => {
-  if (users.length === 0) return [];
+  const cards = [];
+  const asked = [];
+  for (const user of users) {
+    const login = user.login.toLowerCase();
+    if (ctx.now() < (memory.refusedLogins.get(login) ?? 0)) {
+      shown.add(login);
+      cards.push(signInAgain(ctx, memory, user.login));
+    } else {
+      asked.push(user);
+    }
+  }
+  if (asked.length === 0) return cards;
   const result = await ctx.run(
     'powershell',
     [
       ...POWERSHELL_ARGS,
       ctx.helper('copilot-usage.ps1'),
-      ...users.map((user) => `${GITHUB}|${user.login}`),
+      ...asked.map((user) => `${GITHUB}|${user.login}`),
     ],
     { timeout: 40_000 },
   );
   const reply = result?.code === 0 ? parseJsonReply(result.stdout) : null;
-  const cards = [];
   const accounts = Array.isArray(reply?.accounts) ? reply.accounts : [];
   for (const entry of accounts) {
     const login = String(entry?.login ?? '');
@@ -254,6 +267,7 @@ const credentialManagerCards = async (ctx, memory, { shown, users }) => {
       cards.push(ctx.report(cardFor(memory, account), parsed));
     } else if (entry.status === 401 || entry.status === 403) {
       shown.add(login.toLowerCase());
+      memory.refusedLogins.set(login.toLowerCase(), ctx.now() + REFUSED_MS);
       cards.push(signInAgain(ctx, memory, login));
     }
   }

@@ -282,7 +282,7 @@ const unavailableNotice = (provider, view) => {
     .text_size(10.5)
     .text_color(t.ansi3)
     .tooltip(
-      provider.id === 'cursor'
+      provider.program === 'cursor'
         ? 'Sign in to Cursor, or run `agent login` if the CLI is installed.'
         : (provider.message ?? 'Usage unavailable'),
     )

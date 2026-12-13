@@ -4,13 +4,16 @@ A right-side panel that shows how much of each agent plan is left: Claude Code,
 Codex, GitHub Copilot, Cursor, OpenCode Go and Antigravity. Percentages are
 **remaining**, with each limit's reset countdown and a pace mark showing where
 an even burn would be. A limit used fast enough to run out well before its
-reset has its name in amber with a dotted underline; hovering it says when
+reset has its name in amber with a dashed underline; hovering it says when
 ("Runs out in 2h 10m at this pace", from how much was used since the window
 began; not in the first tenth of a window, or under 5% used). A limit of a day
 or longer that resets within its last 15% with at least 40% left has its name
 in teal instead: hovering it says how much will go unused. A limit at 0% shows
 when it is back by the clock in place of its bar ("Back 22:40", "Back Sat
-09:05", "Back Dec 11"). Cards are sorted by provider, then account; each has an
+09:05", "Back Dec 11"). Limits are green above 45% left, amber down to 20%
+and red at 20% or below. Cards are sorted by provider, then account (or in
+the order you drag them into), with cards that only report a problem last;
+each has an
 icon tile, the provider's name, a plan badge, the tightest-limit chip and a dim
 second row naming the account, then one row per limit.
 
@@ -55,37 +58,52 @@ existing `panel` block, so it stays on the far right):
 }
 ```
 
-The hide button in the panel's header hides it. The right end of the status
-bar holds one chip per card: its icon and lowest limit left ("15%", colored
-like the cards). When a provider has several cards, each chip adds a short
-name ("Red", "Pro", "Desktop") from its account row or plan, and an amber dot
-marks a card with a limit that runs out early. A card that only says what is
-wrong, such as an expired login, shows an amber "!" instead of a number, and
-a chip whose reading is over 20 minutes old is dimmed. Hovering a chip shows
-the account, which limit its number comes from, and every limit with its
-reset (or the card's message); clicking the strip shows or hides the panel, and it stays when the panel is hidden. It sizes itself to its chips (at
-most 560 px), dropping the healthiest when there is no room. **Add to layout**
-places it too, and "Add Sandglass status bar" in the palette adds it while the
-panel (or its dialog) is shown; on Herdr's own layouts it makes the personal
-copy first. The strip sits beside Herdr's status bar (`workspace-status`),
-which Herdr's own layouts dropped in 0.1.19: on those, and copies of them,
-the dialog says there is no status bar instead. To show each card's lowest
-weekly or monthly limit instead, skipping shorter ones (the lowest limit for
-cards without one), turn on "Weekly numbers on the status bar" on the
-settings page, or set the strip block's props to
-`{ "button": true, "show": "weekly" }` (or `"lowest"`), which wins over the
-page. "Toggle Sandglass" in the
-command palette (`ctrl-shift-p`) shows or hides the panel, as does
-`ctrl-shift-u` (`cmd-shift-u` on macOS) when the install script or Herdr's
-agent added it (the repo's `keys.json`). To bind it yourself, add
+### Showing and hiding the panel
+
+The hide button in the panel's header hides it. "Toggle Sandglass" in the
+command palette (`ctrl-shift-p`) shows or hides it, as does `ctrl-shift-u`
+(`cmd-shift-u` on macOS) when the install script or Herdr's agent added it
+(the repo's `keys.json`; the script offers it only when your `keys.json`
+exists and the key is free). To bind it yourself, add
 `"ctrl-shift-u": { "command": "layout.toggle", "args": { "id": "sandglass" } }`
-to `global` in `~/.config/herdr-app/keys.json`. The
-mod gives its block that id the first time it runs. "Sandglass" in the palette
-opens it as a dialog instead, and `pane.split { "direction": "right", "mod":
-"sandglass" }` opens it as a pane. Clicking a card opens that provider's usage
-page in the browser (all but Antigravity, which has none). Ctrl-clicking a
-card (cmd-click on macOS) opens a new tab in the focused terminal's folder
-running that card's agent, as Herdr's new-tab menu knows it. Another login
+to `global` in `~/.config/herdr-app/keys.json`. The mod gives its block that
+id the first time it runs. "Sandglass" in the palette opens it as a dialog
+instead, and `pane.split { "direction": "right", "mod": "sandglass" }` opens
+it as a pane.
+
+### Status bar
+
+The right end of the status bar holds one chip per card: its icon and
+lowest limit left ("15%", colored like the cards). When a provider has
+several cards, each chip adds a short name ("Red", "Pro", "Desktop") from its
+account row or plan, and an amber dot marks a card with a limit that runs out
+early. A card that only says what is wrong, such as an expired login, shows
+an amber "!" instead of a number, and a chip whose reading is over 20 minutes
+old is dimmed. Hovering a chip shows the account, which limit its number
+comes from, and every limit with its reset (or the card's message). Clicking
+the strip shows or hides the panel; the strip stays when the panel is
+hidden. It sizes itself to its chips (at most 560 px), dropping the
+healthiest when there is no room.
+
+**Add to layout** places it too, and "Add Sandglass status bar" in the
+palette adds it while the panel (or its dialog) is shown; on Herdr's own
+layouts it makes the personal copy first. The strip sits beside Herdr's
+status bar (`workspace-status`), which Herdr's own layouts dropped in 0.1.19:
+on those, and copies of them, the dialog says there is no status bar
+instead.
+
+To show each card's lowest weekly or monthly limit instead, skipping shorter
+ones (the lowest limit for cards without one), turn on "Weekly numbers on the
+status bar" on the settings page, or set the strip block's props to
+`{ "button": true, "show": "weekly" }` (or `"lowest"`), which wins over the
+page.
+
+### Cards
+
+Clicking a card opens that provider's usage page in the browser (all but
+Antigravity, which has none). Ctrl-clicking a card (cmd-click on macOS) opens
+a new tab in the focused terminal's folder running that card's agent, as
+Herdr's new-tab menu knows it (not for the desktop app's card). Another login
 folder starts the CLI with it (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) on macOS,
 Linux and in WSL; on Windows it needs its command in the block's props, which
 can also replace any card's command (`{cwd}` becomes the folder):
@@ -103,22 +121,18 @@ the status-bar strip. New cards go after by name, and cards that need
 attention stay last. "Reset card order" on the settings page, or "Reset
 Sandglass card order" in the palette, puts them back in name order.
 
+Below 260 px wide the panel switches to a compact list, one row per card:
+icon, provider name, account and its lowest limit left.
+
+### Focus dimming
+
 Focus dimming, off by default, keeps the card of the agent in the focused
 terminal lit and dims the others (all of them when the focused terminal runs
 no agent). Turn it on or off on the settings page or with "Toggle Sandglass
 focus dimming" in the palette, or fix it with `"focus": true` or `false` in
-the block's props.
-
-### Settings page
-
-The gear in the panel's header, or "Sandglass settings" in the palette,
-opens the settings page: focus dimming, weekly numbers on the status bar,
-reading WSL (on Windows), hiding providers or single cards, and resetting
-the card order. Its choices are kept for every copy of the panel. A setting
-the layout's props fix shows as set there and can't be changed on the page;
-cards the props hide stay hidden. Login folders, card labels and ctrl-click
-commands are set only in the props (below). A status-bar block's own `show`
-prop wins over the weekly switch, which then shows as set in the layout.
+the block's props. The desktop app's card always dims, as no terminal runs
+it, and while focus is on something other than a terminal the last choice
+stays.
 
 Several logins of one CLI are told apart by the terminal label
 `sandglass.profile=<folder>` (a launcher script for a second login can set it
@@ -137,9 +151,35 @@ lit:
 }
 ```
 
-The panel switches to a compact icon-and-percentage list below 260 px.
+### Settings page
+
+The gear in the panel's header, or "Sandglass settings" in the palette,
+opens the settings page: focus dimming, weekly numbers on the status bar,
+reading WSL (on Windows), hiding providers or single cards, and resetting
+the card order. Its choices are kept for every copy of the panel. A setting
+the layout's props fix shows as set there and can't be changed on the page;
+cards the props hide stay hidden. Login folders, card labels and ctrl-click
+commands are set only in the props (below). A status-bar block's own `show`
+prop wins over the weekly switch, which then shows as set in the layout.
 
 ## Profiles and settings
+
+How many cards each provider can have, and where the extra ones come from:
+
+<!-- prettier-ignore -->
+| Provider | Cards | More than one from | Card ids |
+|---|---|---|---|
+| Claude Code | one per profile | `~/.claude-<name>` folders and `claude` in the props | `claude`, `claude-<name>` |
+| Claude desktop app | one, when no profile shows its account | | `claude-desktop` |
+| Codex | one per profile | `~/.codex-<name>` folders and `codex` in the props | `codex`, `codex-<name>` |
+| GitHub Copilot | one per GitHub account | `copilot login`, `gh auth login`, VS Code | `copilot`, `copilot-<login>` |
+| Cursor | one | | `cursor` |
+| OpenCode Go | one | | `opencode-go` |
+| Antigravity | one | | `antigravity` |
+
+On Windows each running WSL distribution adds its own cards for every
+provider, with ids ending in `-wsl-<distro>` (see [WSL](#wsl)). The same
+login is shown once.
 
 Every Claude Code profile on the machine gets its own card: `~/.claude` and any
 `~/.claude-<name>` folder with a login (the usual `CLAUDE_CONFIG_DIR` setup).
@@ -175,8 +215,9 @@ Manager, the macOS Keychain or the Secret Service (service `copilot-cli`,
 account `https://github.com:<login>`), or in that file when there is no
 keyring, as in most WSL distributions. Those are read last, and only for
 accounts no other login showed, since a keyring may ask to allow the read.
-On Windows `copilot-usage.ps1` reads them and asks GitHub itself, so they
-never leave it. Only github.com accounts are asked. The first account keeps
+On Windows `copilot-usage.ps1` reads the ones in Credential Manager and asks
+GitHub itself, so they never leave it. Only github.com accounts are asked. A
+Copilot CLI login GitHub refuses says "Run copilot login to sign in again". The first account keeps
 the card id `copilot`, the others get `copilot-<login>`. A token that belongs
 to an account already shown is not asked again, and a refused one waits an
 hour.
@@ -197,8 +238,10 @@ profiles kept elsewhere, rename cards, and hide cards or whole providers:
 }
 ```
 
-`"wsl": false` stops reading WSL (see below). `hide` takes a card id (`claude`, `claude-2`, `claude-desktop`, `codex`, `opencode-go`, ...) or a
-provider (`claude`, `copilot`, `cursor`, `opencode`, `antigravity`). The panel
+`"wsl": false` stops reading WSL (see below). `hide` takes a card id from
+the table above (`claude-2`, `claude-desktop`, `copilot-<login>`,
+`codex-wsl-ubuntu`, ...) or a whole provider (`claude`, `codex`, `copilot`,
+`cursor`, `opencode`, `antigravity`). The panel
 opened as a dialog has no props of its own; it uses the docked panel's.
 
 ## WSL
@@ -221,9 +264,12 @@ marked stale, for up to 30 minutes, like any provider that wasn't read.
 Folders in the props (`"claude": [{ "dir":
 "//wsl.localhost/Ubuntu/home/me/.claude-work" }]`) are read the same way, only
 while their distribution runs. `"wsl": false` in the props turns WSL off.
-Cursor's and Antigravity's logins are found only when their CLI keeps them in
-a file there, as it does without a secret store; Copilot's when `gh` or
-Copilot keeps its token in a file.
+Antigravity's login is found only when `agy` keeps it in a file there, as it
+does without a secret store. Cursor's and Copilot's are found in their
+files, or in the distribution's Secret Service (`secret-tool`) when it runs
+one. Only homes under `/home` are read; a distribution with several users
+gets cards ending in `-wsl-<distro>-<user>`. Listing the distributions needs
+Node.js on Windows.
 
 ## Where the numbers come from
 
@@ -231,7 +277,7 @@ Copilot keeps its token in a file.
 | Provider | Login read | Usage request |
 |---|---|---|
 | Claude Code | `.credentials.json` in `~/.claude`, each `~/.claude-*` profile and folders from the settings; on macOS the Keychain (`Claude Code-credentials`, or with `-<first 8 hex of the folder's SHA-256>` for other profiles); cached `.claude.json` | `GET https://api.anthropic.com/api/oauth/usage` |
-| Claude desktop app | `config.json` in `%APPDATA%Claude` or `~/Library/Application Support/Claude`, decrypted with the key in `Local State` (DPAPI) or the "Claude Safe Storage" Keychain item | `GET https://api.anthropic.com/api/oauth/usage`, and `/api/oauth/profile` for the account's name |
+| Claude desktop app | `config.json` in `%APPDATA%\Claude` or `~/Library/Application Support/Claude`, decrypted with the key in `Local State` (DPAPI) or the "Claude Safe Storage" Keychain item | `GET https://api.anthropic.com/api/oauth/usage`, and `/api/oauth/profile` for the account's name |
 | Codex | `auth.json` in `~/.codex`, each `~/.codex-*` profile and folders from the settings | `GET https://chatgpt.com/backend-api/wham/usage` |
 | GitHub Copilot | the Copilot CLI's logins (`~/.copilot/config.json` + the OS credential store, `copilot-cli`), `github-copilot/apps.json` (`%LOCALAPPDATA%`, `~/Library/Application Support`, `~/.config`), `gh` hosts, and `gh auth token` for each gh account | `GET https://api.github.com/copilot_internal/user` |
 | Cursor | `Cursor/auth.json` (`%APPDATA%`, `~/Library/Application Support`, `~/.config`) or `~/.cursor/auth.json`; otherwise the Cursor CLI's own login: `%APPDATA%\Cursor\auth.dpapi` (Windows, via a PowerShell helper), the Keychain (macOS), or the Secret Service (Linux, when `auth.json` says the login moved there) | `POST https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage`, and `GetPlanInfo` for the plan |
@@ -240,36 +286,50 @@ Copilot keeps its token in a file.
 
 ## Platforms
 
-- **Windows**: all providers; Antigravity tier via Credential Manager and the
-  bundled PowerShell helper. `agy` runs through a Node helper that turns off
+- **Windows**: all providers; Antigravity tier and the Copilot CLI's logins
+  via Credential Manager, and the Cursor CLI's login, through the bundled
+  PowerShell helpers, which need `curl.exe` (part of Windows 10 1803 and
+  later). `agy` runs through a Node helper that turns off
   its auto-updater for those runs (`AGY_CLI_DISABLE_AUTO_UPDATE`): the
   updater's background process opens a terminal window. `agy` you start
   yourself still updates. Without Node, `agy` runs directly and that window
-  can still flash about every 15 minutes.
-- **macOS**: Claude via Keychain; Antigravity tier via Keychain and the bundled
-  Node helper; Copilot uses its Application Support files; Cursor its
-  Application Support file or the Cursor CLI's Keychain item.
+  can still flash about every 10 minutes.
+- **macOS**: Claude via Keychain; Antigravity tier via Keychain (or its token
+  file) and the bundled Node helper; Copilot its Application Support files, `gh` and the Copilot
+  CLI's Keychain items; Cursor its Application Support file or the Cursor
+  CLI's Keychain item.
 - **Linux**: Claude from its credentials file; Antigravity tier via Secret
-  Service or its token file and the Node helper; Cursor from its file or,
+  Service or its token file and the Node helper; Copilot from its files,
+  `gh` and the Copilot CLI's Secret Service items; Cursor from its file or,
   when the Cursor CLI moved its login there, the Secret Service
   (`secret-tool`).
 - `agy`, `node` and `gh` are looked up on `PATH` with common install-path
-  fallbacks. OpenCode Go and the non-Windows Antigravity tier need Node.js.
+  fallbacks.
+- Node.js 24 or newer is needed for OpenCode Go, the Claude desktop app's
+  card, the non-Windows Antigravity tier, finding `~/.claude-<name>` and
+  `~/.codex-<name>` profiles (without it only `-2` to `-9` and the props'
+  folders are read), reading WSL (Node on Windows lists the distributions),
+  and on Windows the **Refresh** link of a Claude profile other than
+  `~/.claude`.
 
 The mod never refreshes or rewrites a login. If a token has expired, it says
-so; run the matching CLI once (`claude`, `codex`, `opencode`, `agy`, or
-`agent login` for Cursor) and the
-next refresh picks up the new login. An expired Claude Code login has a
+so; run the matching CLI once (`claude`, `codex`, `opencode`, `agy`,
+`copilot login` or `gh auth login` for Copilot, or `agent login` for Cursor)
+and the next refresh picks up the new login. An expired Claude Code login has a
 **Refresh** link: it runs Claude Code once for that profile (`claude -p` with
 a one-line prompt on Haiku, no session kept, without user settings or MCP
 servers), which renews the login itself; the card then reads usage again.
 That request counts toward the seat's usage, and it runs only when clicked.
-It keeps the last good reading and marks it stale instead of showing zero
-after a network failure.
+Until then, a Claude card whose token expired (or was refused) shows the
+usage Claude Code itself last cached in the profile's `.claude.json`, if
+that is under 2 hours old, noted "Cached by Claude Code". After a network
+failure every card keeps its last good reading, marked stale, instead of
+showing zero.
 
 OpenCode Go needs Node.js (the same runtime OpenCode itself uses) with the
-built-in `node:sqlite` module; newer Node releases enable it by default. If the
-database cannot be opened, the helper falls back to OpenCode's `auth.json`.
+built-in `node:sqlite` module; newer Node releases enable it by default. The
+helper reads the key from OpenCode's database (or `$OPENCODE_DB`) and its
+`auth.json`, so either one is enough.
 Antigravity needs `agy`; the mod checks `PATH` and common install folders.
 Providers whose CLI Herdr does not find installed (the same check as its agent
 menu: `claude`, `codex`, `copilot`, `agent` for Cursor, `opencode`, `agy`)
@@ -279,8 +339,8 @@ distribution every provider is asked. Providers
 with no local login are left out; one whose login has expired stays visible
 with a sign-in message.
 
-Usage is refreshed every 5 minutes while the window is visible; Antigravity's
-CLI is asked every 10 minutes. Click the refresh icon in the panel header to
+Usage is refreshed every 5 minutes while the window is visible (never while
+it is hidden); Antigravity's CLI is asked every 10 minutes. Click the refresh icon in the panel header to
 read all of them now. A card shows a spinner while its provider is being read
 and updates as soon as that provider answers. A provider that answers 429
 pauses for five minutes instead of retrying every poll.
@@ -295,11 +355,12 @@ pauses for five minutes instead of retrying every poll.
   limit; grey text at the bottom of a card is about the whole account.
 - Copilot reports `premium_interactions`, with the request count left
   ("212 of 300 left") under its bar; unlimited chat/completion lanes are
-  hidden. A negative remaining count is shown there as "Over quota", unless
+  hidden. A negative remaining count is shown there as "Over quota by N", unless
   those requests are billed as extra usage.
 - Cursor shows the included-usage percentage over its real billing cycle,
   plus the Auto and API windows when they have been used, and the included
-  dollars left ("$12.50 of $20.00 left") under the Included bar. Its plan badge comes from
+  dollars left ("$12.50 of $20.00 left") under the Included bar. Its plan
+  badge comes from
   `GetPlanInfo` on the same API with the same login, only after the usage
   answered. Only the plan's name is kept, per login and account, for 6 hours
   (30 minutes when Cursor gave none). If its local token has expired, sign in
@@ -319,8 +380,9 @@ pauses for five minutes instead of retrying every poll.
   to Claude's own apps.
 - OpenCode Go shows its rolling 5-hour, weekly and monthly meters.
 - Antigravity shows the Gemini and Claude/GPT groups separately. Its plan tier
-  (Free, Pro or Ultra) comes from the Antigravity login in Windows Credential
-  Manager, the macOS Keychain, or the Linux Secret Service/token file; the
+  (Free, Standard, Pro or Ultra) comes from the Antigravity login in Windows
+  Credential Manager, the macOS Keychain or the Linux Secret Service, or its
+  token file (`~/.gemini/antigravity-cli/antigravity-oauth-token`); the
   bundled helpers ask Code Assist's `loadCodeAssist` and print only the tier
   label and the Google AI credit amount, looked up every 30 minutes. The
   non-Windows helper needs Node.js; without it, usage still renders without a

@@ -17,7 +17,7 @@ export const providerIcon = (provider, size, t) => {
     return div().size(size).flex_none().rounded(3).bg(t.raised);
   }
   if (!provider.tint) return image(provider.icon).w(size).h(size).flex_none();
-  const color = provider.id === 'copilot' ? t.ansi5 : t.foreground;
+  const color = provider.program === 'copilot' ? t.ansi5 : t.foreground;
   return svg(provider.icon).size(size).flex_none().text_color(color);
 };
 

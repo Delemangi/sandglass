@@ -2,7 +2,9 @@
 
 A native right-side [Herdr](https://herdr.dev) panel that shows how much of each
 coding-agent plan is left for Claude Code (and the Claude desktop app), Codex,
-GitHub Copilot, Cursor, OpenCode Go and Antigravity.
+GitHub Copilot, Cursor, OpenCode Go and Antigravity. Every Claude Code and
+Codex profile and every GitHub account gets its own card, and on Windows so
+do the logins inside running WSL distributions.
 
 ![The panel in Herdr](preview.png)
 
@@ -19,7 +21,7 @@ herdr-app check "$HOME/.config/herdr-app/mods/sandglass"
 
 The script then offers to bind `ctrl-shift-u` (`cmd-shift-u` on macOS) to show
 and hide the panel, if that key is free; `--keys` adds it without asking and
-`--no-keys` skips it. Editing `keys.json` stops Herdr from adding its own new
+`--no-keys` skips it; without a terminal to ask in, it skips it too. Editing `keys.json` stops Herdr from adding its own new
 default shortcuts to it, which is why it asks.
 
 Herdr docks a new mod only on a personal layout. On its own layouts (such as
@@ -42,8 +44,10 @@ each number comes from, platform support and caveats.
   login, Linux Secret Service).
 - **Calls** each provider's own usage endpoint with that login, and for
   Antigravity and Cursor the same provider's plan lookup.
-- **Runs** `agy`, `gh`, `node`, and when needed PowerShell (Windows),
-  `security` (macOS) or `secret-tool` (Linux).
+- **Runs** `agy`, `gh`, `node`, and when needed PowerShell and `wsl.exe`
+  (Windows), `security` (macOS) or `secret-tool` (Linux). `claude` runs only
+  when you click a card's **Refresh** link, a card's agent only when you
+  ctrl-click it, and the system's browser opener when you click a card.
 
 Tokens are never written, rendered, logged or refreshed by the mod, and go
 only to the provider they belong to.
@@ -52,13 +56,15 @@ only to the provider they belong to.
 
 ```sh
 npm ci
-npm run validate  # syntax check, ESLint (eslint-config-imperium), tests
-npm run format    # ESLint with --fix
+npm run validate  # syntax check, ESLint (eslint-config-imperium), Prettier on Markdown, tests
+npm run format    # ESLint --fix and Prettier on Markdown
+npm test          # the tests only
 ```
 
 - `mods/sandglass/`: the mod, as installed. No runtime dependencies.
 - `test/`: Node tests for the parsers, state and collectors.
-- `scripts/`: the syntax check and the installer.
+- `scripts/`: the syntax check (`check.js`), the installer (`install.js`)
+  and its `keys.json` merge (`keys.js`).
 - `RECIPE.md`: the brief Herdr's agent builds the mod from.
 - `keys.json`: `ctrl-shift-u` toggles the panel; Herdr's agent merges it into
   the user's keys.

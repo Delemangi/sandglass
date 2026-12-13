@@ -8,8 +8,8 @@ behavior and `mods/sandglass/README.md` for provider details.
 - `main.js` and every module it imports (`actions.js`, `cards.js`,
   `widgets.js`, `state.js`, `strip.js`, `providers/`, `context.js`,
   `parse.js`, `format.js`, `layout.js`, `wsl.js`, `launch.js`, `focus.js`,
-  `options.js`,
-  `drag.js`, `prefs.js`, `settings-page.js`) run in Herdr's QuickJS runtime,
+  `options.js`, `drag.js`, `prefs.js`, `settings-page.js`, `sha256.js`) run
+  in Herdr's QuickJS runtime,
   not Node. There is no `Temporal`, `Intl`,
   `AbortSignal`, `structuredClone` or `node:*` module there. `toSorted`,
   `replaceAll`, `Object.groupBy`, `fetch` and `localStorage` are available.
@@ -36,16 +36,15 @@ behavior and `mods/sandglass/README.md` for provider details.
 - Never start a stopped WSL distribution: read only the ones `find-wsl.js`
   lists as running.
 - Keep `parse.js`, `state.js`, `strip.js`, `format.js`, `context.js`,
-  `providers/`, `layout.js`, `wsl.js`, `launch.js`, `focus.js`, `options.js`
-  and `drag.js`
-  free of Herdr imports so the Node tests in
+  `providers/`, `layout.js`, `wsl.js`, `launch.js`, `focus.js`, `options.js`,
+  `drag.js` and `sha256.js` free of Herdr imports so the Node tests in
   `test/` can load them. Machine access goes through the `host` object passed
   to `createCollectors`.
 
 ## Checks
 
 ```sh
-npm run validate                # syntax check, ESLint, tests
+npm run validate                # syntax check, ESLint, Prettier on Markdown, tests
 herdr-app check mods/sandglass  # loads the mod in Herdr
 ```
 
@@ -56,4 +55,9 @@ herdr-app check mods/sandglass  # loads the mod in Herdr
 Add `mods/sandglass/providers/<name>.js` exporting `provider` (id, name, icon,
 the Herdr `programs.json` key as `program`, and `usageUrl` if it has a usage
 page) and `collect(ctx)`, which returns a report, an `unavailable` notice, or
-null for no card. Then list it in `providers/index.js` and add tests.
+null for no card (or an array of them, one per account). Set `tint: true`
+when its icon should take the theme's text color. Then list it in
+`providers/index.js` (in `SLOW`, and in `SLOW_PROVIDERS` in `state.js`, if
+it is asked only every 10 minutes), add its name to the palette words in
+`mod.json`, the provider lists in both READMEs and `RECIPE.md`, and add
+tests.
