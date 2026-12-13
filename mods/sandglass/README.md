@@ -141,6 +141,23 @@ The panel switches to a compact icon-and-percentage list below 260 px.
 
 ## Profiles and settings
 
+How many cards each provider can have, and where the extra ones come from:
+
+<!-- prettier-ignore -->
+| Provider | Cards | More than one from | Card ids |
+|---|---|---|---|
+| Claude Code | one per profile | `~/.claude-<name>` folders and `claude` in the props | `claude`, `claude-<name>` |
+| Claude desktop app | one, when no profile shows its account | | `claude-desktop` |
+| Codex | one per profile | `~/.codex-<name>` folders and `codex` in the props | `codex`, `codex-<name>` |
+| GitHub Copilot | one per GitHub account | `copilot login`, `gh auth login`, VS Code | `copilot`, `copilot-<login>` |
+| Cursor | one | | `cursor` |
+| OpenCode Go | one | | `opencode-go` |
+| Antigravity | one | | `antigravity` |
+
+On Windows each running WSL distribution adds its own cards for every
+provider, with ids ending in `-wsl-<distro>` (see [WSL](#wsl)). The same
+login is shown once.
+
 Every Claude Code profile on the machine gets its own card: `~/.claude` and any
 `~/.claude-<name>` folder with a login (the usual `CLAUDE_CONFIG_DIR` setup).
 Each card is titled "Claude"; its second row names the account: the settings'
@@ -197,8 +214,10 @@ profiles kept elsewhere, rename cards, and hide cards or whole providers:
 }
 ```
 
-`"wsl": false` stops reading WSL (see below). `hide` takes a card id (`claude`, `claude-2`, `claude-desktop`, `codex`, `opencode-go`, ...) or a
-provider (`claude`, `copilot`, `cursor`, `opencode`, `antigravity`). The panel
+`"wsl": false` stops reading WSL (see below). `hide` takes a card id from
+the table above (`claude-2`, `claude-desktop`, `copilot-<login>`,
+`codex-wsl-ubuntu`, ...) or a whole provider (`claude`, `codex`, `copilot`,
+`cursor`, `opencode`, `antigravity`). The panel
 opened as a dialog has no props of its own; it uses the docked panel's.
 
 ## WSL
@@ -222,8 +241,9 @@ Folders in the props (`"claude": [{ "dir":
 "//wsl.localhost/Ubuntu/home/me/.claude-work" }]`) are read the same way, only
 while their distribution runs. `"wsl": false` in the props turns WSL off.
 Cursor's and Antigravity's logins are found only when their CLI keeps them in
-a file there, as it does without a secret store; Copilot's when `gh` or
-Copilot keeps its token in a file.
+a file there, as it does without a secret store. Copilot's are found in
+`gh`'s and the Copilot CLI's files, or in the distribution's Secret Service
+when it runs one.
 
 ## Where the numbers come from
 
@@ -240,25 +260,28 @@ Copilot keeps its token in a file.
 
 ## Platforms
 
-- **Windows**: all providers; Antigravity tier via Credential Manager and the
-  bundled PowerShell helper. `agy` runs through a Node helper that turns off
+- **Windows**: all providers; Antigravity tier and the Copilot CLI's logins
+  via Credential Manager and the bundled PowerShell helpers. `agy` runs through a Node helper that turns off
   its auto-updater for those runs (`AGY_CLI_DISABLE_AUTO_UPDATE`): the
   updater's background process opens a terminal window. `agy` you start
   yourself still updates. Without Node, `agy` runs directly and that window
   can still flash about every 15 minutes.
 - **macOS**: Claude via Keychain; Antigravity tier via Keychain and the bundled
-  Node helper; Copilot uses its Application Support files; Cursor its
-  Application Support file or the Cursor CLI's Keychain item.
+  Node helper; Copilot its Application Support files, `gh` and the Copilot
+  CLI's Keychain items; Cursor its Application Support file or the Cursor
+  CLI's Keychain item.
 - **Linux**: Claude from its credentials file; Antigravity tier via Secret
-  Service or its token file and the Node helper; Cursor from its file or,
+  Service or its token file and the Node helper; Copilot from its files,
+  `gh` and the Copilot CLI's Secret Service items; Cursor from its file or,
   when the Cursor CLI moved its login there, the Secret Service
   (`secret-tool`).
 - `agy`, `node` and `gh` are looked up on `PATH` with common install-path
   fallbacks. OpenCode Go and the non-Windows Antigravity tier need Node.js.
 
 The mod never refreshes or rewrites a login. If a token has expired, it says
-so; run the matching CLI once (`claude`, `codex`, `opencode`, `agy`, or
-`agent login` for Cursor) and the
+so; run the matching CLI once (`claude`, `codex`, `opencode`, `agy`,
+`copilot login` or `gh auth login` for Copilot, or `agent login` for Cursor)
+and the
 next refresh picks up the new login. An expired Claude Code login has a
 **Refresh** link: it runs Claude Code once for that profile (`claude -p` with
 a one-line prompt on Haiku, no session kept, without user settings or MCP

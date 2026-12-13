@@ -151,7 +151,7 @@ chip, pace-marked remaining bars and reset countdowns.
   usage pages), `fetch`.
 - Claude Code: one card per profile (`~/.claude`, `~/.claude-*` folders found
   by `find-profiles.js`, and `props.claude` folders), each with its own
-  `.credentials.json` (or the macOS Keychain for the default) +
+  `.credentials.json` (or its macOS Keychain item) +
   `/api/oauth/usage`, and its `.claude.json` cache as an expired-token
   fallback. Account row: `props` label, team name, email for a personal plan,
   "Personal", or folder; shared teams add the person's name.
@@ -179,11 +179,13 @@ chip, pace-marked remaining bars and reset countdowns.
   and `gh auth token` for each gh account, all asking
   `copilot_internal/user`. Each token's account and refusals are remembered
   in memory by its SHA-256.
-- Cursor: `Cursor/auth.json` + `GetCurrentPeriodUsage`; plan from
+- Cursor: one card, from `Cursor/auth.json` or `~/.cursor/auth.json`, else the
+  Cursor CLI's login (Windows: `auth.dpapi` via `cursor-usage.ps1`; macOS:
+  Keychain; Linux: Secret Service) + `GetCurrentPeriodUsage`; plan from
   `GetPlanInfo`.
-- OpenCode Go: `opencode.db` credential or `auth.json` +
+- OpenCode Go: one card, from the `opencode.db` credential or `auth.json` +
   `inference/go/v1/usage`.
-- Antigravity: `agy -p /usage --output-format json`; tier and Google AI
+- Antigravity: one card, from `agy -p /usage --output-format json`; tier and Google AI
   credits from `loadCodeAssist`. A logged-out `agy` ("authentication required" on stderr)
   shows "Run agy to sign in".
 

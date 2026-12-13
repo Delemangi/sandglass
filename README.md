@@ -2,7 +2,9 @@
 
 A native right-side [Herdr](https://herdr.dev) panel that shows how much of each
 coding-agent plan is left for Claude Code (and the Claude desktop app), Codex,
-GitHub Copilot, Cursor, OpenCode Go and Antigravity.
+GitHub Copilot, Cursor, OpenCode Go and Antigravity. Every Claude Code and
+Codex profile and every GitHub account gets its own card, and on Windows so
+do the logins inside running WSL distributions.
 
 ![The panel in Herdr](preview.png)
 
