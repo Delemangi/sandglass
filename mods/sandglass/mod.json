@@ -13,7 +13,7 @@
       "title": "Sandglass",
       "command": "mod.open",
       "args": { "name": "sandglass" },
-      "words": "agent usage quota limits remaining claude codex copilot opencode antigravity"
+      "words": "agent usage quota limits remaining claude codex copilot cursor opencode antigravity"
     },
     {
       "title": "Add Sandglass status bar",

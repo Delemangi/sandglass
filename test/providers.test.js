@@ -374,6 +374,34 @@ describe('Copilot CLI logins', () => {
     assert.deepEqual(asked(host), ['Bearer plain-token']);
   });
 
+  test('Windows: a refused Credential Manager login waits an hour', async () => {
+    let runs = 0;
+    const host = fakeHost({
+      commands: {
+        powershell: () => {
+          runs += 1;
+          return {
+            code: 0,
+            stdout: JSON.stringify({
+              accounts: [{ login: 'Work', status: 401, usage: null }],
+            }),
+          };
+        },
+      },
+      files: { '.copilot/config.json': cliConfig(['Work']) },
+    });
+    const collectors = createCollectors(host);
+    const first = await collectors.collectCopilot();
+    const second = await collectors.collectCopilot();
+    assert.equal(runs, 1);
+    for (const [card] of [first, second]) {
+      assert.equal(card.message, 'Run copilot login to sign in again');
+    }
+    host.advance(60 * 60 * 1_000 + 1);
+    await collectors.collectCopilot();
+    assert.equal(runs, 2);
+  });
+
   test('a refused Copilot CLI login asks to run copilot login', async () => {
     const config = JSON.stringify({
       authTokens: { 'https://github.com:Work': { token: 'old-token' } },
