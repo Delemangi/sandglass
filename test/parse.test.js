@@ -140,6 +140,10 @@ test('Codex windows, additional limits and reset credits', () => {
       ['spark · 5-hour', 90],
     ],
   );
+  assert.deepEqual(
+    parsed.windows.map((w) => Boolean(w.scoped)),
+    [false, true],
+  );
 });
 
 test('Codex 5-hour and weekly slots use the window length', () => {

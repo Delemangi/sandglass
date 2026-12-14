@@ -425,6 +425,7 @@ export const parseCodex = (body, { resets = null } = {}) => {
       id,
       label: prefix ? `${prefix} · ${base}` : base,
       resetsAt: raw.reset_at,
+      scoped: Boolean(prefix),
       short: prefix ? `${prefix} ${CODEX_SHORT[base] ?? base}` : null,
       used,
     });
