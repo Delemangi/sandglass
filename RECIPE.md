@@ -17,7 +17,8 @@ chip, pace-marked remaining bars and reset countdowns.
 - A status-bar strip (a `sandglass-button` block with `props: {button: true}`
   beside `workspace-status`, sharing a new row): one chip per card, its icon
   and lowest limit left (or lowest of a week or longer, with
-  `show: "weekly"`), colored by level; a short name when the provider has
+  `show: "weekly"`, leaving out a model's own weekly limit beside the
+  account's), colored by level; a short name when the provider has
   several cards (`chipLabel`), and an amber dot when a limit runs out before
   its reset at its pace (`runsOutIn`); hover names the limit the number comes
   from (`chipWindow`) and lists every limit and reset. A card that only says

@@ -71,19 +71,29 @@ test('Claude limits array becomes remaining windows', () => {
   );
   assert.equal(parsed.windows[0].durationSec, 18_000);
   assert.equal(parsed.windows[1].durationSec, 604_800);
+  assert.deepEqual(
+    parsed.windows.map((w) => Boolean(w.scoped)),
+    [false, false, true],
+  );
 });
 
 test('Claude legacy fields still parse', () => {
   const parsed = parseClaude({
     five_hour: { resets_at: '2026-11-30T00:00:00Z', utilization: 10 },
     seven_day: { resets_at: '2026-12-04T00:00:00Z', utilization: 30 },
+    seven_day_opus: { resets_at: '2026-12-04T00:00:00Z', utilization: 50 },
   });
   assert.deepEqual(
     parsed.windows.map((w) => [w.label, Math.round(w.remaining)]),
     [
       ['5-hour', 90],
       ['Weekly', 70],
+      ['Weekly · Opus', 50],
     ],
+  );
+  assert.deepEqual(
+    parsed.windows.map((w) => Boolean(w.scoped)),
+    [false, false, true],
   );
 });
 
@@ -129,6 +139,10 @@ test('Codex windows, additional limits and reset credits', () => {
       ['Weekly', 51],
       ['spark · 5-hour', 90],
     ],
+  );
+  assert.deepEqual(
+    parsed.windows.map((w) => Boolean(w.scoped)),
+    [false, true],
   );
 });
 
