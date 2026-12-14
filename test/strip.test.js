@@ -56,6 +56,7 @@ test('stripCards keeps cards with readings, in panel order', () => {
     'label',
     'remaining',
     'resetsAt',
+    'scoped',
   ]);
 });
 
@@ -83,6 +84,20 @@ test('chipFor shows the lowest, or the lowest of a week or longer', () => {
   assert.equal(chipWindow(reset, 'lowest', NOW), null);
   const broken = chipCard('b', [lim('Weekly', null), lim('5-hour', 40)]);
   assert.equal(chipFor(broken, 'lowest', NOW)?.value, 40);
+});
+
+test("chipFor's weekly number skips one model's limit beside the account's", () => {
+  const desktop = chipCard('claude-desktop', [
+    lim('Weekly', 46, 604_800),
+    { ...lim('Weekly · Fable', 0, 604_800), scoped: true },
+  ]);
+  assert.equal(chipFor(desktop, 'weekly', NOW)?.value, 46);
+  assert.equal(chipFor(desktop, 'lowest', NOW)?.value, 0);
+  const only = chipCard('c', [
+    lim('5-hour', 50, 18_000),
+    { ...lim('Weekly · Opus', 10, 604_800), scoped: true },
+  ]);
+  assert.equal(chipFor(only, 'weekly', NOW)?.value, 10);
 });
 
 test('fitChips drops the healthiest chips first', () => {

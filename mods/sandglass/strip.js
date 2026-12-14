@@ -104,6 +104,7 @@ export const stripCards = (providers, order = []) => {
       label: w.label,
       remaining: w.remaining,
       resetsAt: w.resetsAt ?? null,
+      scoped: Boolean(w.scoped),
     })),
   }));
 };
@@ -116,11 +117,16 @@ const LONG = /month|week|\bwk\b/iu;
 const isLong = (w) => w.durationSec >= WEEK_SEC || LONG.test(w.label);
 
 // The limit a chip shows: the card's lowest, or with `show: 'weekly'` its
-// lowest of a week or longer (the lowest of any when it has none). Null when
-// every limit has reset.
+// lowest of a week or longer (the lowest of any when it has none), leaving
+// out one model's weekly limit when the account's own is there: a used-up
+// Fable limit still leaves the other models. Null when every limit has
+// reset.
 export const chipWindow = (card, show, now) => {
   const live = liveWindows(card, now);
-  const long = show === 'weekly' ? live.filter((w) => isLong(w)) : [];
+  if (show !== 'weekly') return lowestWindow(live);
+  const long = live.filter((w) => isLong(w));
+  const whole = long.filter((w) => !w.scoped);
+  if (whole.length > 0) return lowestWindow(whole);
   return lowestWindow(long.length > 0 ? long : live);
 };
 

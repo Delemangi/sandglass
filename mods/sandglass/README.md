@@ -93,7 +93,8 @@ on those, and copies of them, the dialog says there is no status bar
 instead.
 
 To show each card's lowest weekly or monthly limit instead, skipping shorter
-ones (the lowest limit for cards without one), turn on "Weekly numbers on the
+ones (the lowest limit for cards without one) and one model's weekly limit
+when the account's own weekly limit is there, turn on "Weekly numbers on the
 status bar" on the settings page, or set the strip block's props to
 `{ "button": true, "show": "weekly" }` (or `"lowest"`), which wins over the
 page.

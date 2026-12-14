@@ -80,6 +80,7 @@ const makeWindow = ({
   note = null,
   remaining,
   resetsAt,
+  scoped = false,
   short = null,
   used,
 }) => {
@@ -99,6 +100,8 @@ const makeWindow = ({
     note,
     remaining: left,
     resetsAt: epochMs(resetsAt),
+    // A limit on one model or surface, inside the account's own.
+    ...(scoped && { scoped: true }),
     short,
   };
 };
@@ -113,6 +116,7 @@ const claudeLabel = (kind, scope) => {
       return {
         durationSec: WEEK,
         label: scope ? `Weekly · ${scope}` : 'Weekly (scoped)',
+        scoped: true,
         short: scope ? `Wk · ${scope}` : null,
       };
     default:
@@ -124,16 +128,16 @@ const claudeLabel = (kind, scope) => {
 };
 
 const CLAUDE_LEGACY = [
-  ['five_hour', '5-hour', 5 * HOUR],
-  ['seven_day', 'Weekly', WEEK],
-  ['seven_day_opus', 'Weekly · Opus', WEEK],
-  ['seven_day_sonnet', 'Weekly · Sonnet', WEEK],
+  ['five_hour', '5-hour', 5 * HOUR, false],
+  ['seven_day', 'Weekly', WEEK, false],
+  ['seven_day_opus', 'Weekly · Opus', WEEK, true],
+  ['seven_day_sonnet', 'Weekly · Sonnet', WEEK, true],
 ];
 
 // Older responses had no limits array, only these flat fields.
 const claudeLegacyWindows = (body) => {
   const windows = [];
-  for (const [key, label, durationSec] of CLAUDE_LEGACY) {
+  for (const [key, label, durationSec, scoped] of CLAUDE_LEGACY) {
     const raw = body?.[key];
     if (typeof raw?.utilization !== 'number') continue;
     const window = makeWindow({
@@ -141,6 +145,7 @@ const claudeLegacyWindows = (body) => {
       id: `claude:${key}`,
       label,
       resetsAt: raw.resets_at,
+      scoped,
       used: raw.utilization,
     });
     if (window) windows.push(window);
