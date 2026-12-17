@@ -357,7 +357,9 @@ pauses for five minutes instead of retrying every poll.
 - Copilot reports `premium_interactions`, with the request count left
   ("212 of 300 left") under its bar; unlimited chat/completion lanes are
   hidden. A negative remaining count is shown there as "Over quota by N", unless
-  those requests are billed as extra usage.
+  those requests are billed as extra usage. With no bar, the card says
+  "Unlimited" only when every lane is unlimited, "Subscription ended" when
+  GitHub reports the subscription ended, and "No usage data" otherwise.
 - Cursor shows the included-usage percentage over its real billing cycle,
   plus the Auto and API windows when they have been used, and the included
   dollars left ("$12.50 of $20.00 left") under the Included bar. Its plan

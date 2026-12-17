@@ -505,6 +505,18 @@ const copilotCredits = (snapshots) => {
     : null;
 };
 
+// The note at the bottom of a card with no bars: an ended subscription or
+// all-unlimited lanes; otherwise GitHub sent no quotas at all.
+const copilotNote = (body, snapshots) => {
+  if (body?.access_type_sku === 'subscription_ended') {
+    return 'Subscription ended';
+  }
+  const quotas = Object.values(snapshots).filter(Boolean);
+  return quotas.length > 0 && quotas.every((quota) => quota.unlimited === true)
+    ? 'Unlimited'
+    : 'No usage data';
+};
+
 export const parseCopilot = (body) => {
   const windows = [];
   const snapshots = body?.quota_snapshots ?? {};
@@ -526,7 +538,7 @@ export const parseCopilot = (body) => {
   return {
     account: isText(body?.login) ? body.login : null,
     extras: lines(copilotCredits(snapshots)),
-    note: windows.length > 0 ? null : 'Unlimited',
+    note: windows.length > 0 ? null : copilotNote(body, snapshots),
     plan: prettyPlan(body?.copilot_plan),
     windows,
   };

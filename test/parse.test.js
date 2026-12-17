@@ -203,6 +203,23 @@ test('Copilot keeps premium requests and skips unlimited lanes', () => {
   assert.equal(parsed.windows[0].remaining, 0);
 });
 
+test("Copilot's note tells unlimited lanes from an ended subscription", () => {
+  const unlimited = { entitlement: 0, remaining: 0, unlimited: true };
+  assert.equal(
+    parseCopilot({ quota_snapshots: { chat: unlimited } }).note,
+    'Unlimited',
+  );
+  assert.equal(
+    parseCopilot({
+      access_type_sku: 'subscription_ended',
+      copilot_plan: 'individual',
+      quota_snapshots: null,
+    }).note,
+    'Subscription ended',
+  );
+  assert.equal(parseCopilot({ quota_snapshots: null }).note, 'No usage data');
+});
+
 test('Copilot falls back to remaining over entitlement', () => {
   const parsed = parseCopilot({
     quota_snapshots: {
