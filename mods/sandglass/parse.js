@@ -584,15 +584,25 @@ const cursorCycle = (body) => {
 
 const dollars = (cents) => `$${(cents / 100).toFixed(2)}`;
 
-// The included usage left in dollars, under its bar; Cursor counts it in
-// cents.
-const cursorLeft = (usage) => {
+// The included usage spent in dollars, at API prices, as its own line: Auto
+// models count toward a bigger allowance, so it can differ from the Included
+// bar. Cursor counts it in cents.
+const CURSOR_SPEND_TIP =
+  'Included usage at API prices. Auto models have a bigger allowance, so this can differ from the Included bar.';
+
+const cursorSpend = (usage) => {
   if (isMissing(usage?.limit) || isMissing(usage?.remaining)) return null;
   const limit = Number(usage.limit);
   const remaining = Number(usage.remaining);
-  return Number.isFinite(limit) && Number.isFinite(remaining) && limit > 0
-    ? `${dollars(Math.max(0, remaining))} of ${dollars(limit)} left`
-    : null;
+  if (!Number.isFinite(limit) || !Number.isFinite(remaining) || limit <= 0) {
+    return null;
+  }
+  const spent = Math.min(limit, Math.max(0, limit - remaining));
+  return credit(
+    'Spent',
+    `${dollars(spent)} of ${dollars(limit)}`,
+    CURSOR_SPEND_TIP,
+  );
 };
 
 const cursorPlan = (body) =>
@@ -635,14 +645,13 @@ export const parseCursor = (body) => {
   const windows = [];
   const durationSec = cursorCycle(body);
   const resetsAt = body?.billingCycleEnd ?? body?.billing_cycle_end;
-  const add = ({ id, label, note = null, used }) => {
+  const add = ({ id, label, used }) => {
     const n = Number(used);
     if (!Number.isFinite(n)) return;
     const window = makeWindow({
       durationSec,
       id: `cursor:${id}`,
       label,
-      note,
       resetsAt,
       short: label,
       used: n,
@@ -653,7 +662,6 @@ export const parseCursor = (body) => {
   add({
     id: 'total',
     label: 'Included',
-    note: cursorLeft(usage),
     used: usage.totalPercentUsed ?? usage.total_percent_used,
   });
   const auto = Number(usage.autoPercentUsed ?? usage.auto_percent_used);
@@ -666,7 +674,7 @@ export const parseCursor = (body) => {
   }
 
   return {
-    extras: lines(cursorCredits(body)),
+    extras: lines(cursorSpend(usage), cursorCredits(body)),
     note: null,
     plan: cursorPlan(body),
     windows,

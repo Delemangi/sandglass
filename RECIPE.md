@@ -33,7 +33,8 @@ chip, pace-marked remaining bars and reset countdowns.
   use once a limit runs out, only when it has some (`extras`): Codex credits
   and usage resets, Claude extra usage, Cursor on-demand spending, Copilot
   premium requests billed beyond the plan, Antigravity Google AI credits.
-  Copilot's requests left and Cursor's dollars left sit under their bars.
+  Cursor's included usage at API prices ("Spent: $0.29 of $20.00") is one
+  too, first. Copilot's requests left sit under its bar.
 - A scrollable stack of cards, sorted by provider name, then account:
   Antigravity, Claude, Codex, Copilot, Cursor, OpenCode Go. Cards with only a
   problem to report (a login to refresh) come last.
