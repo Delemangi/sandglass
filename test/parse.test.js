@@ -256,7 +256,7 @@ test('Cursor plan usage becomes Included, Auto and API windows', () => {
   assert.equal(parsed.windows[0].resetsAt, 1_796_161_175_000);
 });
 
-test('Cursor shows its API spend on its own line and paces over its real cycle', () => {
+test('Cursor shows its spend on its own line and paces over its real cycle', () => {
   const parsed = parseCursor({
     billingCycleEnd: '1798281902000',
     billingCycleStart: '1795689902000',
@@ -266,12 +266,12 @@ test('Cursor shows its API spend on its own line and paces over its real cycle',
   assert.equal(parsed.windows[0].note, null);
   assert.deepEqual(
     parsed.extras.map((row) => [row.label, row.value]),
-    [['API spend', '$0.29 of $20.00']],
+    [['Spent', '$0.29 of $20.00']],
   );
   assert.equal(parsed.windows[0].durationSec, 30 * 24 * 60 * 60);
 });
 
-test('Cursor leaves the API spend out without a limit', () => {
+test('Cursor leaves its spend out without a limit', () => {
   const parsed = parseCursor({
     planUsage: { remaining: 0, totalPercentUsed: 10 },
   });

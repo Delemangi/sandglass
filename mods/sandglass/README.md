@@ -352,7 +352,7 @@ pauses for five minutes instead of retrying every poll.
   use once a limit runs out, and only when it has some: Codex's purchased
   credits and usage resets, Claude's extra usage, Cursor's on-demand
   spending, Copilot's premium requests billed beyond the plan, or
-  Antigravity's Google AI credits. Cursor's API spend is one of these lines
+  Antigravity's Google AI credits. Cursor's spend is one of these lines
   too. Grey text under a bar belongs to that limit; grey text at the bottom
   of a card is about the whole account.
 - Copilot reports `premium_interactions`, with the request count left
@@ -363,7 +363,7 @@ pauses for five minutes instead of retrying every poll.
   GitHub reports the subscription ended, and "No usage data" otherwise.
 - Cursor shows the included-usage percentage over its real billing cycle,
   plus the Auto and API windows when they have been used. Its included usage
-  at API prices is a line of its own ("API spend: $0.29 of $20.00"): Auto
+  at API prices is a line of its own ("Spent: $0.29 of $20.00"): Auto
   models have a bigger allowance, so it can differ from the Included bar. Its
   plan badge comes from `GetPlanInfo` on the same API with the same login,
   only after the usage answered. Only the plan's name is kept, per login and account, for 6 hours

@@ -599,7 +599,7 @@ const cursorSpend = (usage) => {
   }
   const spent = Math.min(limit, Math.max(0, limit - remaining));
   return credit(
-    'API spend',
+    'Spent',
     `${dollars(spent)} of ${dollars(limit)}`,
     CURSOR_SPEND_TIP,
   );
