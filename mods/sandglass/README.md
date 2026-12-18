@@ -352,8 +352,9 @@ pauses for five minutes instead of retrying every poll.
   use once a limit runs out, and only when it has some: Codex's purchased
   credits and usage resets, Claude's extra usage, Cursor's on-demand
   spending, Copilot's premium requests billed beyond the plan, or
-  Antigravity's Google AI credits. Grey text under a bar belongs to that
-  limit; grey text at the bottom of a card is about the whole account.
+  Antigravity's Google AI credits. Cursor's API spend is one of these lines
+  too. Grey text under a bar belongs to that limit; grey text at the bottom
+  of a card is about the whole account.
 - Copilot reports `premium_interactions`, with the request count left
   ("212 of 300 left") under its bar; unlimited chat/completion lanes are
   hidden. A negative remaining count is shown there as "Over quota by N", unless
@@ -361,11 +362,11 @@ pauses for five minutes instead of retrying every poll.
   "Unlimited" only when every lane is unlimited, "Subscription ended" when
   GitHub reports the subscription ended, and "No usage data" otherwise.
 - Cursor shows the included-usage percentage over its real billing cycle,
-  plus the Auto and API windows when they have been used, and the included
-  dollars left ("$12.50 of $20.00 left") under the Included bar. Its plan
-  badge comes from
-  `GetPlanInfo` on the same API with the same login, only after the usage
-  answered. Only the plan's name is kept, per login and account, for 6 hours
+  plus the Auto and API windows when they have been used. Its included usage
+  at API prices is a line of its own ("API spend: $0.29 of $20.00"): Auto
+  models have a bigger allowance, so it can differ from the Included bar. Its
+  plan badge comes from `GetPlanInfo` on the same API with the same login,
+  only after the usage answered. Only the plan's name is kept, per login and account, for 6 hours
   (30 minutes when Cursor gave none). If its local token has expired, sign in
   to Cursor (or run `agent login` if the CLI is installed); the panel shows
   "Sign in to Cursor" until then.
