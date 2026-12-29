@@ -35,10 +35,10 @@ export const NO_TERMINAL = 'no terminal';
 // What the focused terminal runs: `{ program, profile }`, null when it runs
 // no agent, and NO_TERMINAL when the focus is on no terminal (pressing a
 // card focuses the panel), so the last answer can stand.
-export const focusedAgent = (focus, terminals) => {
+export const focusedAgent = (focus, terminals = []) => {
   const id = focus?.shown ?? focus?.terminal;
   if (!id) return NO_TERMINAL;
-  const term = (terminals ?? []).find((t) => t.address === id);
+  const term = terminals.find((t) => t.address === id);
   if (!term?.program?.agent) return null;
   const label = term.labels?.[PROFILE_LABEL];
   return {
