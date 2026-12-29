@@ -29,9 +29,9 @@ export const wantsLaunch = (event) =>
 
 // The agent's own command: from the props, or Herdr's. Herdr's is used for
 // a WSL card even when the CLI isn't installed on Windows.
-const agentArgv = (provider, { agents, table }) => {
+const agentArgv = (provider, { agents = [], table }) => {
   if (isArgv(table[provider.program])) return table[provider.program];
-  const agent = (agents ?? []).find((a) => a.key === provider.program);
+  const agent = agents.find((a) => a.key === provider.program);
   if (!isArgv(agent?.run)) return null;
   return provider.wsl || agent.installed ? agent.run : null;
 };
