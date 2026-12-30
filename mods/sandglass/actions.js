@@ -166,7 +166,7 @@ export const listenForCommands = (cx, overlay, view) => {
       // The settings page changed what is read: the docked panel (or, with
       // none, the dialog) reads again, once.
       case 'refresh':
-        if (!overlay || dockedId() === null) view.refresh(later, true);
+        if (!overlay || dockedId() === null) view.refreshChanged(later);
         break;
       case 'reset-order':
         setPrefs({ order: [] });

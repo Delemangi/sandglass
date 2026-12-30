@@ -146,7 +146,9 @@ const windowRow = (w, { barWidth, now, t }) => {
   const passed = Boolean(w.resetsAt) && w.resetsAt <= now;
   const left = passed ? 0 : w.remaining;
   const color = passed ? t.dim : levelColor(left, t);
-  const details = windowDetails(w, left, now);
+  const details = passed
+    ? `${w.label}: ${resetTooltip(w, passed)}`
+    : windowDetails(w, left, now);
   // An empty limit shows when it is back in place of its bar.
   const empty = Boolean(w.resetsAt) && !passed && left <= 0;
   const slot = { hint: details, left, now, t, w, width: barWidth };
@@ -278,6 +280,9 @@ const renewNotice = (provider, { renew, renewing, t }) => {
     );
 };
 
+// What a refused Cursor login says; see cursor.js.
+const CURSOR_SIGN_IN = 'Sign in to Cursor';
+
 // One amber line under the card's name when it has no reading to show.
 const unavailableNotice = (provider, view) => {
   if (provider.renew && view.renew) return renewNotice(provider, view);
@@ -288,7 +293,7 @@ const unavailableNotice = (provider, view) => {
     .text_size(10.5)
     .text_color(t.ansi3)
     .tooltip(
-      provider.program === 'cursor'
+      provider.message === CURSOR_SIGN_IN
         ? 'Sign in to Cursor, or run `agent login` if the CLI is installed.'
         : (provider.message ?? 'Usage unavailable'),
     )

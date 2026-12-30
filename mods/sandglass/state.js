@@ -197,7 +197,7 @@ const sortKey = (provider) =>
 
 // Cards that only say what is wrong (a login to refresh) go after the ones
 // with readings.
-const needsAttention = (provider) =>
+export const needsAttention = (provider) =>
   provider.status === 'unavailable' && !provider.stale ? 1 : 0;
 
 // Plain code-point order: Herdr's QuickJS runtime has no Intl.

@@ -1,4 +1,4 @@
-import { createContext } from '../context.js';
+import { createContext, forRefresh } from '../context.js';
 import { parseJsonReply } from '../parse.js';
 import {
   isDuplicate,
@@ -65,16 +65,14 @@ const wslHost = (host, { distro, home }) => ({
 });
 
 export const createCollectors = (host) => {
-  // Logins used in the current refresh, shared by every context (see claim).
-  const logins = { seen: null };
-  const ctx = createContext(host, logins);
+  const ctx = createContext(host);
   // One context per WSL home, kept across refreshes for its cooldowns and
   // remembered answers.
   const wslContexts = new Map();
   const wslContext = (place) => {
     const known = wslContexts.get(place.key);
     if (known) return known;
-    const made = createContext(wslHost(host, place), logins);
+    const made = createContext(wslHost(host, place));
     made.wsl = { distro: place.distro, home: place.home, host: ctx };
     wslContexts.set(place.key, made);
     return made;
@@ -101,10 +99,12 @@ export const createCollectors = (host) => {
 
   // A provider's cards inside each running distribution, without the
   // logins Windows already showed.
-  const collectWsl = async ({ collect }, places, windowsCards) => {
+  const collectWsl = async ({ collect }, { places, seen, windowsCards }) => {
     const lists = await Promise.all(
       places.map(async (place) => {
-        const cards = [await settle(() => collect(wslContext(place)))].flat();
+        const cards = [
+          await settle(() => collect(forRefresh(wslContext(place), seen))),
+        ].flat();
         return cards
           .filter((card) => card && !isDuplicate(card, windowsCards))
           .map((card) => wslCard(card, place));
@@ -127,7 +127,8 @@ export const createCollectors = (host) => {
       retryRefused = false,
       slow = true,
     } = {}) => {
-      logins.seen = new Set();
+      const seen = new Set();
+      const own = forRefresh(ctx, seen);
       if (retryRefused) {
         for (const c of [ctx, ...wslContexts.values()]) c.resumeStores();
       }
@@ -153,9 +154,13 @@ export const createCollectors = (host) => {
       onStart?.(asked.map(({ provider }) => provider.program));
       const jobs = asked.map(async (entry) => {
         const hostCards = onHost(entry)
-          ? [await settle(() => entry.collect(ctx))].flat().filter(Boolean)
+          ? [await settle(() => entry.collect(own))].flat().filter(Boolean)
           : [];
-        const wslCards = await collectWsl(entry, places, hostCards);
+        const wslCards = await collectWsl(entry, {
+          places,
+          seen,
+          windowsCards: hostCards,
+        });
         const cards = [...hostCards, ...wslCards].filter(
           (p) => !hide.has(p.id),
         );

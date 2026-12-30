@@ -169,3 +169,14 @@ export const moved = (ids, from, to) => {
   next.splice(end, 0, ...next.splice(start, 1));
   return next;
 };
+
+// The order to save: the cards shown, in `shown` order, with every other card
+// of the saved order (hidden, or not read now) kept behind the one it followed.
+export const keepPlaces = (saved, shown) => {
+  const order = [...shown];
+  for (const [i, id] of saved.entries()) {
+    if (order.includes(id)) continue;
+    order.splice(i === 0 ? 0 : order.indexOf(saved[i - 1]) + 1, 0, id);
+  }
+  return order;
+};

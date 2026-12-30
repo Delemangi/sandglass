@@ -16,7 +16,8 @@ const markers = given.length > 0 ? given : ['.credentials.json'];
 const home = homeArg || os.homedir();
 
 const isProfile = (entry) =>
-  entry.isDirectory() &&
+  // A link to a folder counts too; the login file inside is what is checked.
+  (entry.isDirectory() || entry.isSymbolicLink()) &&
   (entry.name === prefix || entry.name.startsWith(`${prefix}-`)) &&
   markers.some((marker) =>
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- A file inside the home folder.

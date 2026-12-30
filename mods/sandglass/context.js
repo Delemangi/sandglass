@@ -105,12 +105,23 @@ const createStore = ({ host, now, run }) => {
   };
 };
 
-// `used` is shared by the contexts of one collector (Windows and each WSL
-// home): `used.seen` holds the SHA-256 of each token used in the current
-// refresh, in memory only, so one login copied to several places is asked
-// once.
-export const createContext = (host, used = null) => {
-  const claims = used ?? { seen: null };
+// `ctx` for one refresh. `seen` holds the SHA-256 of each token used in it, in
+// memory only, so one login copied to several places (Windows and WSL) is
+// asked once. Each refresh has its own, as the panel and its dialog can
+// refresh at the same time; everything else stays shared.
+export const forRefresh = (ctx, seen) => ({
+  ...ctx,
+  // Whether `token` is still free this refresh; takes it when it is.
+  claim: (token) => {
+    if (!token) return true;
+    const hash = sha256Hex(String(token));
+    if (seen.has(hash)) return false;
+    seen.add(hash);
+    return true;
+  },
+});
+
+export const createContext = (host) => {
   const cooling = new Map();
   // Per provider, where the last accepted login came from (a file path or a
   // command), never the token itself.
@@ -182,14 +193,8 @@ export const createContext = (host, used = null) => {
   return {
     ...createStore({ host, now, run }),
 
-    // Whether `token` is still free this refresh; takes it when it is.
-    claim: (token) => {
-      if (!token || !claims.seen) return true;
-      const hash = sha256Hex(String(token));
-      if (claims.seen.has(hash)) return false;
-      claims.seen.add(hash);
-      return true;
-    },
+    // Outside a refresh every token is free; see forRefresh.
+    claim: () => true,
 
     cool,
 
@@ -224,6 +229,10 @@ export const createContext = (host, used = null) => {
     },
 
     isWindows,
+
+    // This context's own key for what providers remember, the same in every
+    // refresh.
+    memoryKey: {},
 
     // Herdr program keys whose CLI Herdr reports as not installed. Empty when
     // Herdr cannot tell, so nothing is hidden by mistake.
