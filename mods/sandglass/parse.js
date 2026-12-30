@@ -648,11 +648,12 @@ const cursorCycle = (body) => {
 
 const dollars = (cents) => `$${(cents / 100).toFixed(2)}`;
 
-// The included usage spent in dollars, at API prices, as its own line: Auto
-// models count toward a bigger allowance, so it can differ from the Included
-// bar. Cursor counts it in cents.
+// The included usage spent in dollars, at API prices, as its own line. Without
+// Cursor's `limit` (the plan's $20): that is for other companies' models, while
+// the spend also counts Cursor's own (Auto), which have a bigger allowance, so
+// "$0.49 of $20.00" would contradict the bars. Cursor counts it in cents.
 const CURSOR_SPEND_TIP =
-  'Included usage at API prices. Auto models have a bigger allowance, so this can differ from the Included bar.';
+  "Included usage so far, at API prices. The bars show how much of the plan is left; Cursor's own models have a bigger allowance than others.";
 
 const cursorSpend = (usage) => {
   if (isMissing(usage?.limit) || isMissing(usage?.remaining)) return null;
@@ -662,11 +663,7 @@ const cursorSpend = (usage) => {
     return null;
   }
   const spent = Math.min(limit, Math.max(0, limit - remaining));
-  return credit(
-    'Spent',
-    `${dollars(spent)} of ${dollars(limit)}`,
-    CURSOR_SPEND_TIP,
-  );
+  return credit('Spent', dollars(spent), CURSOR_SPEND_TIP);
 };
 
 const cursorPlan = (body) =>

@@ -142,6 +142,13 @@ export const chipWindow = (card, show, now) => {
   return lowestWindow(long.length > 0 ? long : live);
 };
 
+// Rounded, but a last bit isn't 0 ("<1%") and a barely used limit isn't 100
+// (">99%", percent in format.js).
+const chipValue = (left) => {
+  if (left > 0 && left < 1) return 0.5;
+  return left >= 99.5 && left < 100 ? 99.5 : Math.round(left);
+};
+
 // What a chip draws: the limit its number comes from, or the card's alert;
 // null when there is neither (every limit has reset). `stale` when the card
 // is marked stale or its reading is old; `back` says when a card that can't be
@@ -155,8 +162,7 @@ export const chipFor = (card, show, now) => {
       back: until === null ? null : backAt(until, now),
       shown: w.label,
       stale: isOldReading(card, now),
-      // A last bit under 1% isn't 0 ("<1%", percent in format.js).
-      value: w.remaining > 0 && w.remaining < 1 ? 0.5 : Math.round(w.remaining),
+      value: chipValue(w.remaining),
     };
   }
   return card.alert

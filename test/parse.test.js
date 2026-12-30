@@ -268,7 +268,7 @@ test('Cursor shows its spend on its own line and paces over its real cycle', () 
   assert.equal(parsed.windows[0].note, null);
   assert.deepEqual(
     parsed.extras.map((row) => [row.label, row.value]),
-    [['Spent', '$0.29 of $20.00']],
+    [['Spent', '$0.29']],
   );
   assert.equal(parsed.windows[0].durationSec, 30 * 24 * 60 * 60);
 });

@@ -19,10 +19,13 @@ export const resetIn = (at, now = Date.now()) => {
   return `${days}d ${Math.floor((minutes % 1_440) / 60)}h`;
 };
 
-// What is left of a limit: "42%", and "<1%" for a last bit that would round
-// to nothing.
-export const percent = (left) =>
-  left > 0 && left < 1 ? '<1%' : `${Math.round(left)}%`;
+// What is left of a limit: "42%", "<1%" for a last bit that would round to
+// nothing, and ">99%" for a barely used one that would round to all of it.
+export const percent = (left) => {
+  if (left > 0 && left < 1) return '<1%';
+  if (left >= 99.5 && left < 100) return '>99%';
+  return `${Math.round(left)}%`;
+};
 
 const pad = (n) => String(n).padStart(2, '0');
 

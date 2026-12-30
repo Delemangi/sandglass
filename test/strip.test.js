@@ -215,6 +215,12 @@ test('chipFor gives the number and its limit, an alert, or nothing', () => {
   // A last bit under 1% is not 0.
   const bit = { ...opencode, windows: [{ label: 'Weekly', remaining: 0.2 }] };
   assert.equal(percent(chipFor(bit, 'lowest', NOW).value), '<1%');
+  const most = chipCard('cursor', [lim('Included', 99.92, 2_592_000)]);
+  assert.equal(percent(chipFor(most, 'lowest', NOW).value), '>99%');
+  assert.deepEqual(
+    [0, 0.4, 99.4, 99.5, 100].map((left) => percent(left)),
+    ['0%', '<1%', '99%', '>99%', '100%'],
+  );
   const marked = { ...opencode, stale: true };
   assert.equal(chipFor(marked, 'weekly', NOW).stale, true);
   const expired = { ...chipCard('claude', []), alert: EXPIRED };
