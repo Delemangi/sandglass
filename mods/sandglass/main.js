@@ -34,7 +34,7 @@ import {
   togglePanel,
 } from './actions.js';
 import { card, compactRow, emptyBody, SPINNER_ICON } from './cards.js';
-import { CardDrag, moved } from './drag.js';
+import { CardDrag, savedOrder } from './drag.js';
 import { dimmingOn, focusedAgent, isDimmed, NO_TERMINAL } from './focus.js';
 import { ago, stamp } from './format.js';
 import { wantsLaunch } from './launch.js';
@@ -51,6 +51,7 @@ import {
   cachedProviders,
   isStale,
   mergeProgram,
+  needsAttention,
   settleRenewals,
   sortProviders,
   staleCount,
@@ -405,6 +406,8 @@ export default class AgentUsage extends View {
     this.lastAgent = null;
     this.at = 0;
     this.loading = false;
+    // The settings changed during a refresh: read again once it is done.
+    this.again = false;
     this.docking = false;
     this.dockError = null;
     // Programs whose provider is being read right now.
@@ -453,9 +456,19 @@ export default class AgentUsage extends View {
 
   // Moves the card `from` to where the card `to` is, and keeps that order.
   moveCard(from, to, cx) {
-    const ids = moved(this.orderedIds(), from, to);
-    if (!ids) return;
-    setPrefs({ order: ids });
+    const order = savedOrder({
+      from,
+      last: new Set(
+        this.visible()
+          .filter((p) => needsAttention(p))
+          .map((p) => p.id),
+      ),
+      saved: prefs().order,
+      shown: this.orderedIds(),
+      to,
+    });
+    if (!order) return;
+    setPrefs({ order });
     this.publishStrip();
     cx.notify();
   }
@@ -548,8 +561,16 @@ export default class AgentUsage extends View {
         this.loading = false;
         this.pending = new Set();
         later.notify();
+        if (this.again) this.refreshChanged(later);
       }
     });
+  }
+
+  // Reads again after the settings changed what is read. A refresh already
+  // under way started with the old settings, so another follows it.
+  refreshChanged(cx) {
+    this.again = this.loading;
+    if (!this.loading) this.refresh(cx, true);
   }
 
   render() {

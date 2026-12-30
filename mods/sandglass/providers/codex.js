@@ -51,11 +51,12 @@ const collectProfile = async (ctx, profile, label) => {
     id: profile.id,
     profile: baseName(profile.dir),
   };
-  if (ctx.isCooling(card.id)) return ctx.rateLimited(card);
   const auth = await ctx.readJson(`${profile.dir}/auth.json`);
   const tokens = auth?.tokens;
   // A login already read elsewhere this refresh (a copy in WSL) is asked once.
   if (!tokens?.access_token || !ctx.claim(tokens.access_token)) return null;
+  // After the claim, so a copy of the login in WSL isn't asked instead.
+  if (ctx.isCooling(card.id)) return ctx.rateLimited(card);
 
   const headers = {
     Accept: 'application/json',

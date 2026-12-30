@@ -165,8 +165,8 @@ const storedToken = async (ctx, user) => {
 // shown, whose card keeps the id "copilot".
 const memories = new WeakMap();
 const memoryOf = (ctx) => {
-  if (!memories.has(ctx)) {
-    memories.set(ctx, {
+  if (!memories.has(ctx.memoryKey)) {
+    memories.set(ctx.memoryKey, {
       owners: new Map(),
       primary: null,
       refusal: null,
@@ -176,7 +176,7 @@ const memoryOf = (ctx) => {
       refusedUntil: new Map(),
     });
   }
-  return memories.get(ctx);
+  return memories.get(ctx.memoryKey);
 };
 const REFUSED_MS = 60 * 60 * 1_000;
 
@@ -343,14 +343,8 @@ const cliCards = async (ctx, memory, { config, shown }) => {
 // One card per GitHub account: every login found is asked, except a token
 // already known to belong to an account shown this refresh, or one refused
 // within the hour.
-const collectCopilot = async (ctx) => {
-  if (ctx.isCooling(provider.id)) return ctx.rateLimited(provider);
+const askLogins = async (ctx, logins) => {
   const memory = memoryOf(ctx);
-  const logins = uniqueLogins([
-    ...(await copilotFileLogins(ctx)),
-    ...(await ghLogins(ctx)),
-  ]);
-
   const cards = [];
   const shown = new Set();
   let last = null;
@@ -381,4 +375,13 @@ const collectCopilot = async (ctx) => {
   return ctx.failed(provider, last, 'Sign in to GitHub Copilot');
 };
 
-export const collect = collectCopilot;
+export const collect = async (ctx) => {
+  const logins = uniqueLogins([
+    ...(await copilotFileLogins(ctx)),
+    ...(await ghLogins(ctx)),
+  ]);
+  if (!ctx.isCooling(provider.id)) return askLogins(ctx, logins);
+  // Taken all the same, so a copy of a login in WSL isn't asked instead.
+  for (const { token } of logins) ctx.claim(token);
+  return ctx.rateLimited(provider);
+};

@@ -69,11 +69,11 @@ export const runHidden =
         helperOptions,
       );
       if (!result) {
-        return nodeAnswered.has(ctx)
+        return nodeAnswered.has(ctx.memoryKey)
           ? null
           : ctx.runFirst(commands, args, options);
       }
-      nodeAnswered.add(ctx);
+      nodeAnswered.add(ctx.memoryKey);
       if (result.code !== NOT_STARTED) return result;
     }
     return null;

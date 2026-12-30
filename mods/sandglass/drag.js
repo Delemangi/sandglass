@@ -169,3 +169,31 @@ export const moved = (ids, from, to) => {
   next.splice(end, 0, ...next.splice(start, 1));
   return next;
 };
+
+// The order to save: the cards shown, in `shown` order, with every other card
+// of the saved order (hidden, or not read now) kept behind the one it followed.
+export const keepPlaces = (saved, shown) => {
+  const order = [...shown];
+  for (const [i, id] of saved.entries()) {
+    if (order.includes(id)) continue;
+    order.splice(i === 0 ? 0 : order.indexOf(saved[i - 1]) + 1, 0, id);
+  }
+  return order;
+};
+
+// The order to save after dragging `from` onto `to`, or null. `shown` is the
+// order drawn and `last` the cards that only say what is wrong: they are drawn
+// last for now, so their own places are kept, except for a dragged one's.
+export const savedOrder = ({ from, last, saved, shown, to }) => {
+  if (last.has(from) && last.has(to)) {
+    return moved([...new Set([...saved, ...shown])], from, to);
+  }
+  const ids = moved(shown, from, to);
+  return (
+    ids &&
+    keepPlaces(
+      saved,
+      ids.filter((id) => id === from || !last.has(id)),
+    )
+  );
+};
