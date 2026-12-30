@@ -105,7 +105,9 @@ chip, pace-marked remaining bars and reset countdowns.
 - A provider that answers 429 keeps its last good values, is marked stale, and
   is not asked again for five minutes, then 10, 20, 40 and 60 while it goes on.
   After three in a row the Claude desktop app's card says its usage isn't being
-  shared instead of naming the next try.
+  shared instead of naming the next try. Pauses are kept across restarts.
+- Stale cards and readings over 20 minutes old get no run-out or unused-limit
+  hint.
 - A provider whose CLI Herdr reports as not installed (`knownAgents()`) is
   not asked on Windows and its Windows cards go at once, unless the props
   list profile folders for it. One with no local login
@@ -191,7 +193,8 @@ chip, pace-marked remaining bars and reset countdowns.
   README. The settings page (gear in the
   header, palette "Sandglass settings", `sandglass.settings`) sets focus
   dimming, the strip's weekly numbers, WSL and hidden cards where the props
-  are silent; props win, and hidden cards add up. A change that needs new
+  are silent; props win, and hidden cards add up. A hidden card's usage
+  isn't asked for. A change that needs new
   readings runs `sandglass.refresh`, which only the docked panel (or, with
   none, the dialog) answers.
 - An account too long for the card shows in full on hover.

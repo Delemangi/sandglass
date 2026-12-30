@@ -235,6 +235,24 @@ const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 
 const cardFor = (owner) => ({ ...provider, owner });
 
+const cardIdOf = (memory, owner) =>
+  same(owner, memory.primary)
+    ? provider.id
+    : `${provider.id}-${owner.toLowerCase().replaceAll(NOT_ID_CHARACTERS, '-')}`;
+
+// Whether the settings hide an account, so it isn't asked; its place in `cards`
+// is then taken (ctx.hiddenCard). Which card is whose is known only after the
+// first read.
+const isHiddenAccount = (ctx, memory, { cards, owner, shown }) => {
+  if (!owner || memory.primary === null) return false;
+  const card = { ...cardFor(owner), account: owner };
+  const hidden = ctx.hiddenCard({ ...card, id: cardIdOf(memory, owner) });
+  if (!hidden) return false;
+  shown.add(owner.toLowerCase());
+  cards.push(hidden);
+  return true;
+};
+
 // "copilot" for one account, "copilot-<login>" for the others, so a card keeps
 // its id (and its place) across refreshes and restarts. The account that had
 // it last time keeps it, unless it is gone; then the first one shown gets it.
@@ -249,11 +267,10 @@ const withIds = (ctx, memory, cards) => {
       ctx.keep(PRIMARY, memory.primary);
     }
   }
-  const named = cards.map(({ owner, ...card }) => {
-    if (same(owner, memory.primary)) return card;
-    const slug = owner.toLowerCase().replaceAll(NOT_ID_CHARACTERS, '-');
-    return { ...card, id: `${provider.id}-${slug}` };
-  });
+  const named = cards.map(({ owner, ...card }) => ({
+    ...card,
+    id: cardIdOf(memory, owner),
+  }));
   const { account, id } =
     named.find((card) => card.id === provider.id) ?? named[0];
   memory.main = { ...provider, account, id };
@@ -411,6 +428,8 @@ const cliCards = async (ctx, memory, { config, shown }) => {
   for (const user of users) {
     // GitHub said to slow down: the other accounts wait too.
     if (ctx.isCooling(provider.id)) return cards;
+    const { login: owner } = user;
+    if (isHiddenAccount(ctx, memory, { cards, owner, shown })) continue;
     if (ctx.isWindows() && !plaintextToken(config, user)) {
       elsewhere.push(user);
       continue;
@@ -439,8 +458,15 @@ const askLogins = async (ctx, logins) => {
   let last = null;
   for (const { token } of logins) {
     const hash = sha256Hex(token);
+    const owner = memory.owners.get(hash);
     // A token already used elsewhere this refresh (a copy in WSL) is skipped.
-    if (isSkipped(ctx, memory, { hash, shown }) || !ctx.claim(token)) continue;
+    if (
+      isSkipped(ctx, memory, { hash, shown }) ||
+      !ctx.claim(token) ||
+      isHiddenAccount(ctx, memory, { cards, owner, shown })
+    ) {
+      continue;
+    }
     try {
       const { account, parsed } = await askLogin(ctx, memory, { hash, token });
       if (shown.has(account.toLowerCase())) continue;

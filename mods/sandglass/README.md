@@ -261,7 +261,9 @@ profiles kept elsewhere, rename cards, and hide cards or whole providers:
 the table above (`claude-2`, `claude-desktop`, `copilot-<login>`,
 `codex-wsl-ubuntu`, ...) or a whole provider (`claude`, `codex`, `copilot`,
 `cursor`, `opencode`, `antigravity`). A provider's first login has the
-provider's own name as its id; `claude:main` hides that card alone. The panel
+provider's own name as its id; `claude:main` hides that card alone. A hidden
+card's usage isn't asked for (a Copilot account's only once after Herdr
+starts, to learn whose it is). The panel
 opened as a dialog has no props of its own; it uses the docked panel's.
 
 ## WSL
@@ -341,8 +343,8 @@ servers), which renews the login itself; the card then reads usage again.
 That request counts toward the seat's usage, and it runs only when clicked.
 Until then, a Claude card whose token expired (or was refused) shows the
 usage Claude Code itself last cached in the profile's `.claude.json`, if
-that is under 2 hours old, noted "Cached by Claude Code". After a network
-failure every card keeps its last good reading, marked stale, instead of
+that is under 2 hours old, noted "Cached by Claude Code" with its age; a newer
+reading of Sandglass's own stays instead. After a network failure every card keeps its last good reading, marked stale, instead of
 showing zero.
 
 OpenCode Go needs Node.js (the same runtime OpenCode itself uses) with the
@@ -371,8 +373,8 @@ is left alone for five minutes, then 10, 20, 40 and 60 while it keeps doing so;
 its card says when the next try is, and the refresh icon only waits out the
 first five. Anthropic sometimes refuses the Claude desktop app's login for much
 longer, so after three in a row that card says its usage isn't being shared; it
-is still asked after each pause and recovers by itself. You can hide it in the
-settings.
+is still asked after each pause and recovers by itself. Pauses outlast a restart
+of Herdr. You can hide the card in the settings; it is then not asked at all.
 
 ## Notes
 

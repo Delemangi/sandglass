@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 
 import {
   cachedProviders,
+  isOldReading,
   isReadDue,
   isSpent,
   isStale,
@@ -186,6 +187,35 @@ describe('mergeProviders', () => {
       merged[0].message,
       'Usage unavailable (HTTP 500) · last known',
     );
+  });
+
+  test("a program's older saved copy doesn't replace a newer reading", () => {
+    const MIN = 60_000;
+    const old = provider('claude', {
+      status: 'ok',
+      updatedAt: NOW - 5 * MIN,
+      windows: [{ id: 's', remaining: 10, resetsAt: NOW + 60 * MIN }],
+    });
+    const copy = (age) => ({
+      ...old,
+      cached: true,
+      renew: { dir: '' },
+      updatedAt: NOW - age * MIN,
+      windows: [{ id: 's', remaining: 70, resetsAt: NOW + 60 * MIN }],
+    });
+    const merge = (card, now = NOW) =>
+      mergeProviders([old], [card], { now, slow: true })[0];
+    const kept = merge(copy(110));
+    assert.equal(kept.windows[0].remaining, 10);
+    assert.equal(kept.stale, true);
+    assert.deepEqual(kept.renew, { dir: '' });
+    assert.equal(merge(copy(1)).windows[0].remaining, 70);
+    // Another account's, or one whose limits have all reset, gives way.
+    const other = { ...copy(110), accountKey: 'b' };
+    const mine = { ...old, accountKey: 'a' };
+    const [shown] = mergeProviders([mine], [other], { now: NOW, slow: true });
+    assert.equal(shown.windows[0].remaining, 70);
+    assert.equal(merge(copy(110), NOW + 61 * MIN).windows[0].remaining, 70);
   });
 
   test('a provider missing from one refresh is kept as stale', () => {
@@ -495,6 +525,13 @@ describe('runsOutIn', () => {
     // 2h in, 41% used: runs out 2m before the reset, as good as on pace.
     assert.equal(runsOutIn(fiveHour(59, 3), NOW), null);
   });
+});
+
+test('isOldReading: stale, or read over 20 minutes ago', () => {
+  const at = (minutes) => NOW - minutes * 60_000;
+  assert.equal(isOldReading({ updatedAt: at(15) }, NOW), false);
+  assert.equal(isOldReading({ updatedAt: at(21) }, NOW), true);
+  assert.equal(isOldReading({ stale: true, updatedAt: at(1) }, NOW), true);
 });
 
 describe('unusedAtReset', () => {

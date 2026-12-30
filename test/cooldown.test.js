@@ -36,6 +36,46 @@ describe('a provider that answers 429', () => {
     assert.deepEqual(gaps, [5, 10, 20, 40, 60, 60, 60]);
   });
 
+  test('is still left alone after a restart', async () => {
+    const { asked, host, reply } = setUp();
+    const kept = new Map();
+    host.keep = (key, value) => kept.set(key, value);
+    host.recall = (key) => kept.get(key) ?? null;
+    const restart = () => createCollectors(host).collectAll({ slow: false });
+    await restart();
+    await restart();
+    assert.equal(asked.length, 1);
+    host.advance(5 * MINUTE);
+    // The second in a row, so the pause is ten minutes.
+    await restart();
+    host.advance(6 * MINUTE);
+    const { providers } = await restart();
+    assert.equal(asked.length, 2);
+    const codex = providers.find((p) => p.id === 'codex');
+    assert.match(codex.message, NEXT_TRY);
+    host.advance(4 * MINUTE);
+    reply.status = 200;
+    await restart();
+    assert.equal(asked.length, 3);
+  });
+
+  test('ignores kept pauses that make no sense', async () => {
+    const { asked, host } = setUp();
+    const later = host.now() + 90 * MINUTE;
+    for (const text of [
+      'not json',
+      'null',
+      '{"codex":null}',
+      JSON.stringify({ codex: { since: later, times: 1, until: later + 1 } }),
+      JSON.stringify({ codex: { since: 0, times: 1, until: later } }),
+    ]) {
+      host.recall = () => text;
+      const before = asked.length;
+      await createCollectors(host).collectAll({ slow: false });
+      assert.equal(asked.length, before + 1, text);
+    }
+  });
+
   test('says when it is asked again', async () => {
     const { collectAll } = setUp();
     const { providers } = await collectAll();
