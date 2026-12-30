@@ -281,11 +281,9 @@ const DESKTOP_SIGN_IN = 'Open the Claude app to refresh its login';
 const PROFILE_TTL_MS = 6 * 60 * 60 * 1_000;
 const PROFILE_RETRY_MS = 30 * 60 * 1_000;
 // macOS asks before handing over the app's key. After a refusal, a locked
-// Keychain or a prompt left unanswered it isn't asked again for this long, so
-// a denied prompt doesn't come back every refresh.
-const KEYCHAIN_PAUSE_MS = 60 * 60 * 1_000;
+// Keychain or a prompt left unanswered it is left alone for a while
+// (ctx.pauseStore), so a denied prompt doesn't come back every refresh.
 const KEYCHAIN_MESSAGE = 'Allow Keychain access to "Claude Safe Storage"';
-const keychainPaused = new WeakMap();
 
 const runDesktop = async (ctx, ask) => {
   const result = await ctx.runFirst(
@@ -343,14 +341,14 @@ const collectDesktop = async (ctx, documents) => {
     launch: false,
     profile: 'desktop-app',
   };
-  if (ctx.now() < (keychainPaused.get(ctx) ?? 0)) {
+  if (ctx.isStorePaused(DESKTOP_ID)) {
     return ctx.unavailable(card, KEYCHAIN_MESSAGE);
   }
   if (ctx.isCooling(card.id)) return ctx.rateLimited(card);
   const reply = await runDesktop(ctx, 'usage');
   if (!reply || reply.error === 'no login') return null;
   if (reply.error === 'keychain') {
-    keychainPaused.set(ctx, ctx.now() + KEYCHAIN_PAUSE_MS);
+    ctx.pauseStore(DESKTOP_ID);
     return ctx.unavailable(card, KEYCHAIN_MESSAGE);
   }
   if (reply.error === 'expired') return ctx.unavailable(card, DESKTOP_SIGN_IN);

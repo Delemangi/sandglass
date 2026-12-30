@@ -5,6 +5,8 @@ import { sha256Hex } from './sha256.js';
 const MOD_DIR = 'mods/sandglass';
 const COOLDOWN_MS = 5 * 60 * 1_000;
 // How long a login in the OS store is left alone once its read was refused.
+// Long enough to answer the store's prompt.
+const STORE_TIMEOUT_MS = 25_000;
 const STORE_PAUSE_MS = 60 * 60 * 1_000;
 // `security`'s exit code for an item that isn't there.
 const KEYCHAIN_NO_ITEM = 44;
@@ -70,6 +72,38 @@ export const readSettings = (props) => ({
 });
 
 export { isAuthError };
+
+// The macOS Keychain or Linux keyring, which may ask the person before it hands
+// over a login. An item they refused is left alone for an hour, or until the
+// panel's refresh button.
+const createStore = ({ host, now, run }) => {
+  // Refused items, until when.
+  const pauses = new Map();
+  const isStorePaused = (key) => now() < (pauses.get(key) ?? 0);
+  const pauseStore = (key) => pauses.set(key, now() + STORE_PAUSE_MS);
+  return {
+    isStorePaused,
+    pauseStore,
+    // Reads one login with `security` or secret-tool: { refused, text }.
+    // `text` is '' when there is none and null when nothing answered.
+    readStore: async ([command, args]) => {
+      const key = args.join(' ');
+      if (isStorePaused(key)) return { refused: true, text: null };
+      const started = now();
+      const result = await run(command, args, { timeout: STORE_TIMEOUT_MS });
+      if (result?.code === 0) {
+        return { refused: false, text: String(result.stdout).trim() };
+      }
+      const refused =
+        host.platform() === 'macos'
+          ? result?.code !== KEYCHAIN_NO_ITEM
+          : now() - started >= PROMPT_MS;
+      if (refused) pauseStore(key);
+      return { refused, text: result ? '' : null };
+    },
+    resumeStores: () => pauses.clear(),
+  };
+};
 
 // `used` is shared by the contexts of one collector (Windows and each WSL
 // home): `used.seen` holds the SHA-256 of each token used in the current
@@ -145,10 +179,9 @@ export const createContext = (host, used = null) => {
     }
   };
 
-  // Items of the OS store whose read was refused, until when.
-  const storePauses = new Map();
-
   return {
+    ...createStore({ host, now, run }),
+
     // Whether `token` is still free this refresh; takes it when it is.
     claim: (token) => {
       if (!token || !claims.seen) return true;
@@ -211,23 +244,6 @@ export const createContext = (host, used = null) => {
       return text ? parseJson(text) : null;
     },
 
-    // Reads one login from the macOS Keychain or, with secret-tool, the Linux
-    // Secret Service: its text, or '' when there is none. Either may ask the
-    // person first. After a refusal or no answer the item isn't read again for
-    // an hour, or until the person refreshes, and the reply is null.
-    readStore: async ([command, args]) => {
-      const key = args.join(' ');
-      if (now() < (storePauses.get(key) ?? 0)) return null;
-      const started = now();
-      const result = await run(command, args, { timeout: 10_000 });
-      if (result?.code === 0) return String(result.stdout).trim();
-      const refused =
-        host.platform() === 'macos'
-          ? result?.code !== KEYCHAIN_NO_ITEM
-          : now() - started >= PROMPT_MS;
-      if (refused) storePauses.set(key, now() + STORE_PAUSE_MS);
-      return refused || !result ? null : '';
-    },
     readText,
 
     // A slow answer kept for `ttlMs`, which may depend on the answer;
@@ -247,8 +263,6 @@ export const createContext = (host, used = null) => {
 
     report,
 
-    resumeStores: () => storePauses.clear(),
-
     run,
 
     runFirst: async (commands, args, options) => {
@@ -260,6 +274,15 @@ export const createContext = (host, used = null) => {
     },
 
     settings: () => readSettings(host.settings?.()),
+
+    // For a card whose login the person's Keychain or keyring kept back.
+    storeRefused: (provider) =>
+      unavailable(
+        provider,
+        host.platform() === 'macos'
+          ? 'Allow Keychain access, then refresh'
+          : 'Unlock the keyring, then refresh',
+      ),
 
     // Logins to try in order: the source that last worked first.
     tryOrder: (id, logins) => {

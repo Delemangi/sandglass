@@ -227,8 +227,9 @@ chip, pace-marked remaining bars and reset countdowns.
 - The desktop app's token is only read, never refreshed: when it expires the
   card asks to open the app. On macOS a refused or locked Keychain pauses the
   desktop card for an hour so the prompt doesn't return every refresh. The
-  Copilot and Cursor CLIs' logins in the Keychain or the Linux keyring wait the
-  same hour (`readStore` in `context.js`), or until a manual refresh.
+  Copilot, Cursor and Antigravity CLIs' logins in the Keychain or the Linux
+  keyring wait the same hour (`readStore` and `pauseStore` in `context.js`).
+  Only the panel's refresh button ends the wait early.
 - Tokens are never persisted in the panel cache; keep it that way.
 - The tier lookup calls `daily-cloudcode-pa.googleapis.com`, the host `agy`
   itself uses, and sends `agy --version` in its User-Agent (1.5.20 when that

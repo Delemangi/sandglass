@@ -136,7 +136,8 @@ const plaintextToken = (config, user) => {
   return null;
 };
 
-// macOS Keychain or Linux Secret Service, as the CLI's keyring writes them.
+// macOS Keychain or Linux Secret Service, as the CLI's keyring writes them:
+// { refused, token }.
 const storedToken = async (ctx, user) => {
   for (const account of storeAccounts(user)) {
     const read =
@@ -149,13 +150,12 @@ const storedToken = async (ctx, user) => {
             'secret-tool',
             ['lookup', 'service', CLI_SERVICE, 'username', account],
           ];
-    const token = await ctx.readStore(read);
-    // Refused, or no answer (a locked keyring, or no such program): the other
-    // name would only ask or wait again.
-    if (token === null) return null;
-    if (token) return token;
+    const { refused, text } = await ctx.readStore(read);
+    // Refused, or no answer at all (no such program): the other name would only
+    // ask again.
+    if (refused || text !== '') return { refused, token: text };
   }
-  return null;
+  return { refused: false, token: '' };
 };
 
 // Per collector, in memory only: which account each token belongs to and
@@ -281,9 +281,18 @@ const credentialManagerCards = async (ctx, memory, { shown, users }) => {
 // One Copilot CLI account whose token Sandglass may read: from the config
 // file, or off Windows from the keyring.
 const cliCard = async (ctx, memory, { config, shown, user }) => {
-  const token =
-    plaintextToken(config, user) ??
-    (ctx.isWindows() ? null : await storedToken(ctx, user));
+  const plain = plaintextToken(config, user);
+  const { refused, token } =
+    plain || ctx.isWindows()
+      ? { refused: false, token: plain }
+      : await storedToken(ctx, user);
+  if (refused) {
+    shown.add(user.login.toLowerCase());
+    return ctx.storeRefused({
+      ...cardFor(memory, user.login),
+      account: user.login,
+    });
+  }
   if (!token) return null;
   const hash = sha256Hex(token);
   // A refused token waits an hour; its card keeps saying to sign in.

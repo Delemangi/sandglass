@@ -113,7 +113,11 @@ describe('Claude desktop app', () => {
     assert.equal(helperRuns(host), calls);
     host.advance(60 * 60 * 1_000 + 1);
     await desktopCard(collectors);
-    assert.ok(helperRuns(host) > calls);
+    const later = helperRuns(host);
+    assert.ok(later > calls);
+    // The panel's refresh button doesn't wait.
+    await collectors.collectAll({ retryRefused: true, slow: false });
+    assert.ok(helperRuns(host) > later);
   });
 
   test('no app login, or Linux, means no card', async () => {

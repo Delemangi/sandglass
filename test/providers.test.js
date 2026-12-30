@@ -492,14 +492,32 @@ describe('a refused Keychain or keyring', () => {
       assert.equal(readsOf(host), 2);
       await refresh();
       assert.equal(readsOf(host), 2);
-      // The person's own refresh asks again.
-      await refresh({ manual: true });
+      // The panel's refresh button asks again.
+      await refresh({ retryRefused: true });
       assert.equal(readsOf(host), 4);
       host.advance(HOUR_MS + 1);
       await refresh();
       assert.equal(readsOf(host), 6);
     });
   }
+
+  test('the cards say to allow it, not to sign in', async () => {
+    for (const [platform, message] of [
+      ['macos', 'Allow Keychain access, then refresh'],
+      ['linux', 'Unlock the keyring, then refresh'],
+    ]) {
+      const host = storeHost(platform, { code: 128, stdout: '' }, 5_000);
+      const collectors = createCollectors(host);
+      // Asked, then waiting.
+      for (let i = 0; i < 2; i++) {
+        const cursor = await collectors.collectCursor();
+        const [copilot] = await collectors.collectCopilot();
+        assert.equal(cursor.message, message);
+        assert.equal(copilot.message, message);
+        assert.equal(copilot.account, 'Work');
+      }
+    }
+  });
 
   test('a login that is only missing is looked for every time', async () => {
     for (const [platform, code] of [

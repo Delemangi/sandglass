@@ -63,13 +63,21 @@ const lookUpAntigravityPlan = async (ctx) => {
         ],
         { timeout: 15_000 },
       )
-    : await runHelper(ctx, ['antigravity-tier.js', version], {
-        timeout: 20_000,
-      });
+    : await runHelper(
+        ctx,
+        [
+          'antigravity-tier.js',
+          version,
+          ...(ctx.isStorePaused(provider.id) ? ['--no-store'] : []),
+        ],
+        // Room for the store's prompt and the request.
+        { timeout: 45_000 },
+      );
   // Null isn't kept, so a failed lookup is tried again on the next reading.
   // The helpers report most failures as { error }, with exit code 0.
   if (result?.code !== 0) return null;
   const reply = parseJsonReply(result.stdout);
+  if (reply?.storeRefused) ctx.pauseStore(provider.id);
   if (!reply || reply.error) return null;
   return {
     credits: antigravityCredits(reply),

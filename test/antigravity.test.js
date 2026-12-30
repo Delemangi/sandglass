@@ -317,3 +317,29 @@ test('a failed plan lookup is tried again on the next reading', async () => {
     assert.deepEqual(retried, { paysOn: true, plan: 'Pro' });
   }
 });
+
+test('after a refused Keychain, the plan lookup leaves it alone for an hour', async () => {
+  const asked = [];
+  const host = fakeHost({
+    commands: {
+      agy: { code: 0, stdout: agyUsage },
+      node: (args) => {
+        const paused = args.includes('--no-store');
+        asked.push(!paused);
+        const refusal = paused ? {} : { storeRefused: true };
+        return {
+          code: 0,
+          stdout: JSON.stringify({ error: 'no Antigravity login', ...refusal }),
+        };
+      },
+    },
+    platform: 'macos',
+  });
+  const collectors = createCollectors(host);
+  await collectors.collectAntigravity();
+  await collectors.collectAntigravity();
+  assert.deepEqual(asked, [true, false]);
+  host.advance(60 * 60 * 1_000 + 1);
+  await collectors.collectAntigravity();
+  assert.deepEqual(asked, [true, false, true]);
+});

@@ -2,8 +2,10 @@
 // Service and asks Code Assist which paid tier it belongs to. Prints only
 // { tierId, tierName, credits } (or { error }), credits being the Google AI
 // credits' { amount, minimum } or null; the access token never leaves this
-// process. `--home` reads a WSL distribution's login from its token file.
-// Usage: node antigravity-tier.js [--home <folder>] [antigravity-cli-version]
+// process. `--home` reads a WSL distribution's login from its token file, and
+// `--no-store` this machine's, leaving the Keychain or keyring alone. A reply
+// with `storeRefused` means the store asked the person and got no yes.
+// Usage: node antigravity-tier.js [--home <folder>] [version] [--no-store]
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,7 +13,8 @@ import path from 'node:path';
 
 import { decodeKeychainLogin } from './go-keyring.js';
 
-const argv = process.argv.slice(2);
+const NO_STORE = process.argv.includes('--no-store');
+const argv = process.argv.slice(2).filter((arg) => arg !== '--no-store');
 const homeArg = argv[0] === '--home' ? argv.splice(0, 2)[1] : null;
 const HOME = homeArg || os.homedir();
 const CLI_DIR = path.join(HOME, '.gemini', 'antigravity-cli');
@@ -20,6 +23,15 @@ const PROJECT_FILE = path.join(CLI_DIR, 'cache', 'default_project_id.txt');
 const URL =
   'https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist';
 const CLI_VERSION = argv[0] || '1.5.20';
+
+// Long enough to answer the store's prompt.
+const STORE_TIMEOUT_MS = 25_000;
+// `security`'s exit code for an item that isn't there.
+const KEYCHAIN_NO_ITEM = 44;
+// secret-tool says the same for a missing item and a dismissed prompt, but
+// only a prompt (or a locked keyring) takes this long.
+const PROMPT_MS = 2_000;
+const store = { refused: false };
 
 const print = (reply) => {
   process.stdout.write(`${JSON.stringify(reply)}\n`);
@@ -39,10 +51,13 @@ const readKeychain = () => {
     const text = execFileSync(
       '/usr/bin/security',
       ['find-generic-password', '-s', 'gemini', '-a', 'antigravity', '-w'],
-      { encoding: 'utf8', timeout: 10_000 },
+      { encoding: 'utf8', timeout: STORE_TIMEOUT_MS },
     );
     return JSON.parse(decodeKeychainLogin(text));
-  } catch {
+  } catch (error) {
+    // A JSON error has no `status`; a timeout's is null.
+    store.refused =
+      error.status !== undefined && error.status !== KEYCHAIN_NO_ITEM;
     return readTokenFile();
   }
 };
@@ -53,17 +68,19 @@ const readSecretService = () => {
     ['lookup', 'service', 'gemini', 'account', 'antigravity'],
   ];
   for (const lookup of lookups) {
+    const started = Date.now();
     try {
       // eslint-disable-next-line sonarjs/no-os-command-from-path -- secret-tool lives wherever the distribution installs it.
       const text = execFileSync('secret-tool', lookup, {
         encoding: 'utf8',
-        timeout: 10_000,
+        timeout: STORE_TIMEOUT_MS,
       });
       return JSON.parse(text.trim());
-    } catch (error) {
-      // A locked keyring never answers; another try would only use up the time
-      // the mod gives this helper. Otherwise try the next attribute spelling.
-      if (error.code === 'ETIMEDOUT') break;
+    } catch {
+      // A locked keyring never answers, and a dismissed prompt would only come
+      // back. Otherwise try the next attribute spelling.
+      store.refused = Date.now() - started >= PROMPT_MS;
+      if (store.refused) break;
     }
   }
   return readTokenFile();
@@ -71,7 +88,7 @@ const readSecretService = () => {
 
 const readCredential = () => {
   // A WSL distribution has no secret store Windows could reach.
-  if (homeArg) return readTokenFile();
+  if (homeArg || NO_STORE) return readTokenFile();
   if (process.platform === 'darwin') return readKeychain();
   if (process.platform === 'linux') return readSecretService();
   return null;
@@ -148,7 +165,11 @@ const lookupTier = async () => {
 };
 
 try {
-  print(await lookupTier());
+  const reply = await lookupTier();
+  print(store.refused ? { ...reply, storeRefused: true } : reply);
 } catch {
-  print({ error: 'tier unavailable' });
+  print({
+    error: 'tier unavailable',
+    ...(store.refused && { storeRefused: true }),
+  });
 }
