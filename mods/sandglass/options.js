@@ -16,6 +16,8 @@ export const normalizePrefs = (value) => ({
   ),
   order: textList(value?.order),
   show: value?.show === 'weekly' ? 'weekly' : 'lowest',
+  // Used-up cards go after the usable ones.
+  sinkSpent: value?.sinkSpent === true,
   toggledAt: Number.isFinite(value?.toggledAt) ? value.toggledAt : 0,
   wsl: value?.wsl !== false,
 });

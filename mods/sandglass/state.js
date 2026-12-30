@@ -33,12 +33,8 @@ export const settleRenewals = (renewing, providers) => {
 const isKept = (old, now) =>
   hasReadings(old) && now - (old.updatedAt ?? 0) < KEEP_MISSING_MS;
 
-const staleMessage = (message) => {
-  if (message?.includes('Rate limited')) {
-    return 'Rate limited; showing last known values';
-  }
-  return message ? `${message} · last known` : 'Showing last known values';
-};
+const staleMessage = (message) =>
+  message ? `${message} · last known` : 'Showing last known values';
 
 export const mergeProviders = (previous, list, { now, slow }) => {
   const before = new Map(previous.map((p) => [p.id, p]));
@@ -143,6 +139,30 @@ export const isSpent = (card, now) => {
   );
 };
 
+const lastReset = (windows) =>
+  Math.max(...windows.map((w) => w.resetsAt ?? Infinity));
+
+// When a card that can't be used now (isSpent) can be again: once its own
+// empty limits have reset, or those of the first lane to be back. Null when it
+// can be used, or when that isn't known.
+export const spentUntil = (card, now) => {
+  if (!isSpent(card, now)) return null;
+  const empty = liveWindows(card, now).filter((w) => isEmpty(w));
+  const own = empty.filter((w) => isOwn(w));
+  const at =
+    own.length > 0
+      ? lastReset(own)
+      : Math.min(
+          ...Object.values(
+            Object.groupBy(
+              empty.filter((w) => w.lane),
+              (w) => w.lane,
+            ),
+          ).map((lane) => lastReset(lane)),
+        );
+  return Number.isFinite(at) ? at : null;
+};
+
 // When a limit runs out if it keeps being used as fast as it has been since
 // the window began: ms from now, or null when it lasts until its reset (or
 // it is too early in the window, or too little used, to tell).
@@ -221,13 +241,24 @@ const byName = (a, b) => {
 };
 
 // Card order: cards that need attention last; then the ids in `order` (the
-// order dragged into place), in that order; then any other card by name.
-export const sortProviders = (providers, order = []) => {
+// order dragged into place), in that order; then any other card by name. With
+// `spentAt` (the time now), used-up cards go after the usable ones, the first
+// one back first.
+export const sortProviders = (providers, order = [], spentAt = null) => {
   const rank = new Map(order.map((id, i) => [id, i]));
   const place = (p) => rank.get(p.id) ?? Infinity;
+  const backs = new Map(
+    spentAt === null
+      ? []
+      : providers
+          .filter((p) => isSpent(p, spentAt))
+          .map((p) => [p.id, spentUntil(p, spentAt) ?? Infinity]),
+  );
+  const back = (p) => backs.get(p.id) ?? 0;
   return providers.toSorted((a, b) => {
     const attention = needsAttention(a) - needsAttention(b);
     if (attention !== 0) return attention;
+    if (back(a) !== back(b)) return back(a) < back(b) ? -1 : 1;
     if (place(a) !== place(b)) return place(a) < place(b) ? -1 : 1;
     return byName(a, b);
   });

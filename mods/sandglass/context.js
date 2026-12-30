@@ -1,9 +1,15 @@
+import { backAt } from './format.js';
 import { sha256Hex } from './sha256.js';
 
 // host = { appHome, exec, fetch, home, keep?, knownAgents?, now, platform,
 //   readTextFile, recall?, settings? }
 const MOD_DIR = 'mods/sandglass';
-const COOLDOWN_MS = 5 * 60 * 1_000;
+const MINUTE_MS = 60 * 1_000;
+// How long a provider that answers 429 is left alone, longer each time in a
+// row; the refresh button only has to wait out the first pause.
+const COOLDOWNS_MS = [5, 10, 20, 40, 60].map((minutes) => minutes * MINUTE_MS);
+// A 429 this soon after a pause ended is one in a row.
+const IN_A_ROW_MS = 15 * MINUTE_MS;
 // How long a login in the OS store is left alone once its read was refused.
 // Long enough to answer the store's prompt.
 const STORE_TIMEOUT_MS = 25_000;
@@ -105,41 +111,33 @@ const createStore = ({ host, now, run }) => {
   };
 };
 
-// `ctx` for one refresh. `seen` holds the SHA-256 of each token used in it, in
-// memory only, so one login copied to several places (Windows and WSL) is
-// asked once. Each refresh has its own, as the panel and its dialog can
-// refresh at the same time; everything else stays shared.
-// `later(job)`, when given, runs a slow lookup without holding the card up.
-export const forRefresh = (ctx, seen, later = null) => ({
-  ...ctx,
-  // Whether `token` is still free this refresh; takes it when it is.
-  claim: (token) => {
-    if (!token) return true;
-    const hash = sha256Hex(String(token));
-    if (seen.has(hash)) return false;
-    seen.add(hash);
-    return true;
-  },
-  later,
-});
-
-export const createContext = (host) => {
+// Which providers answered 429, by card id: since when each is left alone,
+// until when, and how many times in a row it was.
+const createCooldowns = (now) => {
   const cooling = new Map();
-  // Per provider, where the last accepted login came from (a file path or a
-  // command), never the token itself.
-  const sources = new Map();
-  const remembered = new Map();
-  const now = () => host.now();
-  const isWindows = () => host.platform() === 'windows';
-  const inHome = (...parts) =>
-    joinPath(trimSlashes(String(host.home()).replaceAll('\\', '/')), ...parts);
-  // A folder from the settings: "~/..." is under the home folder.
-  const expand = (dir) => {
-    const path = dir.replaceAll('\\', '/');
-    if (path === '~') return inHome();
-    return path.startsWith('~/') ? inHome(path.slice(2)) : trimSlashes(path);
+  return {
+    cool: (id) => {
+      const last = cooling.get(id);
+      const isInARow = last && now() - last.until < IN_A_ROW_MS;
+      const times = isInARow ? last.times + 1 : 1;
+      const pause = COOLDOWNS_MS[Math.min(times, COOLDOWNS_MS.length) - 1];
+      cooling.set(id, { since: now(), times, until: now() + pause });
+    },
+    coolingUntil: (id) => {
+      const until = cooling.get(id)?.until ?? 0;
+      return now() < until ? until : null;
+    },
+    // The person asks: only the first, short pause still counts.
+    shortenCooldowns: () => {
+      for (const entry of cooling.values()) {
+        entry.until = Math.min(entry.until, entry.since + COOLDOWNS_MS[0]);
+      }
+    },
   };
+};
 
+// The cards collectors return: with a reading, or saying what is wrong.
+const createCards = ({ coolingUntil, now }) => {
   // `account` names the login a card belongs to (an email, a team, a
   // username); the card shows it under the provider's name.
   const report = (provider, parsed) => ({
@@ -171,10 +169,57 @@ export const createContext = (host) => {
     windows: [],
   });
 
-  const rateLimited = (provider) =>
-    unavailable(provider, 'Rate limited; retrying shortly');
+  const rateLimited = (provider) => {
+    const until = coolingUntil(provider.id);
+    return unavailable(
+      provider,
+      until
+        ? `Rate limited; next try at ${backAt(until, now())}`
+        : 'Rate limited; retrying shortly',
+    );
+  };
 
-  const cool = (id) => cooling.set(id, now() + COOLDOWN_MS);
+  return { rateLimited, report, unavailable };
+};
+
+// `ctx` for one refresh. `seen` holds the SHA-256 of each token used in it, in
+// memory only, so one login copied to several places (Windows and WSL) is
+// asked once. Each refresh has its own, as the panel and its dialog can
+// refresh at the same time; everything else stays shared.
+// `later(job)`, when given, runs a slow lookup without holding the card up.
+export const forRefresh = (ctx, seen, later = null) => ({
+  ...ctx,
+  // Whether `token` is still free this refresh; takes it when it is.
+  claim: (token) => {
+    if (!token) return true;
+    const hash = sha256Hex(String(token));
+    if (seen.has(hash)) return false;
+    seen.add(hash);
+    return true;
+  },
+  later,
+});
+
+export const createContext = (host) => {
+  // Per provider, where the last accepted login came from (a file path or a
+  // command), never the token itself.
+  const sources = new Map();
+  const remembered = new Map();
+  const now = () => host.now();
+  const { cool, coolingUntil, shortenCooldowns } = createCooldowns(now);
+  const { rateLimited, report, unavailable } = createCards({
+    coolingUntil,
+    now,
+  });
+  const isWindows = () => host.platform() === 'windows';
+  const inHome = (...parts) =>
+    joinPath(trimSlashes(String(host.home()).replaceAll('\\', '/')), ...parts);
+  // A folder from the settings: "~/..." is under the home folder.
+  const expand = (dir) => {
+    const path = dir.replaceAll('\\', '/');
+    if (path === '~') return inHome();
+    return path.startsWith('~/') ? inHome(path.slice(2)) : trimSlashes(path);
+  };
 
   const readText = async (file) => {
     try {
@@ -227,11 +272,7 @@ export const createContext = (host) => {
     helper: (name) => joinPath(host.appHome(), MOD_DIR, name),
     inHome,
 
-    isCooling: (id) => {
-      if (now() < (cooling.get(id) ?? 0)) return true;
-      cooling.delete(id);
-      return false;
-    },
+    isCooling: (id) => coolingUntil(id) !== null,
 
     isWindows,
 
@@ -299,6 +340,8 @@ export const createContext = (host) => {
     },
 
     settings: () => readSettings(host.settings?.()),
+
+    shortenCooldowns,
 
     // For a card whose login the person's Keychain or keyring kept back.
     storeRefused: (provider) =>

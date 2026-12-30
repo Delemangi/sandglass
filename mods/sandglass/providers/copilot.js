@@ -95,14 +95,25 @@ const ghUsers = async (ctx) => {
   return [...new Set(users)];
 };
 
+// gh waits on a locked keyring too. Its answer needs no network, so one this
+// slow was the keyring: gh is then left alone like a refused login
+// (ctx.pauseStore).
+const GH = 'gh';
+const GH_SLOW_MS = 5_000;
+
 const ghToken = async (ctx, user = null) => {
   // Without the host, gh may answer with its only server's token.
   const args = ['auth', 'token', '--hostname', GITHUB_HOST];
   if (user) args.push('--user', user);
-  const result = await ctx.runFirst(ghCommands(ctx), args, {
-    timeout: 10_000,
-  });
-  return result?.code === 0 ? String(result.stdout).trim() || null : null;
+  const started = ctx.now();
+  for (const command of ghCommands(ctx)) {
+    if (ctx.isStorePaused(GH)) return null;
+    const result = await ctx.run(command, args, { timeout: 10_000 });
+    if (result?.code === 0) return String(result.stdout).trim() || null;
+    if (ctx.now() - started >= GH_SLOW_MS) ctx.pauseStore(GH);
+    if (result) return null;
+  }
+  return null;
 };
 
 // Every gh account's token (a standalone Copilot CLI may keep its token in
@@ -422,7 +433,7 @@ const cliCards = async (ctx, memory, { config, shown }) => {
 // within the hour.
 const askLogins = async (ctx, logins) => {
   const memory = memoryOf(ctx);
-  memory.incomplete = false;
+  memory.incomplete = ctx.isStorePaused(GH);
   const cards = [];
   const shown = new Set();
   let last = null;

@@ -67,6 +67,19 @@ export const epochMs = (value) => {
   return Number.isFinite(t) ? t : null;
 };
 
+// A monthly limit's length: from the same day the month before (or that
+// month's last day) until its reset; 30 days when the reset isn't known.
+const monthLength = (resetsAt) => {
+  const end = epochMs(resetsAt);
+  if (end === null) return MONTH;
+  const start = new Date(end);
+  const day = start.getUTCDate();
+  start.setUTCMonth(start.getUTCMonth() - 1);
+  // The month before has no such day, so the date ran over: back to its end.
+  if (start.getUTCDate() !== day) start.setUTCDate(0);
+  return (end - start.getTime()) / 1_000;
+};
+
 export const prettyPlan = (plan) => {
   if (plan === '' || isMissing(plan)) return null;
   const key = String(plan).toLowerCase().replaceAll(PLAN_SEPARATORS, '');
@@ -560,21 +573,22 @@ export const parseCopilot = (body) => {
   const windows = [];
   const free = copilotFreeQuotas(body);
   const isFree = Object.keys(free).length > 0;
+  const resetsAt =
+    body?.quota_reset_date_utc ??
+    (isFree ? body.limited_user_reset_date : null);
   const snapshots = { ...free, ...body?.quota_snapshots };
   for (const [key, quota] of Object.entries(snapshots)) {
     if (!quota || quota.unlimited) continue;
     const percent = copilotPercent(quota);
     if (percent === null) continue;
     const window = makeWindow({
-      durationSec: MONTH,
+      durationSec: monthLength(resetsAt),
       id: `copilot:${key}`,
       label: COPILOT_LABELS[key] ?? title(key),
       lane: COPILOT_LANES.has(key) ? key : null,
       note: copilotLeft(quota),
       remaining: percent,
-      resetsAt:
-        body?.quota_reset_date_utc ??
-        (isFree ? body.limited_user_reset_date : null),
+      resetsAt,
       short: COPILOT_SHORT[key] ?? null,
     });
     if (window) windows.push(window);
@@ -610,7 +624,8 @@ export const parseOpenCode = (body) => {
         meter.status === 'rate-limited' ? 'Rate limited' : String(meter.status);
     }
     const window = makeWindow({
-      durationSec,
+      durationSec:
+        key === 'monthly' ? monthLength(meter.resetsAt) : durationSec,
       id: `opencode:${key}`,
       label,
       resetsAt: meter.resetsAt,
@@ -621,13 +636,14 @@ export const parseOpenCode = (body) => {
   return { note, plan: null, windows };
 };
 
-// The billing cycle's length, when Cursor gives both ends; else a month.
+// The billing cycle's length, when Cursor gives both ends; else the month
+// before its end.
 const cursorCycle = (body) => {
   const start = epochMs(body?.billingCycleStart ?? body?.billing_cycle_start);
   const end = epochMs(body?.billingCycleEnd ?? body?.billing_cycle_end);
   return start !== null && end !== null && end > start
     ? (end - start) / 1_000
-    : MONTH;
+    : monthLength(end);
 };
 
 const dollars = (cents) => `$${(cents / 100).toFixed(2)}`;

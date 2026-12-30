@@ -49,7 +49,13 @@ import {
 import { Reader } from './reader.js';
 import { Renewals } from './renewals.js';
 import { settingsPage } from './settings-page.js';
-import { isStale, needsAttention, sortProviders, staleCount } from './state.js';
+import {
+  isSpent,
+  isStale,
+  needsAttention,
+  sortProviders,
+  staleCount,
+} from './state.js';
 import { CHIP_GAP, chipFor, fitChips, stripCards } from './strip.js';
 import { soonestRunOut, stripChip } from './widgets.js';
 
@@ -110,9 +116,14 @@ const renewals = new Renewals({ now: () => Date.now() });
 // at once, before the next read drops it.
 const visibleCards = () => reader.providers.filter((p) => isShown(p));
 
+// The cards in the order they are drawn.
+const spentAt = () => (prefs().sinkSpent ? Date.now() : null);
+const sortedCards = () =>
+  sortProviders(visibleCards(), prefs().order, spentAt());
+
 // Shares the cards with the status-bar strip when they changed.
 const publishStrip = () => {
-  const next = stripCards(visibleCards(), prefs().order);
+  const next = stripCards(visibleCards(), prefs().order, spentAt());
   const same =
     JSON.stringify(next) === JSON.stringify(shared(STRIP_KEY) ?? null);
   // Before the first read, a copy with nothing to show leaves the last cards.
@@ -154,8 +165,7 @@ const footerText = (stale, narrow) => {
   return narrow ? 'Local logins' : 'Local logins · refresh 5m';
 };
 
-const orderedIds = () =>
-  sortProviders(visibleCards(), prefs().order).map((p) => p.id);
+const orderedIds = () => sortedCards().map((p) => p.id);
 
 const headerLabel = (count, now) => {
   if (reader.loading) return 'refreshing';
@@ -190,11 +200,17 @@ const footer = (t, now, narrow) => {
 
 // Moves the card `from` to where the card `to` is, and keeps that order.
 const moveCard = (from, to, cx) => {
+  // Used-up cards kept last are ordered by when they are back.
+  const now = spentAt();
+  const isPlaced = (p) => now !== null && isSpent(p, now);
+  if (visibleCards().some((p) => [from, to].includes(p.id) && isPlaced(p))) {
+    return;
+  }
   const order = savedOrder({
     from,
     last: new Set(
       visibleCards()
-        .filter((p) => needsAttention(p))
+        .filter((p) => needsAttention(p) || isPlaced(p))
         .map((p) => p.id),
     ),
     saved: prefs().order,
@@ -522,7 +538,7 @@ export default class AgentUsage extends View {
   // drawn above the others (heldCard).
   listItems(view, render) {
     const held = this.drag.held();
-    return sortProviders(visibleCards(), prefs().order).map((p) =>
+    return sortedCards().map((p) =>
       p.id === held
         ? div()
             .id(`usage-slot-${p.id}`)

@@ -1,7 +1,13 @@
+import { backAt } from './format.js';
 // The status-bar strip: which cards it shows, the number and short name on
 // each chip, and how many chips fit.
 import { DESKTOP_ID } from './providers/claude.js';
-import { liveWindows, lowestWindow, sortProviders } from './state.js';
+import {
+  liveWindows,
+  lowestWindow,
+  sortProviders,
+  spentUntil,
+} from './state.js';
 
 // A short name for a card on the strip, shown when its provider has several
 // cards: "Desktop" for the Claude app, the person on a shared team
@@ -82,9 +88,9 @@ const alertOf = (p) =>
 
 // What the panel shares with the status-bar strip: each card that has a
 // reading or says what is wrong, in panel order, with only what the strip
-// draws.
-export const stripCards = (providers, order = []) => {
-  const shown = sortProviders(providers, order).filter(
+// draws. `spentAt` is sortProviders'.
+export const stripCards = (providers, order = [], spentAt = null) => {
+  const shown = sortProviders(providers, order, spentAt).filter(
     (p) => hasReadings(p) || alertOf(p) !== null,
   );
   const labelOf = labelsFor(shown);
@@ -95,6 +101,8 @@ export const stripCards = (providers, order = []) => {
     id: p.id,
     label: labelOf(p),
     name: p.name,
+    openLane: Boolean(p.openLane),
+    paysOn: Boolean(p.paysOn),
     program: p.program ?? null,
     stale: Boolean(p.stale),
     tint: Boolean(p.tint),
@@ -102,6 +110,7 @@ export const stripCards = (providers, order = []) => {
     windows: (p.windows ?? []).map((w) => ({
       durationSec: w.durationSec ?? null,
       label: w.label,
+      lane: w.lane ?? null,
       remaining: w.remaining,
       resetsAt: w.resetsAt ?? null,
       scoped: Boolean(w.scoped),
@@ -136,21 +145,24 @@ export const STRIP_STALE_MS = 20 * 60 * 1_000;
 
 // What a chip draws: the limit its number comes from, or the card's alert;
 // null when there is neither (every limit has reset). `stale` when the card
-// is marked stale or its reading is old.
+// is marked stale or its reading is old; `back` says when a card that can't be
+// used until then is back, in place of "0%".
 export const chipFor = (card, show, now) => {
   const w = chipWindow(card, show, now);
   if (w) {
     const old =
       Boolean(card.updatedAt) && now - card.updatedAt > STRIP_STALE_MS;
+    const until = w.remaining <= 0 ? spentUntil(card, now) : null;
     return {
       alert: null,
+      back: until === null ? null : backAt(until, now),
       shown: w.label,
       stale: Boolean(card.stale) || old,
       value: Math.round(w.remaining),
     };
   }
   return card.alert
-    ? { alert: card.alert, shown: null, stale: false, value: null }
+    ? { alert: card.alert, back: null, shown: null, stale: false, value: null }
     : null;
 };
 
@@ -170,7 +182,8 @@ export const STRIP_PADDING = 20;
 // kept before any number.
 const stripWidth = (list) => {
   let sum = STRIP_PADDING + CHIP_GAP * Math.max(0, list.length - 1);
-  for (const c of list) sum += chipWidth(c.value ?? '!', c.label, c.warn);
+  for (const c of list)
+    sum += chipWidth(c.back ?? c.value ?? '!', c.label, c.warn);
   return sum;
 };
 

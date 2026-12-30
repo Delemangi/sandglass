@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { backAt } from '../mods/sandglass/format.js';
 import {
   chipFor,
   chipLabel,
@@ -54,6 +55,7 @@ test('stripCards keeps cards with readings, in panel order', () => {
   assert.deepEqual(Object.keys(cards[0].windows[0]).toSorted(), [
     'durationSec',
     'label',
+    'lane',
     'remaining',
     'resetsAt',
     'scoped',
@@ -203,6 +205,7 @@ test('chipFor gives the number and its limit, an alert, or nothing', () => {
   };
   assert.deepEqual(chipFor(opencode, 'weekly', NOW), {
     alert: null,
+    back: null,
     shown: 'Monthly',
     stale: false,
     value: 0,
@@ -214,11 +217,34 @@ test('chipFor gives the number and its limit, an alert, or nothing', () => {
   const expired = { ...chipCard('claude', []), alert: EXPIRED };
   assert.deepEqual(chipFor(expired, 'lowest', NOW), {
     alert: EXPIRED,
+    back: null,
     shown: null,
     stale: false,
     value: null,
   });
   assert.equal(chipFor(chipCard('none', []), 'lowest', NOW), null);
+});
+
+test('a used-up card says when it is back; one that can still be used, 0%', () => {
+  const resetsAt = NOW + 51 * 3_600_000;
+  const weekly = { ...lim('Weekly', 0, 604_800), resetsAt };
+  const used = chipCard('claude', [lim('5-hour', 100, 18_000), weekly]);
+  const back = backAt(resetsAt, NOW);
+  assert.equal(chipFor(used, 'lowest', NOW).back, back);
+  assert.equal(chipFor({ ...used, paysOn: true }, 'lowest', NOW).back, null);
+  const oneModel = chipCard('claude', [
+    lim('Weekly', 40, 604_800),
+    { ...weekly, scoped: true },
+  ]);
+  assert.equal(chipFor(oneModel, 'lowest', NOW).back, null);
+  // The panel shares what this needs, and the strip makes room for it.
+  const [shared] = stripCards([provider('a', { ...used, paysOn: true })]);
+  assert.equal(shared.paysOn, true);
+  const chip = { back, label: null, value: 0, warn: false };
+  assert.ok(
+    fitChips([chip], 500).width >
+      fitChips([{ ...chip, back: null }], 500).width,
+  );
 });
 
 test('fitChips keeps an alert over any number', () => {

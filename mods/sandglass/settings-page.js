@@ -165,6 +165,18 @@ export const settingsPage = ({
       label: 'Weekly numbers on the status bar',
       on: (stripShow ?? prefs.show) === 'weekly',
     },
+    {
+      about: 'Cards you can use now stay on top, then the first one back.',
+      fixed: false,
+      flip: (on) => {
+        setPrefs({ sinkSpent: on });
+        // The status-bar strip follows; nothing is read again.
+        refreshPanel();
+      },
+      id: 'spent',
+      label: 'Used-up cards last',
+      on: prefs.sinkSpent,
+    },
   ];
   if (isWindows) {
     switches.push({

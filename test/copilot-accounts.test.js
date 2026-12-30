@@ -91,3 +91,24 @@ describe('Copilot accounts', () => {
     assert.deepEqual(host.asked, ['alice']);
   });
 });
+
+test('gh held up by a locked keyring is left alone for an hour', async () => {
+  const host = fakeHost({ platform: 'linux' });
+  const runs = [];
+  host.exec = (command) => {
+    if (!command.endsWith('gh')) return Promise.reject(new Error('missing'));
+    runs.push(command);
+    host.advance(10_000);
+    return Promise.reject(new Error('timed out'));
+  };
+  const { collectAll } = createCollectors(host);
+  await collectAll();
+  await collectAll();
+  assert.deepEqual(runs, ['gh']);
+  // The refresh button asks it again, and so does an hour.
+  await collectAll({ retryRefused: true });
+  assert.equal(runs.length, 2);
+  host.advance(60 * 60 * 1_000);
+  await collectAll();
+  assert.equal(runs.length, 3);
+});

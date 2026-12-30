@@ -153,6 +153,7 @@ export const createCollectors = (host) => {
       if (retryRefused) {
         for (const c of [ctx, ...wslContexts.values()]) {
           c.resumeStores();
+          c.shortenCooldowns();
           forgetProfiles(c);
           antigravity.forgetPlan(c);
         }
