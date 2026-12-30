@@ -97,6 +97,10 @@ try {
         return
     }
 
+    # The token goes to curl on stdin, without a BOM (see cursor-usage.ps1).
+    $noBom = New-Object Text.UTF8Encoding $false
+    $OutputEncoding = $noBom
+    try { [Console]::InputEncoding = $noBom } catch { }
     $headers = "header = `"Authorization: Bearer $token`"`nheader = `"Content-Type: application/json`"`n"
     $body = @{ cloudaicompanionProject = $project } | ConvertTo-Json -Compress
     $bodyFile = Join-Path $env:TEMP ("herdr-agy-tier-" + [guid]::NewGuid() + ".json")

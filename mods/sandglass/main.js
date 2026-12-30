@@ -47,14 +47,9 @@ import {
   usageUrlOf,
 } from './providers/index.js';
 import { Reader } from './reader.js';
+import { Renewals } from './renewals.js';
 import { settingsPage } from './settings-page.js';
-import {
-  isStale,
-  needsAttention,
-  settleRenewals,
-  sortProviders,
-  staleCount,
-} from './state.js';
+import { isStale, needsAttention, sortProviders, staleCount } from './state.js';
 import { CHIP_GAP, chipFor, fitChips, stripCards } from './strip.js';
 import { soonestRunOut, stripChip } from './widgets.js';
 
@@ -64,6 +59,8 @@ const CACHE_KEY = 'sandglass.cache.v1';
 const TICK_MS = 10 * 1_000;
 // How often a copy shows what a read under way has brought.
 const FOLLOW_MS = 200;
+// How often a copy looks for logins to renew, and shows what became of them.
+const RENEW_MS = 1_000;
 const COMPACT_WIDTH = 260;
 const HIDE_ICON = 'mods/workspace-chrome/panel-right.svg';
 const CLOSE_ICON = 'mods/workspace-chrome/x.svg';
@@ -107,6 +104,8 @@ const reader = new Reader({
   settingsKey: () => JSON.stringify(settingsNow()),
 });
 
+const renewals = new Renewals({ now: () => Date.now() });
+
 // The cards the settings don't hide; a card hidden on the settings page goes
 // at once, before the next read drops it.
 const visibleCards = () => reader.providers.filter((p) => isShown(p));
@@ -143,6 +142,7 @@ const loadCache = () => {
 };
 
 reader.onRead = () => {
+  renewals.settle(reader.providers, reader.current.startedAt);
   saveCache();
   publishStrip();
 };
@@ -500,12 +500,9 @@ export default class AgentUsage extends View {
     this.dockError = null;
     // For the palette's "Reset Sandglass card order" (actions.js).
     this.publishStrip = publishStrip;
-    // Card ids whose login Claude Code is renewing: 'running', 'reading'
-    // (renewed, usage being read again) or 'failed'. See settleRenewals.
-    this.renewing = new Map();
     // What this copy drew last (sync).
     this.following = false;
-    this.reads = 0;
+    this.renewed = renewals.version;
     this.version = 0;
     loadCache();
     publishStrip();
@@ -517,6 +514,8 @@ export default class AgentUsage extends View {
     this.tick(cx);
     // eslint-disable-next-line unicorn/no-array-method-this-argument -- Herdr's timer, not Array#every.
     cx.timer.every(TICK_MS, (later) => this.tick(later));
+    // eslint-disable-next-line unicorn/no-array-method-this-argument -- Herdr's timer, not Array#every.
+    cx.timer.every(RENEW_MS, (later) => this.renewLogins(later));
   }
 
   // The cards in order; the held one leaves a gap of its height, as it is
@@ -541,6 +540,8 @@ export default class AgentUsage extends View {
 
   refreshChanged(cx) {
     void reader.readChanged(this);
+    // A card hidden on the settings page leaves the strip without a read.
+    publishStrip();
     this.follow(cx);
   }
 
@@ -585,8 +586,11 @@ export default class AgentUsage extends View {
       pending: reader.pending,
       press: (provider, event, cx) => this.drag.press(provider.id, event, cx),
       release: (cx) => this.drag.release(cx),
-      renew: (provider, cx) => this.renewLogin(provider, cx),
-      renewing: this.renewing,
+      renew: (provider, cx) => {
+        renewals.request(provider);
+        this.renewLogins(cx);
+      },
+      renewing: renewals.states(),
       t,
       zoom: Number(herdrSettings()?.zoom) || 1,
     };
@@ -618,28 +622,30 @@ export default class AgentUsage extends View {
       .when(held !== null, (el) => el.child(held));
   }
 
-  // Has Claude Code renew the card's login, then reads usage again.
-  renewLogin(provider, cx) {
-    const state = this.renewing.get(provider.id);
-    if (state === 'running' || state === 'reading') return;
-    this.renewing.set(provider.id, 'running');
+  // Has Claude Code renew the logins asked for, when this is the copy to do
+  // it (renewals.js), then reads usage again.
+  renewLogins(cx) {
+    const docked = !this.overlay;
+    renewals.beat(this, { docked });
+    const asked = renewals.take(this, { docked });
+    for (const entry of asked) {
+      cx.spawn(async (later) => {
+        let renewed = false;
+        try {
+          renewed = await collectors.renewClaude(entry.renew);
+        } catch {
+          // Reported as not renewed.
+        }
+        renewals.finish(entry, renewed);
+        if (!renewed) return;
+        // A read already under way may have used the old login.
+        while (reader.loading) await later.sleep(250);
+        this.refresh(later, { manual: true });
+      });
+    }
+    if (this.renewed === renewals.version) return;
+    this.renewed = renewals.version;
     cx.notify();
-    cx.spawn(async (later) => {
-      let renewed = false;
-      try {
-        renewed = await collectors.renewClaude(provider.renew ?? {});
-      } catch {
-        // Reported as not renewed.
-      }
-      // Until the next reading shows the card again, no second click: each
-      // one is a paid request.
-      this.renewing.set(provider.id, renewed ? 'reading' : 'failed');
-      later.notify();
-      if (!renewed) return;
-      // A read already under way may have used the old login.
-      while (reader.loading) await later.sleep(250);
-      this.refresh(later, { manual: true });
-    });
   }
 
   // The status-bar strip: one chip per card (the lowest limit, or the lowest
@@ -691,10 +697,6 @@ export default class AgentUsage extends View {
 
   // Whether the cards changed since this copy last drew them.
   sync() {
-    if (this.reads !== reader.reads) {
-      this.reads = reader.reads;
-      this.renewing = settleRenewals(this.renewing, reader.providers);
-    }
     if (this.version === reader.version) return false;
     this.version = reader.version;
     return true;

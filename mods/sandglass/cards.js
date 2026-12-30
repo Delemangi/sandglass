@@ -244,7 +244,7 @@ const renewText = (provider, state) => {
 
 const renewNotice = (provider, { renew, renewing, t }) => {
   const state = renewing.get(provider.id);
-  if (state === 'running' || state === 'reading') {
+  if (state && state !== 'failed') {
     return div()
       .text_size(10.5)
       .text_color(t.dim)

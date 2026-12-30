@@ -24,7 +24,7 @@ export const settleRenewals = (renewing, providers) => {
   for (const [id, state] of renewing) {
     const card = providers.find((p) => p.id === id);
     const stillExpired = Boolean(card?.renew);
-    if (state === 'running') next.set(id, state);
+    if (state === 'queued' || state === 'running') next.set(id, state);
     else if (stillExpired) next.set(id, 'failed');
   }
   return next;

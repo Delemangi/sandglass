@@ -544,9 +544,23 @@ const copilotNote = (body, snapshots) => {
     : 'No usage data';
 };
 
+// Copilot Free may report its lanes the older way: what is left in
+// `limited_user_quotas`, of the month's `monthly_quotas`.
+const copilotFreeQuotas = (body) => {
+  const left = body?.limited_user_quotas ?? {};
+  const monthly = body?.monthly_quotas ?? {};
+  return Object.fromEntries(
+    Object.keys(monthly)
+      .filter((key) => !isMissing(left[key]))
+      .map((key) => [key, { entitlement: monthly[key], remaining: left[key] }]),
+  );
+};
+
 export const parseCopilot = (body) => {
   const windows = [];
-  const snapshots = body?.quota_snapshots ?? {};
+  const free = copilotFreeQuotas(body);
+  const isFree = Object.keys(free).length > 0;
+  const snapshots = { ...free, ...body?.quota_snapshots };
   for (const [key, quota] of Object.entries(snapshots)) {
     if (!quota || quota.unlimited) continue;
     const percent = copilotPercent(quota);
@@ -558,7 +572,9 @@ export const parseCopilot = (body) => {
       lane: COPILOT_LANES.has(key) ? key : null,
       note: copilotLeft(quota),
       remaining: percent,
-      resetsAt: body?.quota_reset_date_utc,
+      resetsAt:
+        body?.quota_reset_date_utc ??
+        (isFree ? body.limited_user_reset_date : null),
       short: COPILOT_SHORT[key] ?? null,
     });
     if (window) windows.push(window);
@@ -571,7 +587,7 @@ export const parseCopilot = (body) => {
       (quota) => quota?.unlimited === true,
     ),
     paysOn: snapshots.premium_interactions?.overage_permitted === true,
-    plan: prettyPlan(body?.copilot_plan),
+    plan: isFree ? 'Free' : prettyPlan(body?.copilot_plan),
     windows,
   };
 };

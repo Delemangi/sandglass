@@ -33,7 +33,9 @@ const ids = async (host) => {
 };
 
 describe('Copilot accounts', () => {
-  const files = { [APPS]: { a: login('alice'), b: login('bob') } };
+  const files = {
+    [APPS]: { 'github.com:a': login('alice'), 'github.com:b': login('bob') },
+  };
 
   test('the main card stays with its account across restarts', async () => {
     const kept = new Map();
@@ -47,7 +49,7 @@ describe('Copilot accounts', () => {
   test('another account takes the main card once the first is gone', async () => {
     const kept = new Map();
     await ids(github({ files, kept }));
-    const left = { [APPS]: { b: login('bob') } };
+    const left = { [APPS]: { 'github.com:b': login('bob') } };
     assert.deepEqual(await ids(github({ files: left, kept })), [
       'bob: copilot',
     ]);

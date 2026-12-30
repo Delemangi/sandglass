@@ -109,7 +109,8 @@ const createStore = ({ host, now, run }) => {
 // memory only, so one login copied to several places (Windows and WSL) is
 // asked once. Each refresh has its own, as the panel and its dialog can
 // refresh at the same time; everything else stays shared.
-export const forRefresh = (ctx, seen) => ({
+// `later(job)`, when given, runs a slow lookup without holding the card up.
+export const forRefresh = (ctx, seen, later = null) => ({
   ...ctx,
   // Whether `token` is still free this refresh; takes it when it is.
   claim: (token) => {
@@ -119,6 +120,7 @@ export const forRefresh = (ctx, seen) => ({
     seen.add(hash);
     return true;
   },
+  later,
 });
 
 export const createContext = (host) => {
@@ -262,6 +264,12 @@ export const createContext = (host) => {
     readText,
 
     recall: (key) => host.recall?.(key) ?? null,
+
+    // An answer `remember` still keeps, or null.
+    recallNow: (key) => {
+      const kept = remembered.get(key);
+      return kept && now() < kept.until ? kept.value : null;
+    },
 
     // A slow answer kept for `ttlMs`, which may depend on the answer;
     // failures (null) are not kept.

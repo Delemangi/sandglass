@@ -12,10 +12,24 @@ const SLOW_SLACK_MS = 30 * 1_000;
 // An owner this long silent has closed.
 const SILENT_MS = 3 * 1_000;
 
+// Whether settings `next` (their keys) ask for nothing `before` didn't: they
+// are the same but for more hidden cards.
+const onlyHidesMore = (before, next) => {
+  if (before === null) return false;
+  const [{ hide: old = [], ...rest }, { hide = [], ...others }] = [
+    JSON.parse(before),
+    JSON.parse(next),
+  ];
+  return (
+    JSON.stringify(rest) === JSON.stringify(others) &&
+    old.every((id) => hide.includes(id))
+  );
+};
+
 export class Reader {
-  // `collectAll` asks the providers (providers/index.js); `settingsKey()`
-  // tells one set of settings from another. `onRead`, set by the panel, runs
-  // after every read.
+  // `collectAll` asks the providers (providers/index.js); `settingsKey()` is
+  // the settings as JSON. `onRead`, set by the panel, runs after every read
+  // and when a late part comes in.
   constructor({ collectAll, now, settingsKey }) {
     this.collectAll = collectAll;
     this.now = now;
@@ -37,6 +51,17 @@ export class Reader {
     this.current = { answered: new Map(), beatAt: 0, key: null, startedAt: 0 };
   }
 
+  // Parts of a card that came after its usage, maybe after the read.
+  addLate({ id, ...parts }) {
+    const card = this.providers.find((p) => p.id === id);
+    if (card?.status !== 'ok') return;
+    this.providers = this.providers.map((p) =>
+      p === card ? { ...card, ...parts } : p,
+    );
+    this.version += 1;
+    if (!this.loading) this.onRead?.();
+  }
+
   async ask(read, retryRefused) {
     const { answered, slow } = read;
     const isCurrent = () => this.current === read;
@@ -48,6 +73,7 @@ export class Reader {
       });
     };
     const { hidden, removed } = await this.collectAll({
+      onLate: (parts) => this.addLate(parts),
       onResult: (program, cards) => {
         if (!isCurrent()) return;
         this.pending.delete(program);
@@ -90,10 +116,20 @@ export class Reader {
     return this.loading && this.now() - this.current.beatAt > SILENT_MS;
   }
 
+  // Whether the read under way, or the last one, asked for all the settings
+  // want now. Hiding cards needs no new read.
+  isCovered() {
+    const key = this.settingsKey();
+    if (this.current.key === key) return true;
+    if (!onlyHidesMore(this.current.key, key)) return false;
+    this.current.key = key;
+    return true;
+  }
+
   // Whether the cards can be shown as they are, or are being read.
   isFresh() {
     return (
-      this.current.key === this.settingsKey() &&
+      this.isCovered() &&
       (this.loading
         ? !this.isAbandoned()
         : !isReadDue(this.current.startedAt, this.now()))
@@ -146,6 +182,7 @@ export class Reader {
   // Reads again after the settings changed what is read. A read already under
   // way started with the old settings, so another follows it.
   async readChanged(owner = null) {
+    if (this.isCovered()) return;
     if (this.loading && !this.isAbandoned()) this.again = true;
     else await this.read({ manual: true, owner });
   }

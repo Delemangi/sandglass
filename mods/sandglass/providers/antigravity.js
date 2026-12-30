@@ -93,6 +93,47 @@ export const forgetPlan = (ctx) => ctx.forget(PLAN);
 const antigravityPlan = (ctx) =>
   ctx.remember(PLAN, PLAN_TTL_MS, () => lookUpAntigravityPlan(ctx));
 
+const planParts = ({ credits, paysOn = false, plan }) => ({
+  extras: credits ? [credits] : [],
+  paysOn,
+  plan,
+});
+
+// Per collector: the plan shown last, and when the lookup under way began.
+const lookups = new WeakMap();
+// Longer than a lookup takes; one still open then was cancelled.
+const LOOKUP_MS = 60 * 1_000;
+
+// The plan known now. A keyring can take 25 seconds to answer, so in a refresh
+// (`ctx.later`) the lookup goes on after the card is shown, once at a time.
+const planNow = async (ctx, isOther) => {
+  if (!lookups.has(ctx.memoryKey)) {
+    lookups.set(ctx.memoryKey, { last: null, startedAt: null });
+  }
+  const memory = lookups.get(ctx.memoryKey);
+  if (isOther) memory.last = null;
+  const kept = ctx.recallNow(PLAN);
+  if (kept) {
+    memory.last = kept;
+    return kept;
+  }
+  if (!ctx.later) return (await antigravityPlan(ctx)) ?? NO_PLAN;
+  const isUnderWay =
+    memory.startedAt !== null && ctx.now() - memory.startedAt < LOOKUP_MS;
+  if (!isUnderWay) {
+    memory.startedAt = ctx.now();
+    ctx.later(async () => {
+      const found = await antigravityPlan(ctx);
+      memory.startedAt = null;
+      // A failed lookup leaves the last plan on the card.
+      if (!found) return null;
+      memory.last = found;
+      return { id: provider.id, ...planParts(found) };
+    });
+  }
+  return memory.last ?? NO_PLAN;
+};
+
 // agy doesn't say which account it uses. A limit whose reset moved before it
 // came is another account's, so the plan is looked up again.
 const RESET_SLACK_MS = 10 * 60 * 1_000;
@@ -135,15 +176,13 @@ const collectAntigravity = async (ctx) => {
     return ctx.unavailable(provider, `Usage unavailable (${parsed.error})`);
   }
   if (parsed.windows.length === 0) return null;
-  if (isOtherAccount(ctx, parsed.windows)) forgetPlan(ctx);
+  const isOther = isOtherAccount(ctx, parsed.windows);
+  if (isOther) forgetPlan(ctx);
   // Only after agy answered: the lookup reads agy's saved login, which agy
   // renews when it has expired. Run alongside, it would read the old one.
-  const { credits, paysOn, plan } = (await antigravityPlan(ctx)) ?? NO_PLAN;
   return ctx.report(provider, {
     ...parsed,
-    extras: credits ? [credits] : [],
-    paysOn,
-    plan,
+    ...planParts(await planNow(ctx, isOther)),
   });
 };
 

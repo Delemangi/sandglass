@@ -21,6 +21,7 @@ const QUICKJS_FILES = [
   'mods/sandglass/prefs.js',
   'mods/sandglass/providers/**/*.js',
   'mods/sandglass/reader.js',
+  'mods/sandglass/renewals.js',
   'mods/sandglass/settings-page.js',
   'mods/sandglass/sha256.js',
   'mods/sandglass/state.js',

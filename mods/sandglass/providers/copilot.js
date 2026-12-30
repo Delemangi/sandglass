@@ -20,6 +20,30 @@ export const provider = {
 
 const OAUTH_TOKEN_LINE = /oauth_token:\s*(?<token>[^\s#]+)/gu;
 
+// Only github.com's logins are read: a GitHub Enterprise server's token must
+// not go to api.github.com.
+const GITHUB_HOST = 'github.com';
+// apps.json keys its logins "<host>:<app id>", older files "<host>".
+const isGithubKey = (key) =>
+  key.toLowerCase() === GITHUB_HOST ||
+  key.toLowerCase().startsWith(`${GITHUB_HOST}:`);
+
+const LINE_BREAK = /\r?\n/u;
+const SECTION = /^["']?(?<host>[^\s"'#:]+)["']?:/u;
+
+// The part of gh's hosts file about github.com (one section per host).
+const githubSection = (text) => {
+  const kept = [];
+  let isGithub = false;
+  const lines = text ? text.split(LINE_BREAK) : [];
+  for (const line of lines) {
+    const section = SECTION.exec(line);
+    if (section) isGithub = section.groups.host.toLowerCase() === GITHUB_HOST;
+    else if (isGithub) kept.push(line);
+  }
+  return kept.join('\n');
+};
+
 // Logins from the first readable apps.json, then from gh's hosts files.
 const copilotFileLogins = async (ctx) => {
   const logins = [];
@@ -31,8 +55,8 @@ const copilotFileLogins = async (ctx) => {
   for (const file of appFiles) {
     const apps = await ctx.readJson(file);
     if (!apps || typeof apps !== 'object') continue;
-    for (const entry of Object.values(apps)) {
-      if (entry?.oauth_token) {
+    for (const [key, entry] of Object.entries(apps)) {
+      if (entry?.oauth_token && isGithubKey(key)) {
         logins.push({ source: file, token: String(entry.oauth_token) });
       }
     }
@@ -44,7 +68,7 @@ const copilotFileLogins = async (ctx) => {
   ];
   const texts = await Promise.all(hostFiles.map((file) => ctx.readText(file)));
   for (const [index, text] of texts.entries()) {
-    const matches = text ? text.matchAll(OAUTH_TOKEN_LINE) : [];
+    const matches = githubSection(text).matchAll(OAUTH_TOKEN_LINE);
     for (const match of matches) {
       logins.push({ source: hostFiles[index], token: match.groups.token });
     }
@@ -63,13 +87,18 @@ const ghUsers = async (ctx) => {
   ];
   const texts = await Promise.all(files.map((file) => ctx.readText(file)));
   const users = texts.flatMap((text) =>
-    text ? Array.from(text.matchAll(GH_USER_LINE), (m) => m.groups.user) : [],
+    Array.from(
+      githubSection(text).matchAll(GH_USER_LINE),
+      (m) => m.groups.user,
+    ),
   );
   return [...new Set(users)];
 };
 
 const ghToken = async (ctx, user = null) => {
-  const args = user ? ['auth', 'token', '--user', user] : ['auth', 'token'];
+  // Without the host, gh may answer with its only server's token.
+  const args = ['auth', 'token', '--hostname', GITHUB_HOST];
+  if (user) args.push('--user', user);
   const result = await ctx.runFirst(ghCommands(ctx), args, {
     timeout: 10_000,
   });
