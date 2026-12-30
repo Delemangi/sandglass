@@ -108,7 +108,9 @@ page.
 Clicking a card opens that provider's usage page in the browser (all but
 Antigravity, which has none). Ctrl-clicking a card (cmd-click on macOS) opens
 a new tab in the focused terminal's folder running that card's agent, as
-Herdr's new-tab menu knows it (not for the desktop app's card). Another login
+Herdr's new-tab menu knows it (not for the desktop app's card). While a space
+on another machine is shown, the tab opens in this computer's first space, in
+the home folder. Another login
 folder starts the CLI with it (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`). The block's
 props can replace any card's command (`{cwd}` becomes the folder):
 
@@ -195,7 +197,8 @@ profile whose login expired more than a week ago, with nothing cached, is
 treated as unused and hidden.
 
 The Claude desktop app (Windows and macOS) adds one more card, "… · Desktop
-app", when it is signed in to an account no Claude Code profile shows. The app
+app", when it is signed in to an account no Claude Code profile shows. It
+doesn't need Claude Code installed. The app
 keeps its login encrypted; a bundled Node helper decrypts it, asks for the
 usage, and prints only the usage and the account's name. The token is only
 read: when it expires the card says to open the Claude app, which renews it.
@@ -221,8 +224,9 @@ keyring, as in most WSL distributions. Those are read last, and only for
 accounts no other login showed, since a keyring may ask to allow the read.
 On Windows `copilot-usage.ps1` reads the ones in Credential Manager and asks
 GitHub itself, so they never leave it. Only github.com accounts are asked. A
-Copilot CLI login GitHub refuses says "Run copilot login to sign in again". The first account keeps
-the card id `copilot`, the others get `copilot-<login>`. A token that belongs
+Copilot CLI login GitHub refuses says "Run copilot login to sign in again". The first account gets
+the card id `copilot` and keeps it, also after a restart; the others get
+`copilot-<login>`. A token that belongs
 to an account already shown is not asked again, and a refused one waits an
 hour, or until you sign in again.
 
@@ -325,7 +329,7 @@ The mod never refreshes or rewrites a login. If a token has expired, it says
 so; run the matching CLI once (`claude`, `codex`, `opencode`, `agy`,
 `copilot login` or `gh auth login` for Copilot, or `agent login` for Cursor)
 and the next refresh picks up the new login. An expired Claude Code login has a
-**Refresh** link: it runs Claude Code once for that profile (`claude -p` with
+**Refresh** link, shown as soon as it expires: it runs Claude Code once for that profile (`claude -p` with
 a one-line prompt on Haiku, no session kept, without user settings or MCP
 servers), which renews the login itself; the card then reads usage again.
 That request counts toward the seat's usage, and it runs only when clicked.
@@ -406,7 +410,7 @@ pauses for five minutes instead of retrying every poll.
   Codex: `codex.svg` is Herdr's icon without its white tile, to match the rest.
 - A provider that fails or is missing from a refresh (a login file caught
   mid-write, a CLI that timed out) keeps its last reading, marked stale, for up
-  to 30 minutes. A refresh that reads nothing at all keeps every card.
+  to 30 minutes, also when a refresh reads nothing at all.
 - Only this computer's CLI logins are read; remote Herdr spaces/machines are
   not included yet.
 - The Copilot CLI's logins are read from `~/.copilot/config.json`;

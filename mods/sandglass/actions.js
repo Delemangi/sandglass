@@ -5,6 +5,7 @@ import {
   closeOverlay,
   exec,
   focused,
+  home,
   knownAgents,
   layout,
   layouts,
@@ -12,10 +13,11 @@ import {
   openOverlay,
   run,
   shared,
+  spaces,
   window,
 } from 'herdr';
 
-import { launchCommand } from './launch.js';
+import { launchCommand, launchPlace } from './launch.js';
 import {
   blockIdOf,
   copyName,
@@ -198,21 +200,27 @@ export const openUrl = async (url) => {
   }
 };
 
-// Opens a new tab in the focused terminal's folder running the card's agent
-// (launch.js); a card without one does nothing.
+// Opens a new tab running the card's agent, in the focused terminal's folder
+// when that is on this computer (launch.js); a card without one does nothing.
 export const launchAgent = async (provider, props) => {
   try {
+    const place = launchPlace({
+      focused: focused(),
+      home: home(),
+      spaces: spaces(),
+    });
     const next = launchCommand(provider, {
       agents: await knownAgents(),
-      cwd: focused()?.cwd ?? null,
+      cwd: place.cwd,
       envHelper: `${appHome()}/mods/sandglass/with-env.ps1`,
       platform: window()?.platform,
       props,
     });
     if (!next) return;
-    run('tab.new', {
+    run(place.command, {
       argv: next.argv,
       ...(next.folder && { folder: next.folder }),
+      ...place.target,
       focus: true,
     });
   } catch {

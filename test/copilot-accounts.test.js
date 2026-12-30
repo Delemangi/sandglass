@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+import { createCollectors } from '../mods/sandglass/providers/index.js';
+import { fakeHost, json, RATE_LIMITED } from './fake-host.js';
+
+const APPS = '.config/github-copilot/apps.json';
+const login = (name) => ({ oauth_token: name });
+
+// Each token is its account's name; `status` says what GitHub answers.
+const github = ({ files, kept = new Map(), status = {} }) => {
+  const host = fakeHost({ files, platform: 'linux' });
+  host.asked = [];
+  host.fetch = (_url, { headers }) => {
+    const name = headers.Authorization.replace('Bearer ', '');
+    host.asked.push(name);
+    return Promise.resolve(
+      json(status[name] ?? 200, {
+        copilot_plan: 'individual',
+        login: name,
+        quota_snapshots: { chat: { percent_remaining: 50 } },
+      }),
+    );
+  };
+  host.keep = (key, value) => kept.set(key, value);
+  host.recall = (key) => kept.get(key) ?? null;
+  return host;
+};
+
+const ids = async (host) => {
+  const cards = await createCollectors(host).collectCopilot();
+  return cards.map((card) => `${card.account}: ${card.id}`);
+};
+
+describe('Copilot accounts', () => {
+  const files = { [APPS]: { a: login('alice'), b: login('bob') } };
+
+  test('the main card stays with its account across restarts', async () => {
+    const kept = new Map();
+    const both = ['alice: copilot', 'bob: copilot-bob'];
+    assert.deepEqual(await ids(github({ files, kept })), both);
+    const refused = github({ files, kept, status: { alice: 401 } });
+    assert.deepEqual(await ids(refused), ['bob: copilot-bob']);
+    assert.deepEqual(await ids(github({ files, kept })), both);
+  });
+
+  test('another account takes the main card once the first is gone', async () => {
+    const kept = new Map();
+    await ids(github({ files, kept }));
+    const left = { [APPS]: { b: login('bob') } };
+    assert.deepEqual(await ids(github({ files: left, kept })), [
+      'bob: copilot',
+    ]);
+  });
+
+  test('a rate-limited Copilot CLI login waits', async () => {
+    const host = github({
+      files: {
+        '.copilot/config.json': {
+          copilotTokens: {
+            'https://github.com:alice': 'alice',
+            'https://github.com:bob': 'bob',
+          },
+          loggedInUsers: [{ login: 'alice' }, { login: 'bob' }],
+        },
+      },
+      status: { alice: 429 },
+    });
+    const { collectCopilot } = createCollectors(host);
+    for (let i = 0; i < 2; i++) {
+      const [card] = [await collectCopilot()].flat();
+      assert.match(card.message, RATE_LIMITED);
+    }
+    assert.deepEqual(host.asked, ['alice']);
+  });
+});

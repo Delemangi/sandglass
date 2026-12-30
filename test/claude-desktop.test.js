@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { createCollectors } from '../mods/sandglass/providers/index.js';
+import { claudeLogin } from './claude-fixtures.js';
 import { fakeHost, RATE_LIMITED } from './fake-host.js';
 
 const KEYCHAIN = 'Allow Keychain access to "Claude Safe Storage"';
@@ -62,12 +63,36 @@ describe('Claude desktop app', () => {
       commands: helper({ profile, usage: { status: 200, usage: claudeUsage } }),
       files: {
         ...desktopConfig('same'),
+        ...claudeLogin(),
         '.claude.json': { oauthAccount: { accountUuid: 'same' } },
       },
     });
     assert.equal(await desktop(host), undefined);
     const asked = host.calls.exec.flat();
     assert.ok(asked.every((arg) => !arg.endsWith('claude-desktop-usage.js')));
+  });
+
+  test('it shows without a Claude Code login or Claude Code itself', async () => {
+    const commands = helper({
+      profile,
+      usage: { status: 200, usage: claudeUsage },
+    });
+    const files = {
+      ...desktopConfig('same'),
+      '.claude.json': { oauthAccount: { accountUuid: 'same' } },
+    };
+    const card = await desktop(fakeHost({ commands, files }));
+    assert.equal(card?.status, 'ok');
+
+    const agents = [{ installed: false, key: 'claude' }];
+    const { collectAll } = createCollectors(
+      fakeHost({ agents, commands, files }),
+    );
+    const { providers } = await collectAll({ slow: false });
+    assert.deepEqual(
+      providers.filter((p) => p.program === 'claude').map((p) => p.id),
+      ['claude-desktop'],
+    );
   });
 
   test('an expired or rejected login asks to open the app', async () => {
@@ -89,10 +114,10 @@ describe('Claude desktop app', () => {
     });
     const collectors = createCollectors(host);
     await desktopCard(collectors);
-    const calls = host.calls.exec.length;
+    const calls = helperRuns(host);
     const card = await desktopCard(collectors);
     assert.match(card.message, RATE_LIMITED);
-    assert.equal(host.calls.exec.length, calls);
+    assert.equal(helperRuns(host), calls);
   });
 
   test('a refused Keychain is not asked again for an hour', async () => {

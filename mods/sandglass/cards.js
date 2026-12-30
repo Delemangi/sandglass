@@ -237,7 +237,7 @@ const RENEW_TIP =
 // the renewal is doing.
 const renewText = (provider, state) => {
   if (state === 'failed') return "Couldn't refresh; run Claude Code";
-  return provider.message === SIGN_IN_AGAIN
+  return provider.message?.startsWith(SIGN_IN_AGAIN)
     ? 'Login not accepted'
     : 'Login expired';
 };
@@ -328,6 +328,8 @@ const cardHeader = (provider, view) => {
   const { now, pending, t } = view;
   const tight = chip(provider, t, now);
   const account = accountLine(provider, t);
+  // A card can show its last values and still have a login to renew.
+  const needsRenewal = Boolean(provider.renew && view.renew);
   return hFlex()
     .gap(8)
     .items_center()
@@ -357,7 +359,7 @@ const cardHeader = (provider, view) => {
             ),
         )
         .when(account !== null, (el) => el.child(account))
-        .when(provider.status === 'unavailable', (el) =>
+        .when(provider.status === 'unavailable' || needsRenewal, (el) =>
           el.child(unavailableNotice(provider, view)),
         ),
     )
@@ -409,7 +411,12 @@ export const card = (provider, view) => {
         div()
           .text_size(9.5)
           .text_color(t.ansi3)
-          .child(provider.message ?? 'Stale reading'),
+          .child(
+            // The Refresh link's line already says why.
+            provider.renew && view.renew
+              ? 'Showing last known values'
+              : (provider.message ?? 'Stale reading'),
+          ),
       ),
     )
     .when(!provider.stale && Boolean(provider.note), (el) =>

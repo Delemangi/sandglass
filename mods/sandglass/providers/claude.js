@@ -5,6 +5,7 @@ import { baseName, findProfiles } from './profiles.js';
 import {
   nodeCommands,
   POWERSHELL_ARGS,
+  runHelper,
   runHidden,
   USER_AGENT,
 } from './shared.js';
@@ -217,7 +218,7 @@ export const renewLogin = async (ctx, dir) => {
 // with the Refresh link; other failures say what went wrong.
 const usageFailed = (ctx, { card, document, error, plan, profile }) =>
   isAuthError(error)
-    ? (claudeCache(ctx, card, { document, plan }) ??
+    ? (claudeCache(ctx, renewable(card, profile), { document, plan }) ??
       ctx.failed(renewable(card, profile), error, SIGN_IN))
     : ctx.failed(card, error, SIGN_IN);
 
@@ -245,7 +246,10 @@ const collectProfile = async (ctx, profile, { account, document }) => {
   const plan = oauth.subscriptionType ?? null;
   const expiresAt = epochMs(oauth.expiresAt);
   if (expiresAt !== null && expiresAt <= ctx.now() + 30_000) {
-    const cached = claudeCache(ctx, card, { document, plan });
+    const cached = claudeCache(ctx, renewable(card, profile), {
+      document,
+      plan,
+    });
     if (cached) return cached;
     if (ctx.now() - expiresAt > UNUSED_AFTER_MS) return null;
     return ctx.unavailable(renewable(card, profile), RENEW);
@@ -363,24 +367,42 @@ const collectDesktop = async (ctx, documents) => {
   return ctx.report(named, parseClaude(reply.usage, { plan: reply.plan }));
 };
 
+// Without Claude Code installed, the desktop app's login still gets its card.
+export const collectWithoutCli = (ctx) => collectDesktop(ctx, []);
+
+// Herdr reads files up to 1 MiB, and Claude Code's `.claude.json` can outgrow
+// that; claude-document.js then prints the parts used here. Its answer, also
+// for a file that isn't there, is kept a while.
+const DOCUMENT_TTL_MS = 10 * 60 * 1_000;
+const readDocument = async (ctx, file) =>
+  (await ctx.readJson(file)) ??
+  ctx.remember(`claude-document:${file}`, DOCUMENT_TTL_MS, async () => {
+    const result = await runHelper(ctx, ['claude-document.js', file], {
+      timeout: 10_000,
+    });
+    return result?.code === 0 ? parseJsonReply(result.stdout) : null;
+  });
+
 // One card per profile, each named by its login, and one for the desktop
-// app's login.
+// app's login when no profile's card shows its account.
 export const collect = async (ctx) => {
   const profiles = await claudeProfiles(ctx);
   const documents = await Promise.all(
-    profiles.map((profile) => ctx.readJson(profile.cacheFile)),
+    profiles.map((profile) => readDocument(ctx, profile.cacheFile)),
   );
   const accounts = accountNames(profiles, documents);
-  const [cards, desktop] = await Promise.all([
-    Promise.all(
-      profiles.map((profile, i) =>
-        collectProfile(ctx, profile, {
-          account: accounts[i],
-          document: documents[i],
-        }),
-      ),
+  const cards = await Promise.all(
+    profiles.map((profile, i) =>
+      collectProfile(ctx, profile, {
+        account: accounts[i],
+        document: documents[i],
+      }),
     ),
-    collectDesktop(ctx, documents),
-  ]);
+  );
+  // A signed-out profile's file can still name the account.
+  const desktop = await collectDesktop(
+    ctx,
+    documents.filter((_, i) => cards[i]),
+  );
   return desktop ? [...cards, desktop] : cards;
 };

@@ -330,6 +330,13 @@ test('liveWindows drops reset and unread limits', () => {
   );
 });
 
+const mergeClaude = (previous, next) =>
+  mergeProgram(previous, [next], {
+    now: NOW,
+    program: 'claude',
+    slow: true,
+  });
+
 describe('settleRenewals', () => {
   const expired = { id: 'a', renew: { dir: '' }, status: 'unavailable' };
   const fine = { id: 'b', status: 'ok' };
@@ -350,6 +357,20 @@ describe('settleRenewals', () => {
         ['c', 'running'],
       ],
     );
+  });
+
+  test('a card showing its last values can still ask for a renewal', () => {
+    const old = provider('a', { program: 'claude' });
+    const failed = { ...old, status: 'unavailable', windows: [] };
+    const [kept] = mergeClaude([old], { ...failed, renew: { dir: '' } });
+    assert.equal(kept.stale, true);
+    assert.deepEqual(kept.renew, { dir: '' });
+    assert.deepEqual(
+      [...settleRenewals(new Map([['a', 'reading']]), [kept])],
+      [['a', 'failed']],
+    );
+    // Another problem since: nothing to renew.
+    assert.equal(mergeClaude([kept], failed)[0].renew, null);
   });
 
   test('an old failure clears once the card reads again', () => {

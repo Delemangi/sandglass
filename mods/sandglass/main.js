@@ -89,10 +89,18 @@ const collectors = createCollectors({
   exec,
   fetch: (url, options) => fetch(url, options),
   home,
+  keep: (key, value) => {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // Storage is full: only kept until Herdr closes.
+    }
+  },
   knownAgents,
   now: () => Date.now(),
   platform: () => window()?.platform,
   readTextFile,
+  recall: (key) => localStorage.getItem(key),
   settings: settingsNow,
 });
 const SETTINGS_ICON = 'mods/workspace-chrome/settings.svg';
@@ -538,19 +546,22 @@ export default class AgentUsage extends View {
           (p) =>
             !hidden.includes(p.id) &&
             !hidden.includes(p.program) &&
-            (Boolean(p.wsl) || !removed.includes(p.program)),
+            // The desktop app's card (`launch: false`) needs no CLI.
+            (Boolean(p.wsl) ||
+              p.launch === false ||
+              !removed.includes(p.program)),
         );
-        // An empty refresh (offline, files mid-write) keeps the last cards.
-        if (list.length > 0) {
-          for (const program of empty) {
-            this.providers = mergeProgram(this.providers, [], {
-              now,
-              program,
-              slow,
-            });
-          }
-          this.at = now;
+        // Cards not read this time stay a while, marked stale.
+        for (const program of empty) {
+          this.providers = mergeProgram(this.providers, [], {
+            now,
+            program,
+            slow,
+          });
         }
+        if (list.length > 0) this.at = now;
+        // Signed out of everything: the strip empties too.
+        if (this.visible().length === 0) setShared(STRIP_KEY, []);
       } catch {
         // Keep the last reading; the next poll tries again.
       } finally {

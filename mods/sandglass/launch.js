@@ -57,6 +57,25 @@ const defaultArgv = (provider, { agents, cwd, envHelper, platform, table }) => {
     : [...env, ...argv];
 };
 
+// Where the new tab goes: the focused terminal's folder, or, while a space on
+// another machine is shown, the home folder in this computer's first space
+// (a new one when it has none), as the logins and commands are this
+// computer's. `cwd` is for launchCommand; `folder` and `space` are for Herdr.
+export const launchPlace = ({ focused, home, spaces }) => {
+  const shown =
+    spaces.find((s) => s.id === focused?.space) ?? spaces.find((s) => s.active);
+  const cwd = focused?.cwd ?? null;
+  if (!shown?.machine) return { command: 'tab.new', cwd, target: {} };
+  const own = spaces.find((s) => !s.machine);
+  return own
+    ? { command: 'tab.new', cwd: null, target: { folder: home, space: own.id } }
+    : {
+        command: 'space.new',
+        cwd: null,
+        target: { folder: home, machine: '' },
+      };
+};
+
 // `envHelper` is with-env.ps1's path, used on Windows.
 // `{ argv, folder }` for the new tab, or null when the card has no command.
 export const launchCommand = (

@@ -1,7 +1,7 @@
 import { sha256Hex } from './sha256.js';
 
-// host = { appHome, exec, fetch, home, knownAgents?, now, platform,
-//   readTextFile, settings? }
+// host = { appHome, exec, fetch, home, keep?, knownAgents?, now, platform,
+//   readTextFile, recall?, settings? }
 const MOD_DIR = 'mods/sandglass';
 const COOLDOWN_MS = 5 * 60 * 1_000;
 // How long a login in the OS store is left alone once its read was refused.
@@ -230,6 +230,9 @@ export const createContext = (host) => {
 
     isWindows,
 
+    // A short text kept across restarts (never a token), read with recall.
+    keep: (key, value) => host.keep?.(key, value),
+
     // This context's own key for what providers remember, the same in every
     // refresh.
     memoryKey: {},
@@ -254,6 +257,8 @@ export const createContext = (host) => {
     },
 
     readText,
+
+    recall: (key) => host.recall?.(key) ?? null,
 
     // A slow answer kept for `ttlMs`, which may depend on the answer;
     // failures (null) are not kept.

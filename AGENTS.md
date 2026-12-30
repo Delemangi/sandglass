@@ -16,7 +16,8 @@ behavior and `mods/sandglass/README.md` for provider details.
 - `herdr`, `gpui-kit` and `gpui-base` are provided by Herdr at runtime. The
   authoritative API is the `herdr.d.ts` shipped with the installed app.
 - `opencode-usage.js`, `antigravity-tier.js` (with `go-keyring.js`),
-  `claude-desktop-usage.js` (with `desktop-login.js`), `find-profiles.js`,
+  `claude-desktop-usage.js` (with `desktop-login.js`),
+  `claude-document.js`, `find-profiles.js`,
   `find-wsl.js` and `run-hidden.js` run under Node 24+;
   `antigravity-tier.ps1`, `copilot-usage.ps1`, `cursor-usage.ps1` and
   `with-env.ps1` run

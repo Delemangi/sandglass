@@ -17,7 +17,7 @@ export const settleRenewals = (renewing, providers) => {
   const next = new Map();
   for (const [id, state] of renewing) {
     const card = providers.find((p) => p.id === id);
-    const stillExpired = card?.status === 'unavailable' && Boolean(card.renew);
+    const stillExpired = Boolean(card?.renew);
     if (state === 'running') next.set(id, state);
     else if (stillExpired) next.set(id, 'failed');
   }
@@ -39,7 +39,13 @@ export const mergeProviders = (previous, list, { now, slow }) => {
   const merged = list.map((p) => {
     const old = before.get(p.id);
     return p.status === 'unavailable' && isKept(old, now)
-      ? { ...old, message: staleMessage(p.message), stale: true }
+      ? {
+          ...old,
+          message: staleMessage(p.message),
+          // An expired login's Refresh link shows with the last values too.
+          renew: p.renew ?? null,
+          stale: true,
+        }
       : p;
   });
 
