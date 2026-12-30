@@ -73,7 +73,8 @@ chip, pace-marked remaining bars and reset countdowns.
 - Clicking a card opens the provider's usage page in the browser (Claude,
   Codex, Copilot, Cursor and OpenCode; Antigravity has none). Ctrl-click
   (cmd-click) runs `tab.new` with the card's agent in the focused terminal's
-  folder (`launch.js`): the props' `launch` entry (`<program>:<folder>`,
+  folder, or in this computer's first space and home folder while a space on
+  another machine is shown (`launch.js`): the props' `launch` entry (`<program>:<folder>`,
   `<program>:wsl` or the program), else the agent from `knownAgents()`, with
   `CLAUDE_CONFIG_DIR`/`CODEX_HOME` for another folder through `/usr/bin/env`
   (`with-env.ps1` on Windows) and through `wsl.exe` for a WSL card.
@@ -118,8 +119,9 @@ chip, pace-marked remaining bars and reset countdowns.
   account (or, without one, readings) matches a Windows card is dropped.
   Props folders inside a distribution are read only by its context.
 - A provider that fails or is missing from a refresh keeps its last reading,
-  marked stale, for up to 30 minutes. A refresh that reads nothing at all
-  (offline) keeps every card.
+  marked stale, for up to 30 minutes, also when a refresh reads nothing at
+  all. An expired Claude login shows its Refresh link from the start, beside
+  those last values.
 - `stale` appears on the account row; the header counts stale providers.
 - Hovering a bar/percentage gives the full label, absolute reset, and pace; the
   footer explains that values come from local logins.
@@ -137,7 +139,8 @@ chip, pace-marked remaining bars and reset countdowns.
   `context.js` (machine access, 429 cooldowns), `parse.js` (pure response
   parsers), `format.js` (countdowns and stamps), `layout.js` (names the mod's
   block, or adds it to a layout without one), `opencode-usage.js` (Node
-  SQLite helper), `find-profiles.js` (lists `~/.claude-*` profiles),
+  SQLite helper), `claude-document.js` (a `.claude.json` over Herdr's 1 MiB
+  read limit), `find-profiles.js` (lists `~/.claude-*` profiles),
   `antigravity-tier.ps1` (Windows Credential Manager and Code Assist tier),
   `with-env.ps1` (Windows: the stand-in for `env` in ctrl-click and Refresh),
   `cursor-usage.ps1` (Windows: the Cursor CLI's encrypted login, its usage
@@ -173,7 +176,8 @@ chip, pace-marked remaining bars and reset countdowns.
   fallback. Account row: `props` label, team name, email for a personal plan,
   "Personal", or folder; shared teams add the person's name.
 - Claude desktop app: one more card ("… · Desktop app") when the app's
-  `config.json` names an account no profile uses. The helper decrypts its
+  `config.json` names an account no profile's card shows, also without Claude
+  Code installed. The helper decrypts its
   Electron safeStorage token cache (Windows: the DPAPI-sealed key in
   `Local State`; macOS: the "Claude Safe Storage" Keychain item) and asks
   `/api/oauth/usage`, and `/api/oauth/profile` for the account's name.

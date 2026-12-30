@@ -60,8 +60,10 @@ const wslHost = (host, { distro, home }) => ({
     return result;
   },
   home: () => home,
+  keep: (key, value) => host.keep?.(`${key}:${home}`, value),
   knownAgents: undefined,
   platform: () => 'linux',
+  recall: (key) => host.recall?.(`${key}:${home}`),
 });
 
 export const createCollectors = (host) => {
@@ -149,13 +151,18 @@ export const createCollectors = (host) => {
       // cards go stale like any other unread card.
       const withWsl = ctx.isWindows() && ctx.settings().wsl;
       const asked = (slow ? ALL : QUICK).filter(
-        (entry) => !isHidden(entry) && (withWsl || onHost(entry)),
+        (entry) =>
+          !isHidden(entry) &&
+          (withWsl || onHost(entry) || entry.collectWithoutCli),
       );
+      // The Claude desktop app's card doesn't need Claude Code.
+      const collectOnHost = (entry) =>
+        onHost(entry) ? entry.collect(own) : entry.collectWithoutCli?.(own);
       onStart?.(asked.map(({ provider }) => provider.program));
       const jobs = asked.map(async (entry) => {
-        const hostCards = onHost(entry)
-          ? [await settle(() => entry.collect(own))].flat().filter(Boolean)
-          : [];
+        const hostCards = [await settle(() => collectOnHost(entry))]
+          .flat()
+          .filter(Boolean);
         const wslCards = await collectWsl(entry, {
           places,
           seen,

@@ -9,7 +9,11 @@ import {
   NO_TERMINAL,
   profileFromArgv,
 } from '../mods/sandglass/focus.js';
-import { launchCommand, wantsLaunch } from '../mods/sandglass/launch.js';
+import {
+  launchCommand,
+  launchPlace,
+  wantsLaunch,
+} from '../mods/sandglass/launch.js';
 import { sortProviders } from '../mods/sandglass/state.js';
 
 const term = (address, key, labels = {}) => ({
@@ -253,4 +257,30 @@ test('sortProviders follows the dragged order, new cards by name, attention last
     sortProviders(cards).map((c) => c.id),
     ['claude', 'codex', 'copilot', 'cursor'],
   );
+});
+
+test('launchPlace stays on this computer', () => {
+  const home = 'C:/Users/me';
+  const here = { active: false, id: 's1', machine: null };
+  const mac = { active: true, id: 'mac/s1', machine: 'mac' };
+  const place = (focused, ...spaces) => launchPlace({ focused, home, spaces });
+  assert.deepEqual(place({ cwd: 'E:/work', space: 's1' }, here), {
+    command: 'tab.new',
+    cwd: 'E:/work',
+    target: {},
+  });
+  assert.deepEqual(place(null), { command: 'tab.new', cwd: null, target: {} });
+  // A Mac terminal, or only its space, is shown.
+  for (const focused of [{ cwd: '/Users/me', space: 'mac/s1' }, null]) {
+    assert.deepEqual(place(focused, mac, here), {
+      command: 'tab.new',
+      cwd: null,
+      target: { folder: home, space: 's1' },
+    });
+  }
+  assert.deepEqual(place(null, mac), {
+    command: 'space.new',
+    cwd: null,
+    target: { folder: home, machine: '' },
+  });
 });

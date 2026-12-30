@@ -161,12 +161,17 @@ const storedToken = async (ctx, user) => {
 // Per collector, in memory only: which account each token belongs to and
 // when a refused token may be tried again (by the token's SHA-256), so a
 // second token of an account already shown is not asked again; the last
-// refusal, for the card while every token waits; and the first account
-// shown, whose card keeps the id "copilot".
+// refusal, for the card while every token waits; and the account whose card
+// has the id "copilot" (see withIds).
 const memories = new WeakMap();
 const memoryOf = (ctx) => {
   if (!memories.has(ctx.memoryKey)) {
     memories.set(ctx.memoryKey, {
+      // Whether an account couldn't be read this refresh.
+      incomplete: false,
+      // The card last shown for the main account, else the first one:
+      // problems with no account of their own go on it.
+      main: null,
       owners: new Map(),
       primary: null,
       refusal: null,
@@ -182,15 +187,37 @@ const REFUSED_MS = 60 * 60 * 1_000;
 
 const NOT_ID_CHARACTERS = /[^\da-z]+/gu;
 
-// "copilot" for the first account shown, "copilot-<login>" for the others,
-// so a card keeps its id (and its place) across refreshes.
-const cardFor = (memory, account) => {
-  memory.primary ??= account;
-  const slug = account.toLowerCase().replaceAll(NOT_ID_CHARACTERS, '-');
-  return {
-    ...provider,
-    id: account === memory.primary ? provider.id : `${provider.id}-${slug}`,
-  };
+// The account's name is kept across restarts.
+const PRIMARY = 'sandglass.copilot-account';
+const TOKEN_NAME = 'token ';
+
+const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+
+const cardFor = (owner) => ({ ...provider, owner });
+
+// "copilot" for one account, "copilot-<login>" for the others, so a card keeps
+// its id (and its place) across refreshes and restarts. The account that had
+// it last time keeps it, unless it is gone; then the first one shown gets it.
+const withIds = (ctx, memory, cards) => {
+  if (memory.primary === null) {
+    const last = ctx.recall(PRIMARY);
+    const stays =
+      last &&
+      (memory.incomplete || cards.some(({ owner }) => same(owner, last)));
+    memory.primary = stays ? last : cards[0].owner;
+    if (!stays && !memory.primary.startsWith(TOKEN_NAME)) {
+      ctx.keep(PRIMARY, memory.primary);
+    }
+  }
+  const named = cards.map(({ owner, ...card }) => {
+    if (same(owner, memory.primary)) return card;
+    const slug = owner.toLowerCase().replaceAll(NOT_ID_CHARACTERS, '-');
+    return { ...card, id: `${provider.id}-${slug}` };
+  });
+  const { account, id } =
+    named.find((card) => card.id === provider.id) ?? named[0];
+  memory.main = { ...provider, account, id };
+  return named;
 };
 
 const askCopilot = (ctx, token) =>
@@ -215,10 +242,12 @@ const isSkipped = (ctx, memory, { hash, shown }) => {
 const askLogin = async (ctx, memory, { hash, token }) => {
   try {
     const parsed = parseCopilot(await askCopilot(ctx, token));
-    const account = parsed.account ?? `token ${hash.slice(0, 8)}`;
+    const account = parsed.account ?? `${TOKEN_NAME}${hash.slice(0, 8)}`;
     memory.owners.set(hash, account);
     return { account, parsed };
   } catch (error) {
+    memory.incomplete = true;
+    if (error?.status === 429) ctx.cool(provider.id);
     if (isAuthError(error)) {
       memory.refusedUntil.set(hash, ctx.now() + REFUSED_MS);
       memory.refusal = error;
@@ -227,11 +256,36 @@ const askLogin = async (ctx, memory, { hash, token }) => {
   }
 };
 
-const signInAgain = (ctx, memory, login) =>
+const signInAgain = (ctx, login) =>
   ctx.unavailable(
-    { ...cardFor(memory, login), account: login },
+    { ...cardFor(login), account: login },
     'Run copilot login to sign in again',
   );
+
+const limited = (ctx, login) =>
+  ctx.rateLimited({ ...cardFor(login), account: login });
+
+// The card for one account copilot-usage.ps1 answered for, or null.
+const credentialManagerCard = (ctx, memory, entry) => {
+  const { login, savedAt, skipped, status, usage } = entry;
+  if (usage && typeof usage === 'object') {
+    const parsed = parseCopilot(usage);
+    return ctx.report(cardFor(parsed.account ?? login), parsed);
+  }
+  if (status === 401 || status === 403) {
+    if (!skipped) {
+      memory.refusedLogins.set(login.toLowerCase(), {
+        savedAt,
+        until: ctx.now() + REFUSED_MS,
+      });
+    }
+    return signInAgain(ctx, login);
+  }
+  memory.incomplete = true;
+  if (status !== 429) return null;
+  ctx.cool(provider.id);
+  return limited(ctx, login);
+};
 
 // Windows: copilot-usage.ps1 reads these accounts' tokens from Credential
 // Manager and asks for their usage itself, printing only the usage. A refused
@@ -255,25 +309,15 @@ const credentialManagerCards = async (ctx, memory, { shown, users }) => {
     { timeout: 40_000 },
   );
   const reply = result?.code === 0 ? parseJsonReply(result.stdout) : null;
+  if (!reply) memory.incomplete = true;
   const accounts = Array.isArray(reply?.accounts) ? reply.accounts : [];
   for (const entry of accounts) {
     const login = String(entry?.login ?? '');
     if (!login || shown.has(login.toLowerCase())) continue;
-    if (entry.usage && typeof entry.usage === 'object') {
-      const parsed = parseCopilot(entry.usage);
-      const account = parsed.account ?? login;
-      shown.add(account.toLowerCase());
-      cards.push(ctx.report(cardFor(memory, account), parsed));
-    } else if (entry.status === 401 || entry.status === 403) {
-      shown.add(login.toLowerCase());
-      if (!entry.skipped) {
-        memory.refusedLogins.set(login.toLowerCase(), {
-          savedAt: entry.savedAt,
-          until: ctx.now() + REFUSED_MS,
-        });
-      }
-      cards.push(signInAgain(ctx, memory, login));
-    }
+    const card = credentialManagerCard(ctx, memory, entry);
+    if (!card) continue;
+    shown.add(card.owner.toLowerCase());
+    cards.push(card);
   }
   return cards;
 };
@@ -289,7 +333,7 @@ const cliCard = async (ctx, memory, { config, shown, user }) => {
   if (refused) {
     shown.add(user.login.toLowerCase());
     return ctx.storeRefused({
-      ...cardFor(memory, user.login),
+      ...cardFor(user.login),
       account: user.login,
     });
   }
@@ -298,7 +342,7 @@ const cliCard = async (ctx, memory, { config, shown, user }) => {
   // A refused token waits an hour; its card keeps saying to sign in.
   if (ctx.now() < (memory.refusedUntil.get(hash) ?? 0)) {
     shown.add(user.login.toLowerCase());
-    return signInAgain(ctx, memory, user.login);
+    return signInAgain(ctx, user.login);
   }
   if (isSkipped(ctx, memory, { hash, shown }) || !ctx.claim(token)) {
     return null;
@@ -307,11 +351,12 @@ const cliCard = async (ctx, memory, { config, shown, user }) => {
     const { account, parsed } = await askLogin(ctx, memory, { hash, token });
     if (shown.has(account.toLowerCase())) return null;
     shown.add(account.toLowerCase());
-    return ctx.report(cardFor(memory, account), parsed);
+    return ctx.report(cardFor(account), parsed);
   } catch (error) {
-    if (!isAuthError(error)) return null;
+    const isLimited = error?.status === 429;
+    if (!isLimited && !isAuthError(error)) return null;
     shown.add(user.login.toLowerCase());
-    return signInAgain(ctx, memory, user.login);
+    return isLimited ? limited(ctx, user.login) : signInAgain(ctx, user.login);
   }
 };
 
@@ -324,6 +369,8 @@ const cliCards = async (ctx, memory, { config, shown }) => {
   const cards = [];
   const elsewhere = [];
   for (const user of users) {
+    // GitHub said to slow down: the other accounts wait too.
+    if (ctx.isCooling(provider.id)) return cards;
     if (ctx.isWindows() && !plaintextToken(config, user)) {
       elsewhere.push(user);
       continue;
@@ -331,6 +378,7 @@ const cliCards = async (ctx, memory, { config, shown }) => {
     const card = await cliCard(ctx, memory, { config, shown, user });
     if (card) cards.push(card);
   }
+  if (ctx.isCooling(provider.id)) return cards;
   cards.push(
     ...(await credentialManagerCards(ctx, memory, {
       shown,
@@ -345,6 +393,7 @@ const cliCards = async (ctx, memory, { config, shown }) => {
 // within the hour.
 const askLogins = async (ctx, logins) => {
   const memory = memoryOf(ctx);
+  memory.incomplete = false;
   const cards = [];
   const shown = new Set();
   let last = null;
@@ -356,7 +405,7 @@ const askLogins = async (ctx, logins) => {
       const { account, parsed } = await askLogin(ctx, memory, { hash, token });
       if (shown.has(account.toLowerCase())) continue;
       shown.add(account.toLowerCase());
-      cards.push(ctx.report(cardFor(memory, account), parsed));
+      cards.push(ctx.report(cardFor(account), parsed));
     } catch (error) {
       last = error;
       if (!isRetryableTokenError(error)) break;
@@ -365,14 +414,19 @@ const askLogins = async (ctx, logins) => {
 
   const config = await cliConfig(ctx);
   cards.push(...(await cliCards(ctx, memory, { config, shown })));
-  if (cards.length > 0) return cards;
+  // A refused token waiting out its hour is an account not read either.
+  memory.incomplete ||= memory.refusedUntil
+    .values()
+    .some((until) => ctx.now() < until);
+  if (cards.length > 0) return withIds(ctx, memory, cards);
   // Every token waits after a refusal: the card still says to sign in.
   last ??= logins.length > 0 ? memory.refusal : null;
   if (!last) return null;
   if (last.status === 404) {
-    return ctx.unavailable(provider, 'No Copilot plan found');
+    return ctx.unavailable(memory.main ?? provider, 'No Copilot plan found');
   }
-  return ctx.failed(provider, last, 'Sign in to GitHub Copilot');
+  if (last.status === 429) return ctx.rateLimited(memory.main ?? provider);
+  return ctx.failed(memory.main ?? provider, last, 'Sign in to GitHub Copilot');
 };
 
 export const collect = async (ctx) => {
@@ -383,5 +437,5 @@ export const collect = async (ctx) => {
   if (!ctx.isCooling(provider.id)) return askLogins(ctx, logins);
   // Taken all the same, so a copy of a login in WSL isn't asked instead.
   for (const { token } of logins) ctx.claim(token);
-  return ctx.rateLimited(provider);
+  return ctx.rateLimited(memoryOf(ctx).main ?? provider);
 };

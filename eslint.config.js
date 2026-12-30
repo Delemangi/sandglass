@@ -4,7 +4,7 @@ import { base, node, perfectionist, prettier } from 'eslint-config-imperium';
 const HERDR_MODULES = ['^herdr$', '^gpui-kit$', '^gpui-base$'];
 
 // What Herdr runs in QuickJS: main.js and every module it imports. The Node
-// helpers (`*-usage.js`, `*-tier.js`, `find-profiles.js`, `go-keyring.js`,
+// helpers (`*-usage.js`, `*-tier.js`, `claude-document.js`, `find-profiles.js`, `go-keyring.js`,
 // `run-hidden.js`) are not listed.
 const QUICKJS_FILES = [
   'mods/sandglass/actions.js',

@@ -763,3 +763,17 @@ test('Codex and Copilot name the account they belong to', () => {
   assert.equal(parseCodex({ rate_limit: {} }).account, null);
   assert.equal(parseCopilot({ login: 'octo' }).account, 'octo');
 });
+
+test('an Antigravity limit without a value is not an empty one', () => {
+  const buckets = [
+    { remaining_fraction: null, window: '5h' },
+    { remaining_fraction: 0, window: 'weekly' },
+  ];
+  const { windows } = parseAntigravity(
+    JSON.stringify({ data: { groups: [{ buckets, name: 'Gemini' }] } }),
+  );
+  assert.deepEqual(
+    windows.map((w) => w.remaining),
+    [0],
+  );
+});

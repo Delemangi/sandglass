@@ -749,7 +749,9 @@ export const parseJsonReply = (stdout) => {
 
 const antigravityWindow = (group, bucket) => {
   const fraction = Number(bucket?.remaining_fraction);
-  if (!Number.isFinite(fraction)) return null;
+  if (isMissing(bucket?.remaining_fraction) || !Number.isFinite(fraction)) {
+    return null;
+  }
   const known = BUCKET_WINDOWS[bucket.window];
   const windowName = known?.label ?? title(bucket.name ?? 'Limit');
   const groupName = groupLabel(group?.name);
