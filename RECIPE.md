@@ -104,6 +104,8 @@ chip, pace-marked remaining bars and reset countdowns.
   `layout.set`) when Herdr docked it under a generated id.
 - A provider that answers 429 keeps its last good values, is marked stale, and
   is not asked again for five minutes, then 10, 20, 40 and 60 while it goes on.
+  After three in a row the Claude desktop app's card says its usage isn't being
+  shared instead of naming the next try.
 - A provider whose CLI Herdr reports as not installed (`knownAgents()`) is
   not asked on Windows and its Windows cards go at once, unless the props
   list profile folders for it. One with no local login

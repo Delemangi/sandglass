@@ -369,7 +369,10 @@ which are otherwise looked for every 10 minutes. A card shows a spinner while it
 and updates as soon as that provider answers. A provider that answers 429
 is left alone for five minutes, then 10, 20, 40 and 60 while it keeps doing so;
 its card says when the next try is, and the refresh icon only waits out the
-first five.
+first five. Anthropic sometimes refuses the Claude desktop app's login for much
+longer, so after three in a row that card says its usage isn't being shared; it
+is still asked after each pause and recovers by itself. You can hide it in the
+settings.
 
 ## Notes
 

@@ -146,6 +146,27 @@ describe('Claude desktop app', () => {
     assert.equal(helperRuns(host), calls);
   });
 
+  test('a third 429 in a row says the usage is not shared', async () => {
+    const replies = { profile, usage: { status: 429 } };
+    const host = fakeHost({
+      commands: helper(replies),
+      files: desktopConfig(),
+    });
+    const collectors = createCollectors(host);
+    const messages = [];
+    for (const minutes of [5, 10, 20]) {
+      const { message } = await desktopCard(collectors);
+      messages.push(message);
+      host.advance(minutes * 60_000);
+    }
+    assert.match(messages[1], RATE_LIMITED);
+    assert.equal(messages[2], "Anthropic isn't sharing this login's usage");
+    // Still asked, so it recovers by itself.
+    replies.usage = { plan: 'max', status: 200, usage: claudeUsage };
+    const card = await desktopCard(collectors);
+    assert.equal(card.status, 'ok');
+  });
+
   test('a refused Keychain is not asked again for an hour', async () => {
     const host = fakeHost({
       commands: helper({ profile, usage: { error: 'keychain' } }),
