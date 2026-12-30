@@ -106,9 +106,10 @@ describe('Cursor CLI logins in the secret store', () => {
     );
   });
 
-  test('a moved login that cannot be read asks to sign in', async () => {
+  test('a moved login that is no longer there asks to sign in', async () => {
     for (const platform of ['linux', 'macos']) {
       const host = fakeHost({
+        commands: { '/usr/bin/security': { code: 44, stdout: '' } },
         files: { '.config/cursor/auth.json': MOVED },
         platform,
       });

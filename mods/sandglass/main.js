@@ -299,7 +299,7 @@ export default class AgentUsage extends View {
           .text_color(t.dim)
           .hover((s) => s.bg(t.hover).text_color(t.foreground))
           .tooltip('Refresh usage')
-          .on_click((_event, later) => this.refresh(later, true))
+          .on_click((_event, later) => this.refresh(later, true, true))
           .child(
             this.loading
               ? svg(SPINNER_ICON).size(13).spin(900)
@@ -473,7 +473,9 @@ export default class AgentUsage extends View {
     if (!same && next.length > 0) setShared(STRIP_KEY, next);
   }
 
-  refresh(cx, manual = false) {
+  // `manual` asks every provider now; `retryRefused` (the refresh button) also
+  // asks again for logins whose read the person refused.
+  refresh(cx, manual = false, retryRefused = false) {
     if (this.loading) return;
     if (!manual && isHidden()) return;
     this.loading = true;
@@ -512,6 +514,7 @@ export default class AgentUsage extends View {
             this.pending = new Set(programs);
             later.notify();
           },
+          retryRefused,
           slow,
         });
         const now = Date.now();

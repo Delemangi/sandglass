@@ -1,9 +1,12 @@
 # Reads the Copilot CLI's own logins (`copilot login`) from Windows Credential
 # Manager, where the CLI keeps each account's token under
 # "<host>:<login>.copilot-cli", and asks GitHub for each account's Copilot
-# usage. Prints only { accounts: [{ login, status, usage }] } (or { error });
-# the tokens never leave this process.
-# Usage: copilot-usage.ps1 <host>|<login> [<host>|<login> ...]
+# usage. Prints only { accounts: [{ login, savedAt, status, usage }] } (or
+# { error }), savedAt being when the CLI saved the token; the tokens never
+# leave this process. An account given with the savedAt of a token GitHub
+# refused is not asked again until the CLI saves another one: its reply is
+# status 401 with skipped.
+# Usage: copilot-usage.ps1 <host>|<login>[|<savedAt>] ...
 $ErrorActionPreference = "Stop"
 
 $source = @'
@@ -41,7 +44,8 @@ function Write-Result($result) {
     $result | ConvertTo-Json -Compress -Depth 10
 }
 
-# The token kept under `target`, or $null. The CLI stores it as UTF-16.
+# { Token, SavedAt } kept under `target`, or $null. The CLI stores the token as
+# UTF-16.
 function Read-Token([string]$target) {
     $pointer = [IntPtr]::Zero
     if (-not [HerdrCopilotCredential]::CredRead($target, 1, 0, [ref]$pointer)) {
@@ -60,7 +64,11 @@ function Read-Token([string]$target) {
             $credential.CredentialBlobSize
         )
         $text = [Text.Encoding]::Unicode.GetString($bytes).Trim([char]0).Trim()
-        if ($text) { return $text }
+        if ($text) {
+            $written = $credential.LastWritten
+            $savedAt = "{0:x8}{1:x8}" -f $written.dwHighDateTime, $written.dwLowDateTime
+            return @{ Token = $text; SavedAt = $savedAt }
+        }
         return $null
     }
     finally {
@@ -83,17 +91,21 @@ try {
 
     $accounts = @()
     foreach ($entry in $args) {
-        $at = ([string]$entry).LastIndexOf("|")
-        if ($at -le 0) { continue }
-        $hostName = $entry.Substring(0, $at)
-        $login = $entry.Substring($at + 1)
-        $token = Read-Token "${hostName}:${login}.copilot-cli"
-        if (-not $token) { $token = Read-Token "${hostName}:${login}:github.copilot-cli" }
-        if (-not $token) {
+        $hostName, $login, $refusedAt = ([string]$entry) -split "\|"
+        if (-not $hostName -or -not $login) { continue }
+        $saved = Read-Token "${hostName}:${login}.copilot-cli"
+        if (-not $saved) { $saved = Read-Token "${hostName}:${login}:github.copilot-cli" }
+        if (-not $saved) {
             $accounts += [ordered]@{ login = $login; status = 0; usage = $null }
             continue
         }
+        $savedAt = $saved.SavedAt
+        if ($refusedAt -and $refusedAt -eq $savedAt) {
+            $accounts += [ordered]@{ login = $login; savedAt = $savedAt; skipped = $true; status = 401; usage = $null }
+            continue
+        }
 
+        $token = $saved.Token
         $headers = "header = `"Authorization: Bearer $token`"`nheader = `"Accept: application/json`"`nheader = `"X-GitHub-Api-Version: 2025-05-01`"`n"
         $response = $headers | & $curl.Source -sS --max-time 20 --config - `
             -A "herdr-sandglass" -w "`n%{http_code}" `
@@ -105,7 +117,7 @@ try {
         if ($status -ge 200 -and $status -lt 300 -and $lines.Count -gt 1) {
             $usage = ($lines[0..($lines.Count - 2)] -join "`n") | ConvertFrom-Json
         }
-        $accounts += [ordered]@{ login = $login; status = $status; usage = $usage }
+        $accounts += [ordered]@{ login = $login; savedAt = $savedAt; status = $status; usage = $usage }
     }
     Write-Result @{ accounts = $accounts }
 }

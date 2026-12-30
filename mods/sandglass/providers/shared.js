@@ -48,10 +48,9 @@ const nodeAnswered = new WeakSet();
 
 // Like ctx.runFirst: runs the first of `commands` that starts. On Windows it
 // goes through run-hidden.js, which sets the `env` variables and gives it a
-// hidden console. Without Node the command runs directly, without them,
-// unless `needsEnv`: then it doesn't run at all.
+// hidden console. Without Node the command runs directly, without them.
 export const runHidden =
-  (ctx, { env = {}, needsEnv = false } = {}) =>
+  (ctx, { env = {} } = {}) =>
   async (commands, args, options = {}) => {
     if (!ctx.isWindows()) return ctx.runFirst(commands, args, options);
     const helperArgs = Object.entries(env).flatMap(([name, value]) => [
@@ -70,7 +69,7 @@ export const runHidden =
         helperOptions,
       );
       if (!result) {
-        return needsEnv || nodeAnswered.has(ctx)
+        return nodeAnswered.has(ctx)
           ? null
           : ctx.runFirst(commands, args, options);
       }

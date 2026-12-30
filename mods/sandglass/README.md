@@ -199,8 +199,8 @@ usage, and prints only the usage and the account's name. The token is only
 read: when it expires the card says to open the Claude app, which renews it.
 On macOS the key is in the "Claude Safe Storage" Keychain item, and macOS asks
 once whether to allow that (choose Always Allow); after a refusal, or a
-prompt left unanswered for 25 seconds, the card waits an hour before
-asking again. Hide it with `"hide": ["claude-desktop"]`.
+prompt left unanswered for 25 seconds, the card waits an hour (or for the
+panel's refresh button) before asking again. Hide it with `"hide": ["claude-desktop"]`.
 
 Codex works the same way: `~/.codex` and any `~/.codex-<name>` folder with an
 `auth.json` (the usual `CODEX_HOME` setup) get a card each. The second row
@@ -222,7 +222,13 @@ GitHub itself, so they never leave it. Only github.com accounts are asked. A
 Copilot CLI login GitHub refuses says "Run copilot login to sign in again". The first account keeps
 the card id `copilot`, the others get `copilot-<login>`. A token that belongs
 to an account already shown is not asked again, and a refused one waits an
-hour.
+hour, or until you sign in again.
+
+If you refuse to let Sandglass read the Copilot, Cursor or Antigravity CLI's
+login from the macOS Keychain or the Linux keyring, or leave the prompt
+unanswered for 25 seconds, it waits an hour before asking again. The panel's
+refresh button asks at once. Until then the Copilot or Cursor card says to
+allow it; Antigravity only loses its plan badge and credits.
 
 The layout block's `props` can add Claude (`claude`) or Codex (`codex`)
 profiles kept elsewhere, rename cards, and hide cards or whole providers:
@@ -310,9 +316,8 @@ Node.js on Windows.
 - Node.js 24 or newer is needed for OpenCode Go, the Claude desktop app's
   card, the non-Windows Antigravity tier, finding `~/.claude-<name>` and
   `~/.codex-<name>` profiles (without it only `-2` to `-9` and the props'
-  folders are read), reading WSL (Node on Windows lists the distributions),
-  and on Windows the **Refresh** link of a Claude profile other than
-  `~/.claude`.
+  folders are read), and reading WSL (Node on Windows lists the
+  distributions).
 
 The mod never refreshes or rewrites a login. If a token has expired, it says
 so; run the matching CLI once (`claude`, `codex`, `opencode`, `agy`,

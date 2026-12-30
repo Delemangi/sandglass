@@ -367,7 +367,15 @@ describe('Claude profiles', () => {
 });
 
 describe('renewing a Claude login', () => {
-  test('Windows runs Claude Code through run-hidden.js with the folder', async () => {
+  const WITH_ENV = [
+    '-NoProfile',
+    '-ExecutionPolicy',
+    'Bypass',
+    '-File',
+    '/app/mods/sandglass/with-env.ps1',
+  ];
+
+  test('Windows runs Claude Code through with-env.ps1 with the folder', async () => {
     const host = fakeHost({ commands: { node: { code: 0, stdout: 'OK' } } });
     const renewed = await createCollectors(host).renewClaude({
       dir: 'D:/p/two',
@@ -376,10 +384,11 @@ describe('renewing a Claude login', () => {
     assert.deepEqual(host.calls.exec[0], [
       'node',
       '/app/mods/sandglass/run-hidden.js',
-      '--env',
-      'CLAUDE_CONFIG_DIR=D:/p/two',
       '--timeout',
       '60000',
+      'powershell',
+      ...WITH_ENV,
+      'CLAUDE_CONFIG_DIR=D:/p/two',
       'claude',
       ...RENEW_ARGS,
     ]);
@@ -418,13 +427,33 @@ describe('renewing a Claude login', () => {
     assert.equal(host.calls.exec[0][1], 'claude');
   });
 
-  test('Windows without Node renews nothing rather than the wrong profile', async () => {
-    const host = fakeHost({ commands: { claude: { code: 0, stdout: 'OK' } } });
+  test('Windows without Node still renews the right profile', async () => {
+    const host = fakeHost({
+      commands: { powershell: { code: 0, stdout: 'OK' } },
+    });
     assert.equal(
       await createCollectors(host).renewClaude({ dir: 'D:/p/two' }),
-      false,
+      true,
     );
-    assert.ok(host.calls.exec.every(([command]) => command !== 'claude'));
+    assert.deepEqual(host.calls.exec.at(-1), [
+      'powershell',
+      ...WITH_ENV,
+      'CLAUDE_CONFIG_DIR=D:/p/two',
+      'claude',
+      ...RENEW_ARGS,
+    ]);
+  });
+
+  test('Windows tries the next install, and the default profile sets no folder', async () => {
+    const host = fakeHost({
+      commands: {
+        node: (args) => ({ code: args.includes('claude') ? 9_009 : 0 }),
+      },
+    });
+    assert.equal(await createCollectors(host).renewClaude({ dir: '' }), true);
+    const [first, second] = host.calls.exec;
+    assert.equal(first[first.indexOf(WITH_ENV.at(-1)) + 1], 'claude');
+    assert.ok(second.some((arg) => arg.endsWith('.local/bin/claude.exe')));
   });
 
   test('no Claude Code anywhere is false', async () => {

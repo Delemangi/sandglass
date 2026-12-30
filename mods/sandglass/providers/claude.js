@@ -2,7 +2,12 @@ import { isAuthError } from '../context.js';
 import { epochMs, parseClaude, parseJsonReply } from '../parse.js';
 import { sha256Hex } from '../sha256.js';
 import { baseName, findProfiles } from './profiles.js';
-import { nodeCommands, runHidden, USER_AGENT } from './shared.js';
+import {
+  nodeCommands,
+  POWERSHELL_ARGS,
+  runHidden,
+  USER_AGENT,
+} from './shared.js';
 
 export const provider = {
   icon: 'icons/claude.svg',
@@ -162,26 +167,40 @@ export const RENEW_ARGS = [
   '--setting-sources',
   '',
 ];
-// `env` exits with this when it can't find the program.
+// `env` exits with this when it can't find the program, and with-env.ps1 with
+// the other.
 const NOT_FOUND = 127;
+const NOT_FOUND_WINDOWS = 9_009;
+
+// Windows: through with-env.ps1, which sets the folder and also starts npm's
+// claude.cmd. run-hidden.js, when there is Node, ends a slow run with
+// everything it started.
+const renewOnWindows = async (ctx, assign, options) => {
+  for (const command of claudeCommands(ctx)) {
+    const result = await runHidden(ctx)(
+      ['powershell'],
+      [
+        ...POWERSHELL_ARGS,
+        ctx.helper('with-env.ps1'),
+        ...assign,
+        command,
+        ...RENEW_ARGS,
+      ],
+      options,
+    );
+    if (!result) return false;
+    if (result.code !== NOT_FOUND_WINDOWS) return result.code === 0;
+  }
+  return false;
+};
 
 // Runs Claude Code once for the profile in `dir` ('' for the default one).
 // Resolves to true when it ran and answered.
 export const renewLogin = async (ctx, dir) => {
   const options = { cwd: dir || ctx.inHome(), timeout: 60_000 };
-  if (ctx.isWindows()) {
-    // Without Node, the folder couldn't be passed: Claude Code would renew
-    // the default profile instead, so it doesn't run.
-    const env = dir ? { CLAUDE_CONFIG_DIR: dir } : {};
-    const result = await runHidden(ctx, { env, needsEnv: Boolean(dir) })(
-      claudeCommands(ctx),
-      RENEW_ARGS,
-      options,
-    );
-    return result?.code === 0;
-  }
-  // Herdr's exec can't set variables, so `env` does.
+  // Herdr's exec can't set variables, so `env` or with-env.ps1 does.
   const assign = dir ? [`CLAUDE_CONFIG_DIR=${dir}`] : [];
+  if (ctx.isWindows()) return renewOnWindows(ctx, assign, options);
   for (const command of claudeCommands(ctx)) {
     const result = await ctx.run(
       '/usr/bin/env',
@@ -262,11 +281,9 @@ const DESKTOP_SIGN_IN = 'Open the Claude app to refresh its login';
 const PROFILE_TTL_MS = 6 * 60 * 60 * 1_000;
 const PROFILE_RETRY_MS = 30 * 60 * 1_000;
 // macOS asks before handing over the app's key. After a refusal, a locked
-// Keychain or a prompt left unanswered it isn't asked again for this long, so
-// a denied prompt doesn't come back every refresh.
-const KEYCHAIN_PAUSE_MS = 60 * 60 * 1_000;
+// Keychain or a prompt left unanswered it is left alone for a while
+// (ctx.pauseStore), so a denied prompt doesn't come back every refresh.
 const KEYCHAIN_MESSAGE = 'Allow Keychain access to "Claude Safe Storage"';
-const keychainPaused = new WeakMap();
 
 const runDesktop = async (ctx, ask) => {
   const result = await ctx.runFirst(
@@ -324,14 +341,14 @@ const collectDesktop = async (ctx, documents) => {
     launch: false,
     profile: 'desktop-app',
   };
-  if (ctx.now() < (keychainPaused.get(ctx) ?? 0)) {
+  if (ctx.isStorePaused(DESKTOP_ID)) {
     return ctx.unavailable(card, KEYCHAIN_MESSAGE);
   }
   if (ctx.isCooling(card.id)) return ctx.rateLimited(card);
   const reply = await runDesktop(ctx, 'usage');
   if (!reply || reply.error === 'no login') return null;
   if (reply.error === 'keychain') {
-    keychainPaused.set(ctx, ctx.now() + KEYCHAIN_PAUSE_MS);
+    ctx.pauseStore(DESKTOP_ID);
     return ctx.unavailable(card, KEYCHAIN_MESSAGE);
   }
   if (reply.error === 'expired') return ctx.unavailable(card, DESKTOP_SIGN_IN);

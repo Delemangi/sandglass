@@ -40,7 +40,7 @@ const loginFiles = (ctx) => [
 ];
 
 const keychainLogin = async (ctx) => {
-  const result = await ctx.run(
+  const { refused, text } = await ctx.readStore([
     '/usr/bin/security',
     [
       'find-generic-password',
@@ -50,21 +50,17 @@ const keychainLogin = async (ctx) => {
       STORE_ACCOUNT,
       '-w',
     ],
-    { timeout: 10_000 },
-  );
-  const token = result?.code === 0 ? String(result.stdout).trim() : '';
-  return token ? { source: 'keychain', token } : null;
+  ]);
+  return { refused, source: 'keychain', token: text };
 };
 
 const secretServiceLogin = async (ctx) => {
-  const result = await ctx.run(
+  const { refused, text } = await ctx.readStore([
     'secret-tool',
     ['lookup', 'service', SECRET_SERVICE, 'account', STORE_ACCOUNT],
-    { timeout: 10_000 },
-  );
-  const token =
-    result?.code === 0 ? parseJsonReply(result.stdout)?.accessToken : null;
-  return token ? { source: 'secret-service', token: String(token) } : null;
+  ]);
+  const token = text ? parseJsonReply(text)?.accessToken : '';
+  return { refused, source: 'secret-service', token: String(token ?? '') };
 };
 
 const fileLogins = async (ctx) => {
@@ -215,9 +211,11 @@ const collectWithCliLogin = async (ctx, moved, last) => {
     return last ? failure(ctx, last) : null;
   }
   const stored = await storedLogin(ctx, moved);
-  if (!stored) {
+  // Signing in again wouldn't help while the store keeps the login back.
+  if (stored?.refused) return ctx.storeRefused(provider);
+  if (!stored?.token) {
     if (last) return failure(ctx, last);
-    // The CLI has a login, but the store is locked or no longer holds it.
+    // The CLI had a login, but the store no longer holds it.
     return moved ? ctx.unavailable(provider, 'Sign in to Cursor') : null;
   }
   return answer(ctx, await askUsage(ctx, [stored]));

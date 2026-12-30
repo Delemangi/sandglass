@@ -138,7 +138,7 @@ chip, pace-marked remaining bars and reset countdowns.
   block, or adds it to a layout without one), `opencode-usage.js` (Node
   SQLite helper), `find-profiles.js` (lists `~/.claude-*` profiles),
   `antigravity-tier.ps1` (Windows Credential Manager and Code Assist tier),
-  `with-env.ps1` (Windows: ctrl-click's stand-in for `env`),
+  `with-env.ps1` (Windows: the stand-in for `env` in ctrl-click and Refresh),
   `cursor-usage.ps1` (Windows: the Cursor CLI's encrypted login, its usage
   and plan name), `copilot-usage.ps1` (Windows: the Copilot CLI's logins in
   Credential Manager and their usage), `antigravity-tier.js` (macOS Keychain/Linux Secret Service
@@ -226,7 +226,10 @@ chip, pace-marked remaining bars and reset countdowns.
   Those profiles are found by their `.claude.json`.
 - The desktop app's token is only read, never refreshed: when it expires the
   card asks to open the app. On macOS a refused or locked Keychain pauses the
-  desktop card for an hour so the prompt doesn't return every refresh.
+  desktop card for an hour so the prompt doesn't return every refresh. The
+  Copilot, Cursor and Antigravity CLIs' logins in the Keychain or the Linux
+  keyring wait the same hour (`readStore` and `pauseStore` in `context.js`).
+  Only the panel's refresh button ends the wait early.
 - Tokens are never persisted in the panel cache; keep it that way.
 - The tier lookup calls `daily-cloudcode-pa.googleapis.com`, the host `agy`
   itself uses, and sends `agy --version` in its User-Agent (1.5.20 when that

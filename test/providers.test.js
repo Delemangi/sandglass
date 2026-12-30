@@ -374,16 +374,26 @@ describe('Copilot CLI logins', () => {
     assert.deepEqual(asked(host), ['Bearer plain-token']);
   });
 
-  test('Windows: a refused Credential Manager login waits an hour', async () => {
-    let runs = 0;
+  test('Windows: a refused login waits an hour, or until it is saved again', async () => {
+    const asks = [];
+    // copilot-usage.ps1 with the login saved at `savedAt`.
+    let savedAt = 'a1';
     const host = fakeHost({
       commands: {
-        powershell: () => {
-          runs += 1;
+        powershell: (args) => {
+          const entry = args.at(-1);
+          asks.push(entry);
+          const good = savedAt === 'b2';
+          const account = entry.endsWith(`|${savedAt}`)
+            ? { skipped: true, status: 401 }
+            : {
+                status: good ? 200 : 401,
+                usage: good ? { ...copilotBody, login: 'Work' } : null,
+              };
           return {
             code: 0,
             stdout: JSON.stringify({
-              accounts: [{ login: 'Work', status: 401, usage: null }],
+              accounts: [{ login: 'Work', savedAt, ...account }],
             }),
           };
         },
@@ -391,15 +401,17 @@ describe('Copilot CLI logins', () => {
       files: { '.copilot/config.json': cliConfig(['Work']) },
     });
     const collectors = createCollectors(host);
-    const first = await collectors.collectCopilot();
-    const second = await collectors.collectCopilot();
-    assert.equal(runs, 1);
-    for (const [card] of [first, second]) {
+    for (const wait of [0, 40, 40]) {
+      host.advance(wait * 60 * 1_000);
+      const [card] = await collectors.collectCopilot();
       assert.equal(card.message, 'Run copilot login to sign in again');
     }
-    host.advance(60 * 60 * 1_000 + 1);
-    await collectors.collectCopilot();
-    assert.equal(runs, 2);
+    // Refused, skipped, and asked again once the hour is over.
+    const plain = 'https://github.com|Work';
+    assert.deepEqual(asks, [plain, `${plain}|a1`, plain]);
+    savedAt = 'b2';
+    const [renewed] = await collectors.collectCopilot();
+    assert.equal(renewed.status, 'ok');
   });
 
   test('a refused Copilot CLI login asks to run copilot login', async () => {
@@ -423,9 +435,7 @@ describe('Copilot CLI logins', () => {
   });
 
   test('a keyring that does not answer is asked once per account', async () => {
-    const config = JSON.stringify({
-      loggedInUsers: [{ host: 'https://github.com', login: 'Work' }],
-    });
+    const config = cliConfig(['Work']);
     const host = fakeHost({
       files: { '.copilot/config.json': config },
       platform: 'linux',
@@ -433,6 +443,93 @@ describe('Copilot CLI logins', () => {
     assert.equal(await createCollectors(host).collectCopilot(), null);
     const reads = host.calls.exec.filter(([name]) => name === 'secret-tool');
     assert.equal(reads.length, 1);
+  });
+});
+
+describe('a refused Keychain or keyring', () => {
+  const HOUR_MS = 60 * 60 * 1_000;
+  const files = {
+    '.config/cursor/auth.json': { storedIn: 'os-secret-store' },
+    '.copilot/config.json': cliConfig(['Work']),
+  };
+  const stores = { linux: 'secret-tool', macos: '/usr/bin/security' };
+  // `reply` answers each read after `took` ms.
+  const storeHost = (platform, reply, took = 0) => {
+    const host = fakeHost({
+      commands: {
+        [stores[platform]]: () => {
+          host.advance(took);
+          return reply;
+        },
+      },
+      files,
+      platform,
+    });
+    return host;
+  };
+  const readsOf = (host) =>
+    // Not Claude Code's own Keychain item, which macOS doesn't ask about.
+    host.calls.exec.filter(
+      ([name, ...args]) =>
+        Object.values(stores).includes(name) &&
+        args.every((arg) => !arg.startsWith('Claude Code')),
+    ).length;
+
+  for (const [platform, reply] of [
+    ['macos', { code: 128, stdout: '' }],
+    ['macos', null],
+    ['linux', { code: 1, stdout: '' }],
+    ['linux', null],
+  ]) {
+    const how = reply ? 'refused' : 'unanswered';
+    test(`${platform}: ${how}, it is not asked again for an hour`, async () => {
+      const host = storeHost(platform, reply, 5_000);
+      const collectors = createCollectors(host);
+      const refresh = (options) =>
+        collectors.collectAll({ slow: false, ...options });
+      await refresh();
+      // One for Copilot, one for Cursor.
+      assert.equal(readsOf(host), 2);
+      await refresh();
+      assert.equal(readsOf(host), 2);
+      // The panel's refresh button asks again.
+      await refresh({ retryRefused: true });
+      assert.equal(readsOf(host), 4);
+      host.advance(HOUR_MS + 1);
+      await refresh();
+      assert.equal(readsOf(host), 6);
+    });
+  }
+
+  test('the cards say to allow it, not to sign in', async () => {
+    for (const [platform, message] of [
+      ['macos', 'Allow Keychain access, then refresh'],
+      ['linux', 'Unlock the keyring, then refresh'],
+    ]) {
+      const host = storeHost(platform, { code: 128, stdout: '' }, 5_000);
+      const collectors = createCollectors(host);
+      // Asked, then waiting.
+      for (let i = 0; i < 2; i++) {
+        const cursor = await collectors.collectCursor();
+        const [copilot] = await collectors.collectCopilot();
+        assert.equal(cursor.message, message);
+        assert.equal(copilot.message, message);
+        assert.equal(copilot.account, 'Work');
+      }
+    }
+  });
+
+  test('a login that is only missing is looked for every time', async () => {
+    for (const [platform, code] of [
+      ['macos', 44],
+      ['linux', 1],
+    ]) {
+      const host = storeHost(platform, { code, stdout: '' });
+      const collectors = createCollectors(host);
+      await collectors.collectCursor();
+      await collectors.collectCursor();
+      assert.equal(readsOf(host), 2);
+    }
   });
 });
 
