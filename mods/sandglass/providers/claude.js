@@ -348,6 +348,7 @@ const collectDesktop = async (ctx, documents) => {
   const card = {
     ...provider,
     account: 'Desktop app',
+    accountKey: accountUuid,
     id: DESKTOP_ID,
     launch: false,
     profile: 'desktop-app',
@@ -364,7 +365,7 @@ const collectDesktop = async (ctx, documents) => {
   }
   if (reply.error === 'expired') return ctx.unavailable(card, DESKTOP_SIGN_IN);
   if (reply.error) {
-    return ctx.unavailable(card, `Usage unavailable (${reply.error})`);
+    return ctx.unclear(card, `Usage unavailable (${reply.error})`);
   }
   if (!isOk(reply.status) || !reply.usage) {
     return ctx.failed(card, { status: reply.status }, DESKTOP_SIGN_IN);

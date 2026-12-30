@@ -8,7 +8,9 @@ const STALE_AFTER_MS = 10 * 60 * 1_000;
 
 // A provider with readings that fails or is missing from a refresh (a login
 // file caught mid-write, a CLI that timed out) is kept, marked stale, until
-// its reading is this old.
+// its reading is this old. One that says why it has no reading (an expired
+// login) keeps each limit that hasn't reset yet, however old: a used-up weekly
+// limit still tells when it is back.
 export const KEEP_MISSING_MS = 30 * 60 * 1_000;
 
 // Antigravity is only asked on slow refreshes; quick ones keep its reading.
@@ -33,6 +35,21 @@ export const settleRenewals = (renewing, providers) => {
 const isKept = (old, now) =>
   hasReadings(old) && now - (old.updatedAt ?? 0) < KEEP_MISSING_MS;
 
+// Whether two cards with one id are of different accounts, by the account's own
+// id (`accountKey`, where the label isn't always known), else by its label.
+const isOtherAccount = (old, card) =>
+  card.accountKey
+    ? old.accountKey !== card.accountKey
+    : Boolean(old.account && card.account) &&
+      old.account.toLowerCase() !== card.account.toLowerCase();
+
+// The limits an unavailable card still shows from its last reading.
+const lastKnown = (old, card, now) => {
+  if (!hasReadings(old) || isOtherAccount(old, card)) return [];
+  if (isKept(old, now)) return old.windows;
+  return card.planless ? [] : old.windows.filter((w) => w.resetsAt > now);
+};
+
 const staleMessage = (message) =>
   message ? `${message} · last known` : 'Showing last known values';
 
@@ -40,13 +57,15 @@ export const mergeProviders = (previous, list, { now, slow }) => {
   const before = new Map(previous.map((p) => [p.id, p]));
   const merged = list.map((p) => {
     const old = before.get(p.id);
-    return p.status === 'unavailable' && isKept(old, now)
+    const windows = p.status === 'unavailable' ? lastKnown(old, p, now) : [];
+    return windows.length > 0
       ? {
           ...old,
           message: staleMessage(p.message),
           // An expired login's Refresh link shows with the last values too.
           renew: p.renew ?? null,
           stale: true,
+          windows,
         }
       : p;
   });

@@ -3,7 +3,7 @@
 import { h_flex as hFlex, v_flex as vFlex } from 'gpui-base';
 import { div, svg } from 'gpui-kit';
 
-import { backAt, resetIn, stamp } from './format.js';
+import { ago, backAt, percent, resetIn, stamp } from './format.js';
 import { SIGN_IN as CODEX_SIGN_IN } from './providers/codex.js';
 import { usageUrlOf } from './providers/index.js';
 import {
@@ -27,6 +27,9 @@ import {
 
 // Herdr's built-in spinner, shared by its own mods.
 export const SPINNER_ICON = 'mods/workspace-chrome/spinner.svg';
+export const REFRESH_ICON = 'mods/sandglass/refresh.svg';
+// A compact row has no line saying that its numbers are old.
+const STALE_ROW_OPACITY = 0.6;
 // Focus dimming (focus.js): cards the focused terminal doesn't use.
 const DIM_OPACITY = 0.35;
 // The red wash behind a card that can't be used until a limit resets.
@@ -67,9 +70,8 @@ export const chip = (provider, { now, t }, showsBack = false) => {
   if (!w) return null;
   const left = w.remaining;
   const color = levelColor(left, t);
-  const percent = `${Math.round(left)}%`;
   const until = showsBack && left <= 0 ? spentUntil(provider, now) : null;
-  const label = until === null ? percent : backAt(until, now);
+  const label = until === null ? percent(left) : backAt(until, now);
   return div()
     .h(18)
     .px(6)
@@ -82,7 +84,7 @@ export const chip = (provider, { now, t }, showsBack = false) => {
     .text_color(color)
     .text_size(9.5)
     .font_semibold()
-    .tooltip(`Tightest limit: ${w.label}, ${percent} left`)
+    .tooltip(`Tightest limit: ${w.label}, ${percent(left)} left`)
     .child(label);
 };
 
@@ -130,7 +132,7 @@ const windowDetails = (w, left, now) => {
   const out = runsOutIn(w, now);
   const spare = unusedAtReset(w, now);
   return [
-    `${w.label}: ${Math.round(left)}% remaining`,
+    `${w.label}: ${percent(left)} remaining`,
     ...(w.details ?? []),
     w.resetsAt ? `Resets ${stamp(w.resetsAt)}` : null,
     expected === null
@@ -202,7 +204,7 @@ ${mark.text}`,
             .text_size(11)
             .text_color(color)
             .tooltip(details)
-            .child(passed ? 'reset' : `${Math.round(left)}% left`),
+            .child(passed ? 'reset' : `${percent(left)} left`),
         )
         .child(
           div()
@@ -423,9 +425,11 @@ export const card = (provider, view) => {
           .text_color(t.ansi3)
           .child(
             // The Refresh link's line already says why.
-            provider.renew && view.renew
-              ? 'Showing last known values'
-              : (provider.message ?? 'Stale reading'),
+            `${
+              provider.renew && view.renew
+                ? 'Showing last known values'
+                : (provider.message ?? 'Stale reading')
+            }, read ${ago(provider.updatedAt, now)}`,
           ),
       ),
     )
@@ -434,15 +438,57 @@ export const card = (provider, view) => {
     );
 };
 
+// The compact list's Refresh link: an icon, or what the renewal is doing.
+const compactRenew = (provider, { renew, renewing, t }) => {
+  const state = renewing.get(provider.id);
+  if (state && state !== 'failed') return cardSpinner(t);
+  return (
+    div()
+      .id(`usage-renew-${provider.id}`)
+      .size(18)
+      .flex_none()
+      .flex()
+      .items_center()
+      .justify_center()
+      .rounded(5)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.raised))
+      .tooltip(`${renewText(provider, state)}. Refresh: ${RENEW_TIP}`)
+      // Not the start of dragging the row.
+      .on_mouse_down('left', (_event, cx) => cx.stop_propagation())
+      .on_click((_event, cx) => {
+        cx.stop_propagation();
+        renew(provider, cx);
+      })
+      .child(svg(REFRESH_ICON).size(12).text_color(t.ansi3))
+  );
+};
+
+// The compact list's number: the card's lowest limit, or an amber "!" when it
+// only says what is wrong (the row's tooltip has the words).
+const compactReading = (provider, view) => {
+  const { now, t } = view;
+  if (tightest(provider, now) !== null) return chip(provider, view, true);
+  const isWrong = provider.status === 'unavailable';
+  // The Refresh icon says it already.
+  if (isWrong && provider.renew && view.renew) return null;
+  return div()
+    .px(6)
+    .text_size(isWrong ? 11.5 : 10)
+    .text_color(isWrong ? t.ansi3 : t.dim)
+    .child(isWrong ? '!' : '-');
+};
+
 export const compactRow = (provider, view) => {
   const { now, pending, t } = view;
-  const left = tightest(provider, now);
+  const reading = compactReading(provider, view);
   const tip = [
     provider.name,
     provider.account,
     provider.plan,
     ...(provider.extras ?? []).map((row) => `${row.label}: ${row.value}`),
     provider.message ?? provider.note,
+    provider.stale ? `read ${ago(provider.updatedAt, now)}` : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -460,6 +506,7 @@ export const compactRow = (provider, view) => {
     .when(Boolean(view.note), (el) =>
       el.on_window_mouse_move((event) => view.note(provider.id, event)),
     )
+    .when(provider.stale, (el) => el.opacity(STALE_ROW_OPACITY))
     .when(view.dim?.(provider) === true, (el) => el.opacity(DIM_OPACITY))
     .when(view.dragging === provider.id, (el) => el.bg(t.hover))
     .when(Boolean(usageUrlOf(provider.id)), (el) => el.cursor_pointer())
@@ -474,9 +521,10 @@ export const compactRow = (provider, view) => {
         .gap(5)
         .items_center()
         .child(
+          // The account is cut short before the name.
           div()
-            .min_w(0)
-            .truncate()
+            .flex_none()
+            .whitespace_nowrap()
             .text_size(11.5)
             .text_color(t.foreground)
             .child(provider.name),
@@ -493,14 +541,19 @@ export const compactRow = (provider, view) => {
         ),
     )
     .when(pending.has(provider.program), (el) => el.child(cardSpinner(t)))
-    .child(
-      left === null
-        ? div().text_size(10).text_color(t.dim).child('—')
-        : chip(provider, view, true),
-    );
+    .when(Boolean(provider.renew && view.renew), (el) =>
+      el.child(compactRenew(provider, view)),
+    )
+    .when(reading !== null, (el) => el.child(reading));
 };
 
-export const emptyBody = (t, loading) =>
+const emptyTitle = (loading, isHiding) => {
+  if (loading) return 'Reading usage…';
+  return isHiding ? 'No cards left to show; some are hidden' : 'No usage found';
+};
+
+// The panel without cards. `openSettings` is given when the settings hide some.
+export const emptyBody = (t, loading, openSettings = null) =>
   vFlex()
     .flex_1()
     .min_h(0)
@@ -512,11 +565,20 @@ export const emptyBody = (t, loading) =>
       div()
         .text_size(12)
         .text_color(t.muted)
-        .child(loading ? 'Reading usage…' : 'No usage found'),
+        .child(emptyTitle(loading, openSettings)),
     )
     .child(
-      div()
-        .text_size(10.5)
-        .text_color(t.dim)
-        .child('Sign in to an agent CLI, then refresh.'),
+      openSettings
+        ? div()
+            .id('usage-show-hidden')
+            .text_size(10.5)
+            .text_color(t.accent)
+            .cursor_pointer()
+            .hover((s) => s.underline())
+            .on_click(() => openSettings())
+            .child('Choose cards in the settings')
+        : div()
+            .text_size(10.5)
+            .text_color(t.dim)
+            .child('Sign in to an agent CLI, then refresh.'),
     );

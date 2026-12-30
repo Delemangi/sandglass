@@ -197,6 +197,38 @@ describe('Reader between polls', () => {
     assert.equal(reader.isFresh(), true);
   });
 
+  test('an unclear failure is retried only when another was offline', async () => {
+    const asked = [];
+    const clock = { now: NOW };
+    let isOffline = true;
+    const reader = new Reader({
+      collectAll: ({ only, onResult }) => {
+        asked.push(only && [...only].toSorted());
+        const failed = { ...cardOf(0), windows: [] };
+        onResult('codex', [{ ...failed, offline: isOffline }]);
+        onResult('antigravity', [
+          {
+            ...failed,
+            id: 'antigravity',
+            program: 'antigravity',
+            unclear: true,
+          },
+        ]);
+        return Promise.resolve({ hidden: [], removed: [] });
+      },
+      now: () => clock.now,
+      settingsKey: () => '{}',
+    });
+    await reader.read();
+    clock.now += 30_000;
+    assert.equal(reader.isFresh(), false);
+    isOffline = false;
+    await reader.read();
+    assert.deepEqual(asked, [null, ['antigravity', 'codex']]);
+    clock.now += 60_000;
+    assert.equal(reader.isFresh(), true);
+  });
+
   test('a provider hidden since it was not reached is not retried on and on', async () => {
     const asked = [];
     const clock = { now: NOW };

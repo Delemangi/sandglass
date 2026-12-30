@@ -113,6 +113,46 @@ describe('mergeProviders', () => {
     );
   });
 
+  describe('an unavailable provider with an old reading', () => {
+    const HOUR = 3_600_000;
+    const limits = [
+      { id: 'a', label: '5-hour', remaining: 40, resetsAt: NOW - HOUR },
+      { id: 'b', label: 'Weekly', remaining: 0, resetsAt: NOW + 48 * HOUR },
+    ];
+    const old = provider('claude', {
+      account: 'a@example.com',
+      updatedAt: NOW - 6 * HOUR,
+      windows: limits,
+    });
+    const merge = (patch) =>
+      mergeProviders(
+        [old],
+        [
+          provider('claude', {
+            account: 'a@example.com',
+            message: 'Login expired',
+            status: 'unavailable',
+            windows: [],
+            ...patch,
+          }),
+        ],
+        { now: NOW, slow: true },
+      )[0];
+
+    test('keeps the limits that have not reset', () => {
+      const card = merge({});
+      assert.deepEqual(card.windows, [limits[1]]);
+      assert.equal(card.stale, true);
+      assert.equal(card.updatedAt, NOW - 6 * HOUR);
+    });
+
+    test('drops them for another account, or without a plan', () => {
+      assert.deepEqual(merge({ account: 'b@example.com' }).windows, []);
+      assert.deepEqual(merge({ accountKey: 'other' }).windows, []);
+      assert.deepEqual(merge({ planless: true }).windows, []);
+    });
+  });
+
   test('an unavailable provider with no readings shows its message', () => {
     const failed = provider('cursor', {
       message: 'Sign in to Cursor',

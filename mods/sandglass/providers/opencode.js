@@ -36,7 +36,7 @@ const collectOpenCode = async (ctx) => {
   }
   const parsed = parseOpenCode(body);
   return parsed.windows.length === 0
-    ? ctx.unavailable(provider, 'No OpenCode Go limits reported')
+    ? ctx.noPlan(provider, 'No OpenCode Go limits reported')
     : ctx.report(provider, parsed);
 };
 
