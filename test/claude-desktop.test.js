@@ -160,10 +160,7 @@ describe('Claude desktop app', () => {
       host.advance(minutes * 60_000);
     }
     assert.match(messages[1], RATE_LIMITED);
-    assert.equal(
-      messages[2],
-      "Anthropic isn't sharing this login's usage",
-    );
+    assert.equal(messages[2], "Anthropic isn't sharing this login's usage");
     // Still asked, so it recovers by itself.
     replies.usage = { plan: 'max', status: 200, usage: claudeUsage };
     const card = await desktopCard(collectors);
