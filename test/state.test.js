@@ -121,6 +121,7 @@ describe('mergeProviders', () => {
     ];
     const old = provider('claude', {
       account: 'a@example.com',
+      accountKey: 'a',
       updatedAt: NOW - 6 * HOUR,
       windows: limits,
     });
@@ -144,6 +145,11 @@ describe('mergeProviders', () => {
       assert.deepEqual(card.windows, [limits[1]]);
       assert.equal(card.stale, true);
       assert.equal(card.updatedAt, NOW - 6 * HOUR);
+    });
+
+    test('goes by the account id where the label differs', () => {
+      const card = merge({ account: 'work', accountKey: 'a' });
+      assert.deepEqual(card.windows, [limits[1]]);
     });
 
     test('drops them for another account, or without a plan', () => {

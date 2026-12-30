@@ -47,15 +47,17 @@ const labelFor = (profile) => {
 };
 
 const collectProfile = async (ctx, profile, label) => {
+  const auth = await ctx.readJson(`${profile.dir}/auth.json`);
+  const tokens = auth?.tokens;
   const card = {
     ...provider,
     account: label,
+    // A failed read has only the folder's label, not the account's (state.js).
+    accountKey: String(tokens?.account_id ?? profile.id),
     configDir: profile.isDefault ? null : profile.dir,
     id: profile.id,
     profile: baseName(profile.dir),
   };
-  const auth = await ctx.readJson(`${profile.dir}/auth.json`);
-  const tokens = auth?.tokens;
   // A login already read elsewhere this refresh (a copy in WSL) is asked once.
   if (!tokens?.access_token || !ctx.claim(tokens.access_token)) return null;
   // After the claim, so a copy of the login in WSL isn't asked instead.

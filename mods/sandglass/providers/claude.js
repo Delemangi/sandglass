@@ -228,6 +228,12 @@ const usageFailed = (ctx, { card, document, error, plan, profile }) =>
       ctx.failed(renewable(card, profile), error, SIGN_IN))
     : ctx.failed(card, error, SIGN_IN);
 
+// The account and team a profile is signed in to, or null when unknown.
+const accountKeyOf = (document) => {
+  const { accountUuid, organizationUuid = '' } = document?.oauthAccount ?? {};
+  return accountUuid ? `${accountUuid}/${organizationUuid}` : null;
+};
+
 // `login` is claudeOauth's answer.
 const collectProfile = async (ctx, profile, { account, document, login }) => {
   const { oauth } = login;
@@ -236,6 +242,7 @@ const collectProfile = async (ctx, profile, { account, document, login }) => {
   const card = {
     ...provider,
     account,
+    accountKey: accountKeyOf(document),
     // Another login folder, for ctrl-click to start Claude Code with it.
     configDir: profile.isDefault ? null : profile.dir,
     id: profile.id,

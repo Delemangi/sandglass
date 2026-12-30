@@ -38,7 +38,7 @@ const isKept = (old, now) =>
 // Whether two cards with one id are of different accounts, by the account's own
 // id (`accountKey`, where the label isn't always known), else by its label.
 const isOtherAccount = (old, card) =>
-  card.accountKey
+  old.accountKey && card.accountKey
     ? old.accountKey !== card.accountKey
     : Boolean(old.account && card.account) &&
       old.account.toLowerCase() !== card.account.toLowerCase();
