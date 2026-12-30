@@ -8,6 +8,15 @@ do the logins inside running WSL distributions.
 
 ![The panel in Herdr](preview.png)
 
+The status-bar strip shows the same cards at a glance; a used-up one says when
+it is back:
+
+![The status-bar strip](preview-strip.png)
+
+The gear in the panel's header opens the settings: which cards to hide, "Used-up
+cards last", dimming the cards the focused terminal doesn't use, and weekly
+numbers on the strip. Drag a card to reorder them.
+
 ## Install
 
 Requires Herdr 0.1.18 or newer. Ask Herdr's agent to add

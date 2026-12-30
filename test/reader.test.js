@@ -33,7 +33,13 @@ const setUp = () => {
   reader.onRead = () => {
     state.shown += 1;
   };
-  return { reader, state };
+  // A whole read that gives `cards`.
+  const poll = async (cards) => {
+    const read = reader.read();
+    state.finish(cards);
+    await read;
+  };
+  return { poll, reader, state };
 };
 
 describe('Reader', () => {
@@ -163,5 +169,85 @@ describe('Reader', () => {
     state.now += 31 * MINUTE;
     await read();
     assert.deepEqual(reader.providers, []);
+  });
+});
+
+describe('Reader between polls', () => {
+  test('a provider that was not reached is asked again soon, twice', async () => {
+    const { poll, reader, state } = setUp();
+    const offline = { ...cardOf(0), offline: true, windows: [] };
+    await poll([offline]);
+    state.now += 20_000;
+    assert.equal(reader.isFresh(), true);
+    state.now += 10_000;
+    assert.equal(reader.isFresh(), false);
+    await poll([offline]);
+    assert.deepEqual([...state.asked[1].only], ['codex']);
+    state.now += 30_000;
+    assert.equal(reader.isFresh(), true);
+    state.now += 30_000;
+    await poll([offline]);
+    state.now += 2 * MINUTE;
+    assert.equal(reader.isFresh(), true);
+    // The poll five minutes after the first one asks everybody.
+    state.now += 90_000;
+    await poll([cardOf(40)]);
+    assert.equal(state.asked[3].only, null);
+    state.now += MINUTE;
+    assert.equal(reader.isFresh(), true);
+  });
+
+  test('a provider hidden since it was not reached is not retried on and on', async () => {
+    const asked = [];
+    const clock = { now: NOW };
+    const reader = new Reader({
+      collectAll: ({ only, onResult }) => {
+        asked.push(only);
+        if (!only) {
+          onResult('codex', [{ ...cardOf(0), offline: true, windows: [] }]);
+        }
+        return Promise.resolve({ hidden: [], removed: [] });
+      },
+      now: () => clock.now,
+      settingsKey: () => '{}',
+    });
+    for (let i = 0; i < 29; i += 1) {
+      if (!reader.isFresh()) await reader.read();
+      clock.now += 10_000;
+    }
+    assert.equal(asked.length, 2);
+  });
+
+  test('a provider is asked once after one of its limits reset', async () => {
+    const { poll, reader, state } = setUp();
+    const resetting = cardOf(0);
+    resetting.windows[0].resetsAt = NOW + MINUTE;
+    await poll([resetting]);
+    state.now += 80_000;
+    assert.equal(reader.isFresh(), true);
+    state.now += 10_000;
+    assert.equal(reader.isFresh(), false);
+    // Still the old reading: not asked over and over.
+    await poll([resetting]);
+    assert.deepEqual([...state.asked[1].only], ['codex']);
+    assert.equal(reader.isFresh(), true);
+    // The poll keeps its own time.
+    state.now += 210_000;
+    assert.equal(reader.isFresh(), false);
+  });
+
+  test('the refresh button during such a read asks everybody after it', async () => {
+    const { poll, reader, state } = setUp();
+    await poll([{ ...cardOf(0), offline: true, windows: [] }]);
+    state.now += 30_000;
+    const early = reader.read();
+    await reader.read({ manual: true, retryRefused: true });
+    state.finish([cardOf(40)]);
+    while (state.asked.length < 3) await Promise.resolve();
+    state.finish([cardOf(30)]);
+    await early;
+    assert.equal(state.asked[2].only, null);
+    assert.equal(state.asked[2].retryRefused, true);
+    assert.equal(reader.providers[0].windows[0].remaining, 30);
   });
 });

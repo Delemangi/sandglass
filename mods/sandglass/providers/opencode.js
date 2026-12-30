@@ -29,7 +29,10 @@ const collectOpenCode = async (ctx) => {
       ctx.cool(provider.id);
       return ctx.rateLimited(provider);
     }
-    return ctx.unavailable(provider, String(body.error).slice(0, 120));
+    return {
+      ...ctx.unavailable(provider, String(body.error).slice(0, 120)),
+      offline: body.offline === true,
+    };
   }
   const parsed = parseOpenCode(body);
   return parsed.windows.length === 0

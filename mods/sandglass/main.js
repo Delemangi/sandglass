@@ -153,7 +153,10 @@ const loadCache = () => {
 };
 
 reader.onRead = () => {
-  renewals.settle(reader.providers, reader.current.startedAt);
+  // A read of some providers says nothing about the other cards' logins.
+  if (!reader.current.only) {
+    renewals.settle(reader.providers, reader.current.startedAt);
+  }
   saveCache();
   publishStrip();
 };

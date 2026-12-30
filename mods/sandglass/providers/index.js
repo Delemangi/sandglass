@@ -125,11 +125,12 @@ export const createCollectors = (host) => {
     // `onStart` gets the programs about to be asked, and `onResult` each
     // one's cards as soon as it answers; `onLate` gets the parts of a card
     // (with its id) that took longer than its usage. The programs in `skip`
-    // are left out. `retryRefused`: the person clicked refresh, so logins
+    // are left out, and with `only` every other one. `retryRefused`: the person clicked refresh, so logins
     // whose read they refused are tried again, and new login folders and
     // Antigravity's plan are looked up.
     collectAll: async ({
       onLate,
+      only = null,
       onResult,
       onStart,
       retryRefused = false,
@@ -179,6 +180,7 @@ export const createCollectors = (host) => {
         (entry) =>
           !isHidden(entry) &&
           !skip.has(entry.provider.program) &&
+          (only === null || only.has(entry.provider.program)) &&
           (withWsl || onHost(entry) || entry.collectWithoutCli),
       );
       // The Claude desktop app's card doesn't need Claude Code.

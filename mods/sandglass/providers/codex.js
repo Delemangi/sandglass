@@ -11,6 +11,9 @@ export const provider = {
   usageUrl: 'https://chatgpt.com/codex/settings/usage',
 };
 
+// Codex renews an old login by itself when it runs.
+export const SIGN_IN = 'Run codex to refresh the login';
+
 const FOLDER = '.codex';
 const USAGE = 'https://chatgpt.com/backend-api/wham/usage';
 // The usage resets themselves, for when they expire; asked only while the
@@ -82,7 +85,7 @@ const collectProfile = async (ctx, profile, label) => {
       account: account ?? parsed.account ?? label,
     });
   } catch (error) {
-    return ctx.failed(card, error, 'Run codex login');
+    return ctx.failed(card, error, SIGN_IN);
   }
 };
 
