@@ -252,6 +252,7 @@ describe('isSpent', () => {
     const other = { lane: 'Claude/GPT', remaining: 0, resetsAt: later };
     assert.equal(spent([gemini, other]), true);
     assert.equal(spent([gemini, { ...other, remaining: 5 }]), false);
+    assert.equal(spent([gemini, other], { openLane: true }), false);
     assert.equal(spent([gemini, { ...other, resetsAt: NOW - 1 }]), false);
   });
 });

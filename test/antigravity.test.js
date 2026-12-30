@@ -287,3 +287,24 @@ describe('Antigravity tier lookup', () => {
     );
   });
 });
+
+test('a failed plan lookup is tried again on the next reading', async () => {
+  let code = 1;
+  const host = fakeHost({
+    commands: {
+      agy: { code: 0, stdout: agyUsage },
+      powershell: () => ({
+        code,
+        stdout: '{"tierId":"g1-pro-tier","credits":{"amount":90,"minimum":50}}',
+      }),
+    },
+  });
+  const collectors = createCollectors(host);
+  const failed = await collectors.collectAntigravity();
+  assert.equal(failed.plan, null);
+  assert.equal(failed.paysOn, false);
+  code = 0;
+  const result = await collectors.collectAntigravity();
+  assert.equal(result.plan, 'Pro');
+  assert.equal(result.paysOn, true);
+});

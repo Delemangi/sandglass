@@ -562,6 +562,9 @@ export const parseCopilot = (body) => {
     account: isText(body?.login) ? body.login : null,
     extras: lines(copilotCredits(snapshots)),
     note: windows.length > 0 ? null : copilotNote(body, snapshots),
+    openLane: Object.values(snapshots).some(
+      (quota) => quota?.unlimited === true,
+    ),
     paysOn: snapshots.premium_interactions?.overage_permitted === true,
     plan: prettyPlan(body?.copilot_plan),
     windows,
@@ -704,6 +707,8 @@ export const parseCursor = (body) => {
   return {
     extras: lines(cursorSpend(usage), onDemand?.row),
     note: null,
+    // An unused lane gets no window above.
+    openLane: [auto, api].some((used) => used <= 0),
     paysOn: onDemand?.paysOn === true,
     plan: cursorPlan(body),
     windows,

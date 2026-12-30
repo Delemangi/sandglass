@@ -16,6 +16,7 @@ import {
   prettyPlan,
   seatPlan,
 } from '../mods/sandglass/parse.js';
+import { isSpent } from '../mods/sandglass/state.js';
 
 test('epochMs accepts ISO, epoch seconds and epoch milliseconds', () => {
   assert.equal(
@@ -661,6 +662,27 @@ test('paysOn says when credits or extra usage take over', () => {
   assert.equal(antigravityPaysOn(null), false);
   assert.equal(googlePaysOn(300), true);
   assert.equal(googlePaysOn(25), false);
+});
+
+test('a lane without a window keeps the card usable', () => {
+  const now = Date.now();
+  const cursor = (planUsage) => isSpent(parseCursor({ planUsage }), now);
+  assert.equal(cursor({ apiPercentUsed: 0, autoPercentUsed: 100 }), false);
+  assert.equal(cursor({ apiPercentUsed: 100, autoPercentUsed: 100 }), true);
+  assert.equal(
+    cursor({ apiPercentUsed: 0, autoPercentUsed: 100, totalPercentUsed: 100 }),
+    true,
+  );
+
+  const empty = { percent_remaining: 0, unlimited: false };
+  const unlimited = { unlimited: true };
+  const copilot = (snapshots) =>
+    isSpent(parseCopilot({ quota_snapshots: snapshots }), now);
+  assert.equal(
+    copilot({ chat: empty, premium_interactions: unlimited }),
+    false,
+  );
+  assert.equal(copilot({ chat: unlimited, premium_interactions: empty }), true);
 });
 
 test('OpenCode reports no credits', () => {

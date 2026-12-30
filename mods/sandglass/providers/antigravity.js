@@ -66,8 +66,10 @@ const lookUpAntigravityPlan = async (ctx) => {
     : await runHelper(ctx, ['antigravity-tier.js', version], {
         timeout: 20_000,
       });
-  if (result?.code !== 0) return NO_PLAN;
+  // Null isn't kept, so a failed lookup is tried again on the next reading.
+  if (result?.code !== 0) return null;
   const reply = parseJsonReply(result.stdout);
+  if (!reply) return null;
   return {
     credits: antigravityCredits(reply),
     paysOn: antigravityPaysOn(reply),

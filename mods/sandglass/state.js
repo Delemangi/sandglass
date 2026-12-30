@@ -114,8 +114,8 @@ const isOwn = (w) => !w.scoped && !w.lane;
 // Whether a card can't be used until a limit resets: one of the account's own
 // limits is empty, or, when it only has separate lanes (Antigravity's model
 // groups), every lane has an empty one. One model's own limit (`scoped`)
-// leaves the others usable, and `paysOn` means credits or extra usage take
-// over.
+// leaves the others usable, `openLane` means a lane without a window still has
+// room, and `paysOn` means credits or extra usage take over.
 export const isSpent = (card, now) => {
   if (card.paysOn) return false;
   const live = liveWindows(card, now);
@@ -123,6 +123,7 @@ export const isSpent = (card, now) => {
   if (windows.some((w) => isOwn(w))) {
     return live.some((w) => isOwn(w) && isEmpty(w));
   }
+  if (card.openLane) return false;
   const lanes = new Set(windows.map((w) => w.lane).filter(Boolean));
   return (
     lanes.size > 0 &&
