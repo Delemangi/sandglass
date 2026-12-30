@@ -19,9 +19,9 @@ node scripts/install.js
 herdr-app check "$HOME/.config/herdr-app/mods/sandglass"
 ```
 
-The script then offers to bind `ctrl-shift-u` (`cmd-shift-u` on macOS) to show
-and hide the panel, if that key is free; `--keys` adds it without asking and
-`--no-keys` skips it; without a terminal to ask in, it skips it too. Editing `keys.json` stops Herdr from adding its own new
+The script then offers to bind `ctrl-shift-u` (`cmd-shift-u` on macOS,
+`ctrl-alt-u` on Linux) to show and hide the panel, if that key is free;
+`--keys` adds it without asking and `--no-keys` skips it; without a terminal to ask in, it skips it too. Editing `keys.json` stops Herdr from adding its own new
 default shortcuts to it, which is why it asks.
 
 Herdr docks a new mod only on a personal layout. On its own layouts (such as
@@ -66,14 +66,15 @@ npm test          # the tests only
 - `scripts/`: the syntax check (`check.js`), the installer (`install.js`)
   and its `keys.json` merge (`keys.js`).
 - `RECIPE.md`: the brief Herdr's agent builds the mod from.
-- `keys.json`: `ctrl-shift-u` toggles the panel; Herdr's agent merges it into
+- `keys.json`: `ctrl-shift-u` toggles the panel; `keys.linux.json`:
+  `ctrl-alt-u` does on Linux. Herdr's agent merges the one for the system into
   the user's keys.
 - `AGENTS.md`: runtime limits and rules for coding agents.
 
 CI runs ESLint and the tests through the shared
 [workflows](https://github.com/Delemangi/.github/tree/main/.github/workflows),
 plus the tests on macOS and Windows with the latest Node LTS, on Linux, macOS
-and Windows with Node 24, and a load check in Herdr itself.
+and Windows with Node 24, and a load check in Herdr itself on all three.
 
 ## License
 

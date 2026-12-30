@@ -1,0 +1,5 @@
+{
+  "global": {
+    "ctrl-alt-u": { "command": "layout.toggle", "args": { "id": "sandglass" } }
+  }
+}
