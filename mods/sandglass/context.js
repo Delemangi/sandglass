@@ -94,6 +94,10 @@ export const createContext = (host, used = null) => {
     extras: parsed?.extras ?? [],
     message: null,
     note: parsed?.note ?? null,
+    // A lane with no window of its own (unused or unlimited) has room left.
+    openLane: parsed?.openLane === true,
+    // Credits or extra usage take over once a limit is empty.
+    paysOn: parsed?.paysOn === true,
     plan: parsed?.plan ?? null,
     stale: false,
     status: 'ok',

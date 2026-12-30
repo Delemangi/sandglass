@@ -108,6 +108,29 @@ export const tightestWindow = (provider, now) =>
 export const tightest = (provider, now) =>
   tightestWindow(provider, now)?.remaining ?? null;
 
+const isEmpty = (w) => w.remaining <= 0;
+const isOwn = (w) => !w.scoped && !w.lane;
+
+// Whether a card can't be used until a limit resets: one of the account's own
+// limits is empty, or, when it only has separate lanes (Antigravity's model
+// groups), every lane has an empty one. One model's own limit (`scoped`)
+// leaves the others usable, `openLane` means a lane without a window still has
+// room, and `paysOn` means credits or extra usage take over.
+export const isSpent = (card, now) => {
+  if (card.paysOn) return false;
+  const live = liveWindows(card, now);
+  const windows = card.windows ?? [];
+  if (windows.some((w) => isOwn(w))) {
+    return live.some((w) => isOwn(w) && isEmpty(w));
+  }
+  if (card.openLane) return false;
+  const lanes = new Set(windows.map((w) => w.lane).filter(Boolean));
+  return (
+    lanes.size > 0 &&
+    [...lanes].every((lane) => live.some((w) => w.lane === lane && isEmpty(w)))
+  );
+};
+
 // When a limit runs out if it keeps being used as fast as it has been since
 // the window began: ms from now, or null when it lasts until its reset (or
 // it is too early in the window, or too little used, to tell).

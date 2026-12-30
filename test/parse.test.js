@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   antigravityCredits,
+  antigravityPaysOn,
   antigravityTier,
   epochMs,
   parseAntigravity,
@@ -15,6 +16,7 @@ import {
   prettyPlan,
   seatPlan,
 } from '../mods/sandglass/parse.js';
+import { isSpent } from '../mods/sandglass/state.js';
 
 test('epochMs accepts ISO, epoch seconds and epoch milliseconds', () => {
   assert.equal(
@@ -610,6 +612,77 @@ test('Antigravity shows Google AI credits only when there are some', () => {
     antigravityCredits({ credits: { amount: 300, minimum: 0 } }).tip,
     null,
   );
+});
+
+const claudePaysOn = (body) => parseClaude(body).paysOn;
+const limitUsd = (minor) => ({
+  amount_minor: minor,
+  currency: 'USD',
+  exponent: 2,
+});
+const codexPaysOn = (credits) => parseCodex({ credits }).paysOn;
+const copilotPaysOn = (allowed) =>
+  parseCopilot({
+    quota_snapshots: { premium_interactions: { overage_permitted: allowed } },
+  }).paysOn;
+const cursorPaysOn = (spendLimitUsage) =>
+  parseCursor({ spendLimitUsage }).paysOn;
+const googlePaysOn = (amount) =>
+  antigravityPaysOn({ credits: { amount, minimum: 50 } });
+
+test('paysOn says when credits or extra usage take over', () => {
+  assert.equal(claudePaysOn({}), false);
+  assert.equal(claudePaysOn({ spend: spend(false) }), false);
+  assert.equal(claudePaysOn({ spend: spend(true) }), true);
+  assert.equal(claudePaysOn({ spend: spend(true, limitUsd(5_000)) }), true);
+  assert.equal(claudePaysOn({ spend: spend(true, limitUsd(420)) }), false);
+  assert.equal(
+    claudePaysOn({
+      extra_usage: { is_enabled: true, spend_limit_reached: true },
+    }),
+    false,
+  );
+
+  assert.equal(codexPaysOn({ balance: '40', has_credits: true }), true);
+  assert.equal(codexPaysOn({ balance: '0', has_credits: false }), false);
+
+  assert.equal(copilotPaysOn(true), true);
+  assert.equal(copilotPaysOn(false), false);
+
+  assert.equal(cursorPaysOn(), false);
+  assert.equal(
+    cursorPaysOn({ individualLimit: 5_000, individualRemaining: 1_250 }),
+    true,
+  );
+  assert.equal(
+    cursorPaysOn({ individualLimit: 5_000, individualUsed: 6_000 }),
+    false,
+  );
+
+  assert.equal(antigravityPaysOn(null), false);
+  assert.equal(googlePaysOn(300), true);
+  assert.equal(googlePaysOn(25), false);
+});
+
+test('a lane without a window keeps the card usable', () => {
+  const now = Date.now();
+  const cursor = (planUsage) => isSpent(parseCursor({ planUsage }), now);
+  assert.equal(cursor({ apiPercentUsed: 0, autoPercentUsed: 100 }), false);
+  assert.equal(cursor({ apiPercentUsed: 100, autoPercentUsed: 100 }), true);
+  assert.equal(
+    cursor({ apiPercentUsed: 0, autoPercentUsed: 100, totalPercentUsed: 100 }),
+    true,
+  );
+
+  const empty = { percent_remaining: 0, unlimited: false };
+  const unlimited = { unlimited: true };
+  const copilot = (snapshots) =>
+    isSpent(parseCopilot({ quota_snapshots: snapshots }), now);
+  assert.equal(
+    copilot({ chat: empty, premium_interactions: unlimited }),
+    false,
+  );
+  assert.equal(copilot({ chat: unlimited, premium_interactions: empty }), true);
 });
 
 test('OpenCode reports no credits', () => {

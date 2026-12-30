@@ -1,5 +1,6 @@
 import {
   antigravityCredits,
+  antigravityPaysOn,
   antigravityTier,
   parseAntigravity,
   parseJsonReply,
@@ -65,9 +66,15 @@ const lookUpAntigravityPlan = async (ctx) => {
     : await runHelper(ctx, ['antigravity-tier.js', version], {
         timeout: 20_000,
       });
-  if (result?.code !== 0) return NO_PLAN;
+  // Null isn't kept, so a failed lookup is tried again on the next reading.
+  if (result?.code !== 0) return null;
   const reply = parseJsonReply(result.stdout);
-  return { credits: antigravityCredits(reply), plan: antigravityTier(reply) };
+  if (!reply) return null;
+  return {
+    credits: antigravityCredits(reply),
+    paysOn: antigravityPaysOn(reply),
+    plan: antigravityTier(reply),
+  };
 };
 
 // The plan rarely changes, the credits seldom; look them up every half hour.
@@ -99,10 +106,11 @@ const collectAntigravity = async (ctx) => {
   if (parsed.windows.length === 0) return null;
   // Only after agy answered: the lookup reads agy's saved login, which agy
   // renews when it has expired. Run alongside, it would read the old one.
-  const { credits, plan } = (await antigravityPlan(ctx)) ?? NO_PLAN;
+  const { credits, paysOn, plan } = (await antigravityPlan(ctx)) ?? NO_PLAN;
   return ctx.report(provider, {
     ...parsed,
     extras: credits ? [credits] : [],
+    paysOn,
     plan,
   });
 };

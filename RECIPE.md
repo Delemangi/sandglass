@@ -47,7 +47,9 @@ chip, pace-marked remaining bars and reset countdowns.
   Codex email (with its folder when there are several logins), the GitHub
   username, the Cursor CLI's email. A card without a reading shows its problem
   as one amber line there. Every limit gets its own row. The chip is green
-  above 45%, amber to 20%, and red-outlined at 20% or below. During a refresh,
+  above 45%, amber to 20%, and red-outlined at 20% or below. A card that can't
+  be used until a limit resets (`isSpent`) has a faint red wash, also in the
+  compact list. During a refresh,
   a spinner shows on each card whose provider is still being read; a card
   updates as soon as its own provider answers.
 - Each limit row: short label, 5 px bar, pace tick, `N% left`, and a reset
