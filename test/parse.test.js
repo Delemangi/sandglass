@@ -777,3 +777,19 @@ test('an Antigravity limit without a value is not an empty one', () => {
     [0],
   );
 });
+
+const codexLimitName = (seconds) =>
+  parseCodex({
+    rate_limit: {
+      primary_window: { limit_window_seconds: seconds, used_percent: 1 },
+    },
+  }).windows[0].label;
+
+test('odd Codex limit lengths get a readable name', () => {
+  assert.deepEqual([900, 7_200, 86_400, 259_200].map(codexLimitName), [
+    '15-minute',
+    '2-hour',
+    'Daily',
+    '3-day',
+  ]);
+});

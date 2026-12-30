@@ -1,4 +1,5 @@
 import { createContext, forRefresh } from '../context.js';
+import { isCardHidden } from '../options.js';
 import { parseJsonReply } from '../parse.js';
 import {
   isDuplicate,
@@ -14,6 +15,7 @@ import * as codex from './codex.js';
 import * as copilot from './copilot.js';
 import * as cursor from './cursor.js';
 import * as opencode from './opencode.js';
+import { forgetProfiles } from './profiles.js';
 import { runHelper } from './shared.js';
 
 // Asked on every refresh.
@@ -121,18 +123,25 @@ export const createCollectors = (host) => {
     // is asked. `removed` names the programs whose Windows cards should go
     // at once, `hidden` the card ids and programs the settings hide.
     // `onStart` gets the programs about to be asked, and `onResult` each
-    // one's cards as soon as it answers. `retryRefused`: the person
-    // clicked refresh, so logins whose read they refused are tried again.
+    // one's cards as soon as it answers; the programs in `skip` are left out. `retryRefused`: the person
+    // clicked refresh, so logins whose read they refused are tried again,
+    // and new login folders and Antigravity's plan are looked up.
     collectAll: async ({
       onResult,
       onStart,
       retryRefused = false,
+      skip = new Set(),
       slow = true,
     } = {}) => {
       const seen = new Set();
       const own = forRefresh(ctx, seen);
       if (retryRefused) {
-        for (const c of [ctx, ...wslContexts.values()]) c.resumeStores();
+        for (const c of [ctx, ...wslContexts.values()]) {
+          c.resumeStores();
+          forgetProfiles(c);
+          antigravity.forgetPlan(c);
+        }
+        absence.until = 0;
       }
       const missing = await ctx.missingPrograms();
       const { hide } = ctx.settings();
@@ -153,6 +162,7 @@ export const createCollectors = (host) => {
       const asked = (slow ? ALL : QUICK).filter(
         (entry) =>
           !isHidden(entry) &&
+          !skip.has(entry.provider.program) &&
           (withWsl || onHost(entry) || entry.collectWithoutCli),
       );
       // The Claude desktop app's card doesn't need Claude Code.
@@ -169,7 +179,7 @@ export const createCollectors = (host) => {
           windowsCards: hostCards,
         });
         const cards = [...hostCards, ...wslCards].filter(
-          (p) => !hide.has(p.id),
+          (p) => !isCardHidden(p, hide),
         );
         onResult?.(entry.provider.program, cards);
         return cards;

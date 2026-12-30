@@ -44,6 +44,18 @@ const byName = (a, b) => {
   return a.name > b.name ? 1 : 0;
 };
 
+// The first login's card has its provider's own id ("claude"), which hides
+// every card of that provider; with this it is hidden alone ("claude:main").
+const ALONE = ':main';
+
+// Whether `hide` names a card: its id, its program, or it alone.
+export const isCardHidden = (card, hide) => {
+  const hidden = new Set(hide);
+  return [card.id, card.program, `${card.id}${ALONE}`].some((id) =>
+    hidden.has(id),
+  );
+};
+
 // What the page offers to hide: each provider (all its cards), then each
 // card that is not a provider's only one, then the cards hidden here that
 // no longer show. `locked` ones are hidden by the props.
@@ -64,6 +76,14 @@ export const hideChoices = ({ cards = [], kinds = [], prefs, props }) => {
   const programs = new Set(kinds.flatMap((kind) => [kind.id, kind.program]));
   for (const card of cards) {
     if (!programs.has(card.id)) add(card.id, cardName(card));
+    else if (
+      cards.some((c) => c.program === card.program && c.id !== card.id)
+    ) {
+      add(
+        `${card.id}${ALONE}`,
+        card.account ? cardName(card) : `${card.name} · main`,
+      );
+    }
   }
   for (const id of chosen) add(id, prefs.names[id] ?? id);
   return list;

@@ -134,7 +134,7 @@ icon, provider name, account and its lowest limit left.
 
 Focus dimming, off by default, keeps the card of the agent in the focused
 terminal lit and dims the others (all of them when the focused terminal runs
-no agent). Turn it on or off on the settings page or with "Toggle Sandglass
+no agent, or is on another machine). Turn it on or off on the settings page or with "Toggle Sandglass
 focus dimming" in the palette, or fix it with `"focus": true` or `false` in
 the block's props. The desktop app's card always dims, as no terminal runs
 it, and while focus is on something other than a terminal the last choice
@@ -255,7 +255,8 @@ profiles kept elsewhere, rename cards, and hide cards or whole providers:
 `"wsl": false` stops reading WSL (see below). `hide` takes a card id from
 the table above (`claude-2`, `claude-desktop`, `copilot-<login>`,
 `codex-wsl-ubuntu`, ...) or a whole provider (`claude`, `codex`, `copilot`,
-`cursor`, `opencode`, `antigravity`). The panel
+`cursor`, `opencode`, `antigravity`). A provider's first login has the
+provider's own name as its id; `claude:main` hides that card alone. The panel
 opened as a dialog has no props of its own; it uses the docked panel's.
 
 ## WSL
@@ -353,8 +354,11 @@ with no local login are left out; one whose login has expired stays visible
 with a sign-in message.
 
 Usage is refreshed every 5 minutes while the window is visible (never while
-it is hidden); Antigravity's CLI is asked every 10 minutes. Click the refresh icon in the panel header to
-read all of them now. A card shows a spinner while its provider is being read
+it is hidden, and again soon after it returns when a reading is due);
+Antigravity's CLI is asked every 10 minutes. The panel and its dialog share
+these readings, so opening the dialog doesn't ask again. Click the refresh icon
+in the panel header to read all of them now, and to look for new login folders,
+which are otherwise looked for every 10 minutes. A card shows a spinner while its provider is being read
 and updates as soon as that provider answers. A provider that answers 429
 pauses for five minutes instead of retrying every poll.
 
@@ -400,7 +404,8 @@ pauses for five minutes instead of retrying every poll.
   Credential Manager, the macOS Keychain or the Linux Secret Service, or its
   token file (`~/.gemini/antigravity-cli/antigravity-oauth-token`); the
   bundled helpers ask Code Assist's `loadCodeAssist` and print only the tier
-  label and the Google AI credit amount, looked up every 30 minutes. The
+  label and the Google AI credit amount, looked up every 30 minutes, on the refresh button, and when the
+  limits look like another account's. The
   non-Windows helper needs Node.js; without it, usage still renders without a
   tier.
 - This is a personal mod, not a Herdr-shipped one. Keep the folder when

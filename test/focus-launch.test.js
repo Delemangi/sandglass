@@ -284,3 +284,12 @@ test('launchPlace stays on this computer', () => {
     target: { folder: home, machine: '' },
   });
 });
+
+test('a terminal on another machine lights no card', () => {
+  const program = { agent: true, key: 'claude' };
+  const agent = focusedAgent({ terminal: 'mac/t1' }, [
+    { address: 'mac/t1', program },
+  ]);
+  assert.equal(agent, null);
+  assert.equal(isDimmed({ program: 'claude' }, agent), true);
+});

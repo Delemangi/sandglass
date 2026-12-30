@@ -87,10 +87,32 @@ const lookUpAntigravityPlan = async (ctx) => {
 };
 
 // The plan rarely changes, the credits seldom; look them up every half hour.
+const PLAN = 'antigravity-plan';
+export const forgetPlan = (ctx) => ctx.forget(PLAN);
+
 const antigravityPlan = (ctx) =>
-  ctx.remember('antigravity-plan', PLAN_TTL_MS, () =>
-    lookUpAntigravityPlan(ctx),
+  ctx.remember(PLAN, PLAN_TTL_MS, () => lookUpAntigravityPlan(ctx));
+
+// agy doesn't say which account it uses. A limit whose reset moved before it
+// came is another account's, so the plan is looked up again.
+const RESET_SLACK_MS = 10 * 60 * 1_000;
+const lastResets = new WeakMap();
+
+const isOtherAccount = (ctx, windows) => {
+  const before = lastResets.get(ctx.memoryKey) ?? new Map();
+  lastResets.set(
+    ctx.memoryKey,
+    new Map(windows.map((w) => [w.id, w.resetsAt])),
   );
+  return windows.some(({ id, resetsAt }) => {
+    const old = before.get(id);
+    return (
+      old > ctx.now() + RESET_SLACK_MS &&
+      resetsAt !== null &&
+      Math.abs(resetsAt - old) > RESET_SLACK_MS
+    );
+  });
+};
 
 const collectAntigravity = async (ctx) => {
   const result = await runAgy(
@@ -113,6 +135,7 @@ const collectAntigravity = async (ctx) => {
     return ctx.unavailable(provider, `Usage unavailable (${parsed.error})`);
   }
   if (parsed.windows.length === 0) return null;
+  if (isOtherAccount(ctx, parsed.windows)) forgetPlan(ctx);
   // Only after agy answered: the lookup reads agy's saved login, which agy
   // renews when it has expired. Run alongside, it would read the old one.
   const { credits, paysOn, plan } = (await antigravityPlan(ctx)) ?? NO_PLAN;
