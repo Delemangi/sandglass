@@ -76,7 +76,7 @@ chip, pace-marked remaining bars and reset countdowns.
   folder (`launch.js`): the props' `launch` entry (`<program>:<folder>`,
   `<program>:wsl` or the program), else the agent from `knownAgents()`, with
   `CLAUDE_CONFIG_DIR`/`CODEX_HOME` for another folder through `/usr/bin/env`
-  (not on Windows) and through `wsl.exe` for a WSL card.
+  (`with-env.ps1` on Windows) and through `wsl.exe` for a WSL card.
 - Focus dimming (`focus.js`), off by default: the focused terminal's agent
   (its program key and the terminal label `sandglass.profile`, else a
   `CLAUDE_CONFIG_DIR`/`CODEX_HOME` assignment on its command line; without
@@ -138,6 +138,7 @@ chip, pace-marked remaining bars and reset countdowns.
   block, or adds it to a layout without one), `opencode-usage.js` (Node
   SQLite helper), `find-profiles.js` (lists `~/.claude-*` profiles),
   `antigravity-tier.ps1` (Windows Credential Manager and Code Assist tier),
+  `with-env.ps1` (Windows: ctrl-click's stand-in for `env`),
   `cursor-usage.ps1` (Windows: the Cursor CLI's encrypted login, its usage
   and plan name), `copilot-usage.ps1` (Windows: the Copilot CLI's logins in
   Credential Manager and their usage), `antigravity-tier.js` (macOS Keychain/Linux Secret Service

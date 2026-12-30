@@ -149,19 +149,42 @@ test("launchCommand runs Herdr's agent in the focused folder", () => {
   );
 });
 
-test('launchCommand gives another login folder its variable, except on Windows', () => {
+test('launchCommand gives another login folder its variable', () => {
   const work = {
-    configDir: '/Users/me/.claude-work',
-    profile: '.claude-work',
+    configDir: '/Users/me/.claude-acme',
+    profile: '.claude-acme',
     program: 'claude',
   };
   assert.deepEqual(launchCommand(work, { agents, platform: 'macos' }).argv, [
     '/usr/bin/env',
-    'CLAUDE_CONFIG_DIR=/Users/me/.claude-work',
+    'CLAUDE_CONFIG_DIR=/Users/me/.claude-acme',
     'claude',
   ]);
-  assert.equal(launchCommand(work, { agents, platform: 'windows' }), null);
-  const props = { launch: { 'claude:.claude-work': ['claude-work', '{cwd}'] } };
+  const envHelper = 'C:/app/mods/sandglass/with-env.ps1';
+  const windows = launchCommand(work, {
+    agents,
+    envHelper,
+    platform: 'windows',
+  });
+  assert.deepEqual(windows.argv, [
+    'powershell',
+    '-NoProfile',
+    '-ExecutionPolicy',
+    'Bypass',
+    '-File',
+    envHelper,
+    'CLAUDE_CONFIG_DIR=/Users/me/.claude-acme',
+    'claude',
+  ]);
+  // Focus dimming reads the login from that command line, also when Herdr
+  // starts it through a shell.
+  assert.equal(profileFromArgv(windows.argv), '.claude-acme');
+  const quoted = windows.argv.map((part) => `'${part}'`).join(' ');
+  assert.equal(
+    profileFromArgv(['pwsh.exe', '-NoExit', '-Command', `& ${quoted}`]),
+    '.claude-acme',
+  );
+  const props = { launch: { 'claude:.claude-acme': ['claude-work', '{cwd}'] } };
   assert.deepEqual(
     launchCommand(work, { agents, cwd: 'D:/x', platform: 'windows', props })
       .argv,
