@@ -94,10 +94,11 @@ const chipTip = ({ alert, entry, shown, stale }, now) => {
 };
 
 // One card on the strip: icon, a short label when its provider has several
-// cards, the percentage (dimmed when stale) or an amber "!" for a card that
-// only says what is wrong, and an amber dot when a limit runs out early.
+// cards, the percentage (dimmed when stale), when a used-up card is back, or an
+// amber "!" for a card that only says what is wrong, and an amber dot when a limit runs out early.
 export const stripChip = (chip, t, now) => {
-  const { alert, entry, label, stale, value, warn } = chip;
+  const { alert, back, entry, label, stale, value, warn } = chip;
+  const reading = back ?? `${value}%`;
   let color = t.ansi3;
   if (!alert) color = stale ? t.muted : levelColor(value, t);
   return hFlex()
@@ -113,7 +114,7 @@ export const stripChip = (chip, t, now) => {
     .child(
       div()
         .text_color(color)
-        .child(alert ? '!' : `${value}%`),
+        .child(alert ? '!' : reading),
     )
     .when(warn, (el) =>
       el.child(div().size(5).flex_none().rounded(3).bg(t.ansi3)),

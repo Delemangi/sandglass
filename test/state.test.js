@@ -15,6 +15,7 @@ import {
   runsOutIn,
   settleRenewals,
   sortProviders,
+  spentUntil,
   staleCount,
   tightest,
   tightestWindow,
@@ -83,7 +84,7 @@ describe('mergeProviders', () => {
       [old],
       [
         provider('codex', {
-          message: 'Rate limited; retrying shortly',
+          message: 'Rate limited; next try at 22:40',
           status: 'unavailable',
           windows: [],
         }),
@@ -93,7 +94,10 @@ describe('mergeProviders', () => {
     assert.equal(merged.length, 1);
     assert.equal(merged[0].stale, true);
     assert.deepEqual(merged[0].windows, old.windows);
-    assert.equal(merged[0].message, 'Rate limited; showing last known values');
+    assert.equal(
+      merged[0].message,
+      'Rate limited; next try at 22:40 · last known',
+    );
   });
 
   test('an unavailable provider with old readings shows its message', () => {
@@ -337,6 +341,49 @@ const mergeClaude = (previous, next) =>
     program: 'claude',
     slow: true,
   });
+
+describe('used-up cards last', () => {
+  const HOUR = 3_600_000;
+  const spent = (id, hours, extra = {}) =>
+    provider(id, {
+      windows: hours.map((h, i) => ({
+        id: `${id}:${i}`,
+        remaining: 0,
+        resetsAt: h === null ? null : NOW + h * HOUR,
+      })),
+      ...extra,
+    });
+  const cards = [
+    spent('a', [5, 50]),
+    provider('b'),
+    spent('c', [20]),
+    provider('d', { status: 'unavailable', windows: [] }),
+    spent('e', [null]),
+    spent('f', [9], { paysOn: true }),
+  ];
+  const order = (...options) =>
+    sortProviders(cards, ...options).map((p) => p.id);
+
+  test('the first one back comes first, before cards needing attention', () => {
+    assert.deepEqual(order([], NOW), ['b', 'f', 'c', 'a', 'e', 'd']);
+    assert.deepEqual(order(), ['a', 'b', 'c', 'e', 'f', 'd']);
+    // A dragged order still counts among the usable ones.
+    assert.deepEqual(order(['f', 'b'], NOW).slice(0, 2), ['f', 'b']);
+  });
+
+  test('a card is back when all its empty limits are, or one lane is', () => {
+    assert.equal(spentUntil(cards[0], NOW), NOW + 50 * HOUR);
+    assert.equal(spentUntil(cards[1], NOW), null);
+    assert.equal(spentUntil(cards[4], NOW), null);
+    const lane = (name, hours) => ({
+      lane: name,
+      remaining: 0,
+      resetsAt: NOW + hours * HOUR,
+    });
+    const lanes = { windows: [lane('x', 3), lane('x', 30), lane('y', 8)] };
+    assert.equal(spentUntil(lanes, NOW), NOW + 8 * HOUR);
+  });
+});
 
 describe('settleRenewals', () => {
   const expired = { id: 'a', renew: { dir: '' }, status: 'unavailable' };

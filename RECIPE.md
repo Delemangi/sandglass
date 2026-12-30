@@ -103,7 +103,7 @@ chip, pace-marked remaining bars and reset countdowns.
   On load the mod renames its own layout block to `sandglass` (via
   `layout.set`) when Herdr docked it under a generated id.
 - A provider that answers 429 keeps its last good values, is marked stale, and
-  is not asked again for five minutes.
+  is not asked again for five minutes, then 10, 20, 40 and 60 while it goes on.
 - A provider whose CLI Herdr reports as not installed (`knownAgents()`) is
   not asked on Windows and its Windows cards go at once, unless the props
   list profile folders for it. One with no local login
@@ -216,7 +216,7 @@ chip, pace-marked remaining bars and reset countdowns.
 
 ## Watch out
 
-- Claude’s usage endpoint can answer 429; the five-minute cooldown and last-known
+- Claude’s usage endpoint can answer 429; the growing cooldown and last-known
   values are deliberate. Do not poll it harder.
 - Cursor’s token expires independently of the mod; sign in to Cursor or run
   `agent login` to restore its card.

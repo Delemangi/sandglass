@@ -81,7 +81,8 @@ The right end of the status bar holds one chip per card: its icon and
 lowest limit left ("15%", colored like the cards). When a provider has
 several cards, each chip adds a short name ("Red", "Pro", "Desktop") from its
 account row or plan, and an amber dot marks a card with a limit that runs out
-early. A card that only says what is wrong, such as an expired login, shows
+early. A used-up card shows when it is back ("22:40", "Fri 09:00") instead
+of "0%". A card that only says what is wrong, such as an expired login, shows
 an amber "!" instead of a number, and a chip whose reading is over 20 minutes
 old is dimmed. Hovering a chip shows the account, which limit its number
 comes from, and every limit with its reset (or the card's message). Clicking
@@ -124,7 +125,9 @@ props can replace any card's command (`{cwd}` becomes the folder):
 Drag a card onto another to reorder them: the held card follows the pointer,
 the others make room, and the order is kept for every copy of the panel and
 the status-bar strip. New cards go after by name, and cards that need
-attention stay last. "Reset card order" on the settings page, or "Reset
+attention stay last. With "Used-up cards last" on the settings page, cards
+that can't be used until a limit resets go below the usable ones, the first
+one back first; those can't be dragged. "Reset card order" on the settings page, or "Reset
 Sandglass card order" in the palette, puts them back in name order.
 
 Below 260 px wide the panel switches to a compact list, one row per card:
@@ -360,7 +363,9 @@ these readings, so opening the dialog doesn't ask again. Click the refresh icon
 in the panel header to read all of them now, and to look for new login folders,
 which are otherwise looked for every 10 minutes. A card shows a spinner while its provider is being read
 and updates as soon as that provider answers. A provider that answers 429
-pauses for five minutes instead of retrying every poll.
+is left alone for five minutes, then 10, 20, 40 and 60 while it keeps doing so;
+its card says when the next try is, and the refresh icon only waits out the
+first five.
 
 ## Notes
 

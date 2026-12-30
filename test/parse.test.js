@@ -812,3 +812,18 @@ test('Copilot Free reports what is left of the month another way', () => {
     ],
   );
 });
+
+const monthlyDays = (reset) =>
+  parseCopilot({
+    quota_reset_date_utc: reset,
+    quota_snapshots: { premium_interactions: { percent_remaining: 50 } },
+  }).windows[0].durationSec / 86_400;
+
+test('a monthly limit is as long as the month before its reset', () => {
+  assert.equal(monthlyDays('2027-02-01T00:00:00.000Z'), 31);
+  assert.equal(monthlyDays('2027-03-01T00:00:00.000Z'), 28);
+  // From the last day of February.
+  assert.equal(monthlyDays('2027-03-31T00:00:00.000Z'), 31);
+  assert.equal(monthlyDays('2027-05-31T00:00:00.000Z'), 31);
+  assert.equal(monthlyDays(), 30);
+});
