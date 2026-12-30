@@ -268,9 +268,18 @@ test('Cursor shows its spend on its own line and paces over its real cycle', () 
   assert.equal(parsed.windows[0].note, null);
   assert.deepEqual(
     parsed.extras.map((row) => [row.label, row.value]),
-    [['Spent', '$0.29 of $20.00']],
+    [['Spent', '$0.29']],
   );
   assert.equal(parsed.windows[0].durationSec, 30 * 24 * 60 * 60);
+});
+
+const cursorSpent = (planUsage) => parseCursor({ planUsage }).extras[0]?.value;
+
+test('Cursor shows a spend past the limit', () => {
+  const used = { limit: 2_000, remaining: 0, totalPercentUsed: 6 };
+  assert.equal(cursorSpent({ ...used, totalSpend: 3_512 }), '$35.12');
+  assert.equal(cursorSpent(used), '$20.00');
+  assert.equal(cursorSpent({ ...used, totalSpend: 'x' }), undefined);
 });
 
 test('Cursor leaves its spend out without a limit', () => {

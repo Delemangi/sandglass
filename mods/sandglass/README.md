@@ -395,8 +395,9 @@ of Herdr. You can hide the card in the settings; it is then not asked at all.
   GitHub reports the subscription ended, and "No usage data" otherwise.
 - Cursor shows the included-usage percentage over its real billing cycle,
   plus the Auto and API windows when they have been used. Its included usage
-  at API prices is a line of its own ("Spent: $0.29 of $20.00"): Auto
-  models have a bigger allowance, so it can differ from the Included bar. Its
+  at API prices is a line of its own ("Spent $0.29"), without the plan's
+  $20: Cursor's own models (Auto) have a bigger allowance, so the bars tell
+  what is left. Its
   plan badge comes from `GetPlanInfo` on the same API with the same login,
   only after the usage answered. Only the plan's name is kept, per login and account, for 6 hours
   (30 minutes when Cursor gave none). If its local token has expired, sign in
