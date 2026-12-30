@@ -1,4 +1,4 @@
-import { isAuthError } from '../context.js';
+import { isAuthError, KEYCHAIN_NO_ITEM } from '../context.js';
 import { epochMs, parseClaude, parseJsonReply } from '../parse.js';
 import { sha256Hex } from '../sha256.js';
 import { baseName, findProfiles } from './profiles.js';
@@ -65,6 +65,8 @@ const fileOauth = async (ctx, profile) => {
   return file?.claudeAiOauth?.accessToken ? file.claudeAiOauth : null;
 };
 
+// `{ oauth, unread }`: `unread` when Keychain didn't say whether there is a
+// login (locked, refused or too slow).
 const keychainOauth = async (ctx, profile) => {
   const result = await ctx.run(
     '/usr/bin/security',
@@ -73,7 +75,10 @@ const keychainOauth = async (ctx, profile) => {
   );
   const oauth =
     result?.code === 0 ? parseJsonReply(result.stdout)?.claudeAiOauth : null;
-  return oauth?.accessToken ? oauth : null;
+  return {
+    oauth: oauth?.accessToken ? oauth : null,
+    unread: result?.code !== 0 && result?.code !== KEYCHAIN_NO_ITEM,
+  };
 };
 
 const lastsUntil = (oauth) => epochMs(oauth.expiresAt) ?? 0;
@@ -82,10 +87,11 @@ const lastsUntil = (oauth) => epochMs(oauth.expiresAt) ?? 0;
 // other way round), so the one that lasts longer is used.
 const claudeOauth = async (ctx, profile) => {
   const file = await fileOauth(ctx, profile);
-  if (ctx.platform() !== 'macos') return file;
-  const stored = await keychainOauth(ctx, profile);
-  if (!file || !stored) return file ?? stored;
-  return lastsUntil(file) > lastsUntil(stored) ? file : stored;
+  if (ctx.platform() !== 'macos') return { oauth: file, unread: false };
+  const { oauth: stored, unread } = await keychainOauth(ctx, profile);
+  if (!file || !stored) return { oauth: file ?? stored, unread };
+  const oauth = lastsUntil(file) > lastsUntil(stored) ? file : stored;
+  return { oauth, unread };
 };
 
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
@@ -222,8 +228,9 @@ const usageFailed = (ctx, { card, document, error, plan, profile }) =>
       ctx.failed(renewable(card, profile), error, SIGN_IN))
     : ctx.failed(card, error, SIGN_IN);
 
-const collectProfile = async (ctx, profile, { account, document }) => {
-  const oauth = await claudeOauth(ctx, profile);
+// `login` is claudeOauth's answer.
+const collectProfile = async (ctx, profile, { account, document, login }) => {
+  const { oauth } = login;
   // A login already read elsewhere this refresh (a copy in WSL) is asked once.
   if (oauth?.accessToken && !ctx.claim(oauth.accessToken)) return null;
   const card = {
@@ -391,18 +398,23 @@ export const collect = async (ctx) => {
     profiles.map((profile) => readDocument(ctx, profile.cacheFile)),
   );
   const accounts = accountNames(profiles, documents);
+  const logins = await Promise.all(
+    profiles.map((profile) => claudeOauth(ctx, profile)),
+  );
   const cards = await Promise.all(
     profiles.map((profile, i) =>
       collectProfile(ctx, profile, {
         account: accounts[i],
         document: documents[i],
+        login: logins[i],
       }),
     ),
   );
-  // A signed-out profile's file can still name the account.
+  // A signed-out profile's file can still name the account; one whose login
+  // couldn't be read this time still counts.
   const desktop = await collectDesktop(
     ctx,
-    documents.filter((_, i) => cards[i]),
+    documents.filter((_, i) => cards[i] || logins[i].unread),
   );
   return desktop ? [...cards, desktop] : cards;
 };

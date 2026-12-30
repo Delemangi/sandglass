@@ -9,7 +9,7 @@ const COOLDOWN_MS = 5 * 60 * 1_000;
 const STORE_TIMEOUT_MS = 25_000;
 const STORE_PAUSE_MS = 60 * 60 * 1_000;
 // `security`'s exit code for an item that isn't there.
-const KEYCHAIN_NO_ITEM = 44;
+export const KEYCHAIN_NO_ITEM = 44;
 // secret-tool says the same for a missing item and a dismissed prompt, but
 // only a prompt (or a locked keyring) takes this long.
 const PROMPT_MS = 2_000;
