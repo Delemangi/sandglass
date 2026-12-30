@@ -34,7 +34,7 @@ import {
   togglePanel,
 } from './actions.js';
 import { card, compactRow, emptyBody, SPINNER_ICON } from './cards.js';
-import { CardDrag, keepPlaces, moved } from './drag.js';
+import { CardDrag, savedOrder } from './drag.js';
 import { dimmingOn, focusedAgent, isDimmed, NO_TERMINAL } from './focus.js';
 import { ago, stamp } from './format.js';
 import { wantsLaunch } from './launch.js';
@@ -456,17 +456,19 @@ export default class AgentUsage extends View {
 
   // Moves the card `from` to where the card `to` is, and keeps that order.
   moveCard(from, to, cx) {
-    const ids = moved(this.orderedIds(), from, to);
-    if (!ids) return;
-    // A card that only says what is wrong is shown last for now; its own
-    // place in the order is kept, unless it is the one dragged.
-    const last = new Set(
-      this.visible()
-        .filter((p) => needsAttention(p) && p.id !== from)
-        .map((p) => p.id),
-    );
-    const shown = ids.filter((id) => !last.has(id));
-    setPrefs({ order: keepPlaces(prefs().order, shown) });
+    const order = savedOrder({
+      from,
+      last: new Set(
+        this.visible()
+          .filter((p) => needsAttention(p))
+          .map((p) => p.id),
+      ),
+      saved: prefs().order,
+      shown: this.orderedIds(),
+      to,
+    });
+    if (!order) return;
+    setPrefs({ order });
     this.publishStrip();
     cx.notify();
   }

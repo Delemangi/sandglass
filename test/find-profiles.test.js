@@ -39,6 +39,12 @@ test('find-profiles lists folders holding any of the given files', () => {
     mkdirSync(elsewhere);
     writeFileSync(path.join(elsewhere, LOGIN), '{}');
     symlinkSync(elsewhere, path.join(home, '.claude-work'), 'junction');
+    // Another name for a profile already listed.
+    symlinkSync(
+      path.join(home, '.claude'),
+      path.join(home, '.claude-old'),
+      'junction',
+    );
     const run = (...files) =>
       JSON.parse(
         spawnSync(process.execPath, [HELPER, '.claude', ...files], {

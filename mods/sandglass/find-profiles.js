@@ -24,12 +24,25 @@ const isProfile = (entry) =>
     fs.existsSync(path.join(home, entry.name, marker)),
   );
 
+const realFolder = (entry) =>
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- A folder in the home folder.
+  fs.realpathSync(path.join(home, entry.name));
+
+// A link to another profile's folder is that profile again.
+const isCopy = (entry, folders) =>
+  entry.isSymbolicLink() && folders.includes(realFolder(entry));
+
 let profiles = [];
 try {
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- The home folder.
-  profiles = fs
+  const found = fs
     .readdirSync(home, { withFileTypes: true })
-    .filter((entry) => isProfile(entry))
+    .filter((entry) => isProfile(entry));
+  const folders = found
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => realFolder(entry));
+  profiles = found
+    .filter((entry) => !isCopy(entry, folders))
     .map((entry) => entry.name)
     .toSorted();
 } catch {

@@ -180,3 +180,20 @@ export const keepPlaces = (saved, shown) => {
   }
   return order;
 };
+
+// The order to save after dragging `from` onto `to`, or null. `shown` is the
+// order drawn and `last` the cards that only say what is wrong: they are drawn
+// last for now, so their own places are kept, except for a dragged one's.
+export const savedOrder = ({ from, last, saved, shown, to }) => {
+  if (last.has(from) && last.has(to)) {
+    return moved([...new Set([...saved, ...shown])], from, to);
+  }
+  const ids = moved(shown, from, to);
+  return (
+    ids &&
+    keepPlaces(
+      saved,
+      ids.filter((id) => id === from || !last.has(id)),
+    )
+  );
+};
