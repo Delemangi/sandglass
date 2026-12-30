@@ -15,9 +15,10 @@ const cardOf = (remaining) => ({
 
 // A reader whose reads end when `finish` is called with the cards.
 const setUp = () => {
-  const state = { asked: [], key: 'a', now: NOW, shown: 0 };
+  const state = { asked: [], key: '{}', now: NOW, shown: 0 };
   const reader = new Reader({
-    collectAll: async ({ onResult, onStart, ...options }) => {
+    collectAll: async ({ onLate, onResult, onStart, ...options }) => {
+      state.onLate = onLate;
       state.asked.push(options);
       onStart(['codex']);
       const cards = await new Promise((resolve) => {
@@ -52,9 +53,9 @@ describe('Reader', () => {
 
     state.now += 4 * MINUTE;
     assert.equal(reader.isFresh(), true);
-    state.key = 'other settings';
+    state.key = '{"wsl":false}';
     assert.equal(reader.isFresh(), false);
-    state.key = 'a';
+    state.key = '{}';
     state.now += MINUTE;
     assert.equal(reader.isFresh(), false);
   });
@@ -106,6 +107,7 @@ describe('Reader', () => {
   test('settings changed during a read are read after it', async () => {
     const { reader, state } = setUp();
     const read = reader.read();
+    state.key = '{"wsl":false}';
     await reader.readChanged();
     assert.equal(state.asked.length, 1);
     state.finish([]);
@@ -114,6 +116,38 @@ describe('Reader', () => {
     await read;
     assert.equal(state.asked.length, 2);
     assert.equal(reader.providers.length, 1);
+  });
+
+  test('hiding cards asks nobody; showing one again does', async () => {
+    const { reader, state } = setUp();
+    state.key = '{"hide":["cursor"],"wsl":true}';
+    const read = reader.read();
+    state.finish([cardOf(40)]);
+    await read;
+    state.key = '{"hide":["cursor","codex"],"wsl":true}';
+    await reader.readChanged();
+    assert.equal(reader.isFresh(), true);
+    assert.equal(state.asked.length, 1);
+    state.key = '{"hide":["cursor"],"wsl":true}';
+    assert.equal(reader.isFresh(), false);
+    const shown = reader.readChanged();
+    state.finish([cardOf(40)]);
+    await shown;
+    assert.equal(state.asked.length, 2);
+  });
+
+  test('parts that come after the read go on their card', async () => {
+    const { reader, state } = setUp();
+    const read = reader.read();
+    const { onLate } = state;
+    state.finish([cardOf(40)]);
+    await read;
+    onLate({ id: 'codex', plan: 'Pro' });
+    onLate({ id: 'gone', plan: 'Pro' });
+    assert.equal(reader.providers.length, 1);
+    assert.equal(reader.providers[0].plan, 'Pro');
+    assert.equal(reader.providers[0].windows[0].remaining, 40);
+    assert.equal(state.shown, 2);
   });
 
   test('signed out of everything, old cards go stale and then go', async () => {

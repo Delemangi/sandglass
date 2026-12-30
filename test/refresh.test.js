@@ -12,7 +12,9 @@ const codexUsage = {
   },
 };
 const CODEX_LOGIN = JSON.stringify({ tokens: { access_token: 'codex-token' } });
-const COPILOT_LOGIN = JSON.stringify({ app: { oauth_token: 'gh-token' } });
+const COPILOT_LOGIN = JSON.stringify({
+  'github.com:app': { oauth_token: 'gh-token' },
+});
 
 test('two refreshes at once each get every card', async () => {
   const host = fakeHost({ files: { '.codex/auth.json': CODEX_LOGIN } });

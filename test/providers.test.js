@@ -221,6 +221,32 @@ describe('Copilot', () => {
     assert.equal(host.calls.fetch.length, 1);
   });
 
+  test("an Enterprise server's logins never go to github.com", async () => {
+    const host = fakeHost({
+      commands: {
+        gh: (args) =>
+          args.join(' ').startsWith('auth token --hostname github.com')
+            ? { code: 1, stdout: '' }
+            : { code: 0, stdout: 'enterprise\n' },
+      },
+      files: {
+        '.config/gh/hosts.yml':
+          'ghe.example.com:\r\n    oauth_token: enterprise\r\n    users:\r\n        boss: {}\r\ngithub.com:\r\n    oauth_token: public\r\n',
+        'AppData/Local/github-copilot/apps.json': {
+          'ghe.example.com:app': { oauth_token: 'enterprise-app' },
+          'github.com.example.com:app': { oauth_token: 'lookalike' },
+        },
+      },
+      replies: { [COPILOT_URL]: json(200, copilotBody) },
+    });
+    await createCollectors(host).collectCopilot();
+    assert.deepEqual(asked(host), ['Bearer public']);
+    assert.equal(
+      host.calls.exec.some((call) => call.includes('boss')),
+      false,
+    );
+  });
+
   test('falls back to gh auth token when no file has one', async () => {
     const host = fakeHost({
       commands: { gh: { code: 0, stdout: 'gh-token\n' } },
@@ -240,7 +266,7 @@ describe('Copilot', () => {
 
   test('404 means the account has no Copilot plan', async () => {
     const host = fakeHost({
-      files: { '.config/gh/hosts.yml': 'oauth_token: t' },
+      files: { '.config/gh/hosts.yml': 'github.com:\n    oauth_token: t\n' },
       replies: { [COPILOT_URL]: json(404, {}) },
     });
     const result = await createCollectors(host).collectCopilot();

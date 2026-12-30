@@ -793,3 +793,22 @@ test('odd Codex limit lengths get a readable name', () => {
     '3-day',
   ]);
 });
+
+test('Copilot Free reports what is left of the month another way', () => {
+  const free = parseCopilot({
+    copilot_plan: 'individual',
+    limited_user_quotas: { chat: 125, completions: 0 },
+    limited_user_reset_date: '2026-12-20',
+    login: 'me',
+    monthly_quotas: { chat: 500, completions: 2_000 },
+  });
+  assert.equal(free.plan, 'Free');
+  assert.equal(free.note, null);
+  assert.deepEqual(
+    free.windows.map((w) => [w.label, w.remaining, w.note, w.resetsAt]),
+    [
+      ['Chat', 25, '125 of 500 left', Date.parse('2026-12-20')],
+      ['Completions', 0, '0 of 2000 left', Date.parse('2026-12-20')],
+    ],
+  );
+});

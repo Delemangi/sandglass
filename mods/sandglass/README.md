@@ -371,6 +371,8 @@ pauses for five minutes instead of retrying every poll.
   Antigravity's Google AI credits. Cursor's spend is one of these lines
   too. Grey text under a bar belongs to that limit; grey text at the bottom
   of a card is about the whole account.
+- Only github.com logins are read for Copilot, never a GitHub Enterprise
+  server's. Copilot Free shows its monthly chat and completions limits.
 - Copilot reports `premium_interactions`, with the request count left
   ("212 of 300 left") under its bar; unlimited chat/completion lanes are
   hidden. A negative remaining count is shown there as "Over quota by N", unless
@@ -405,7 +407,8 @@ pauses for five minutes instead of retrying every poll.
   token file (`~/.gemini/antigravity-cli/antigravity-oauth-token`); the
   bundled helpers ask Code Assist's `loadCodeAssist` and print only the tier
   label and the Google AI credit amount, looked up every 30 minutes, on the refresh button, and when the
-  limits look like another account's. The
+  limits look like another account's. The usage doesn't wait for it: a plan
+  that takes longer is added to the card when it comes. The
   non-Windows helper needs Node.js; without it, usage still renders without a
   tier.
 - This is a personal mod, not a Herdr-shipped one. Keep the folder when

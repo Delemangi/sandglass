@@ -123,10 +123,13 @@ export const createCollectors = (host) => {
     // is asked. `removed` names the programs whose Windows cards should go
     // at once, `hidden` the card ids and programs the settings hide.
     // `onStart` gets the programs about to be asked, and `onResult` each
-    // one's cards as soon as it answers; the programs in `skip` are left out. `retryRefused`: the person
-    // clicked refresh, so logins whose read they refused are tried again,
-    // and new login folders and Antigravity's plan are looked up.
+    // one's cards as soon as it answers; `onLate` gets the parts of a card
+    // (with its id) that took longer than its usage. The programs in `skip`
+    // are left out. `retryRefused`: the person clicked refresh, so logins
+    // whose read they refused are tried again, and new login folders and
+    // Antigravity's plan are looked up.
     collectAll: async ({
+      onLate,
       onResult,
       onStart,
       retryRefused = false,
@@ -134,7 +137,19 @@ export const createCollectors = (host) => {
       slow = true,
     } = {}) => {
       const seen = new Set();
-      const own = forRefresh(ctx, seen);
+      const later = async (job) => {
+        const parts = await settle(job);
+        if (parts) onLate(parts);
+      };
+      const own = forRefresh(
+        ctx,
+        seen,
+        onLate
+          ? (job) => {
+              void later(job);
+            }
+          : null,
+      );
       if (retryRefused) {
         for (const c of [ctx, ...wslContexts.values()]) {
           c.resumeStores();

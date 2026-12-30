@@ -343,3 +343,55 @@ test('after a refused Keychain, the plan lookup leaves it alone for an hour', as
   await collectors.collectAntigravity();
   assert.deepEqual(asked, [true, false, true]);
 });
+
+test('a slow plan lookup leaves the usage shown, and runs once', async () => {
+  const lookups = [];
+  const host = fakeHost({
+    commands: {
+      agy: { code: 0, stdout: agyUsage },
+      powershell: () =>
+        new Promise((resolve) => {
+          lookups.push(resolve);
+        }),
+    },
+  });
+  const { collectAll } = createCollectors(host);
+  const late = [];
+  const read = async () => {
+    const { providers } = await collectAll({
+      onLate: (parts) => {
+        late.push(parts);
+      },
+    });
+    return providers.find((p) => p.id === 'antigravity');
+  };
+  const card = await read();
+  assert.equal(card.status, 'ok');
+  assert.equal(card.plan, null);
+  await read();
+  assert.equal(lookups.length, 1);
+  lookups[0]({ code: 0, stdout: PLAN });
+  await new Promise((resolve) => {
+    setImmediate(resolve);
+  });
+  assert.deepEqual(
+    late.map(({ id, paysOn, plan }) => [id, paysOn, plan]),
+    [['antigravity', true, 'Pro']],
+  );
+  const known = await read();
+  assert.equal(known.plan, 'Pro');
+  // Looked up again, the last one stays meanwhile.
+  host.advance(31 * 60 * 1_000);
+  const later = await read();
+  assert.equal(later.plan, 'Pro');
+  assert.equal(lookups.length, 2);
+  // A failed lookup leaves it too, and is tried again.
+  lookups[1]({ code: 1, stdout: '' });
+  await new Promise((resolve) => {
+    setImmediate(resolve);
+  });
+  assert.equal(late.length, 1);
+  const kept = await read();
+  assert.equal(kept.plan, 'Pro');
+  assert.equal(lookups.length, 3);
+});
