@@ -60,8 +60,10 @@ const readSecretService = () => {
         timeout: 10_000,
       });
       return JSON.parse(text.trim());
-    } catch {
-      // Try the next attribute spelling, then the plain-file fallback.
+    } catch (error) {
+      // A locked keyring never answers; another try would only use up the time
+      // the mod gives this helper. Otherwise try the next attribute spelling.
+      if (error.code === 'ETIMEDOUT') break;
     }
   }
   return readTokenFile();
