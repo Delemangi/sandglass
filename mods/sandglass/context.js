@@ -94,6 +94,8 @@ export const createContext = (host, used = null) => {
     extras: parsed?.extras ?? [],
     message: null,
     note: parsed?.note ?? null,
+    // Credits or extra usage take over once a limit is empty.
+    paysOn: parsed?.paysOn === true,
     plan: parsed?.plan ?? null,
     stale: false,
     status: 'ok',

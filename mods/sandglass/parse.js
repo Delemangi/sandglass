@@ -77,6 +77,7 @@ const makeWindow = ({
   durationSec,
   id,
   label,
+  lane = null,
   note = null,
   remaining,
   resetsAt,
@@ -97,6 +98,8 @@ const makeWindow = ({
     durationSec: Number.isFinite(duration) && duration > 0 ? duration : null,
     id,
     label,
+    // A limit on part of the plan that leaves the other lanes usable.
+    ...(lane && { lane }),
     note,
     remaining: left,
     resetsAt: epochMs(resetsAt),
@@ -123,6 +126,7 @@ const claudeLabel = (kind, scope) => {
       return {
         durationSec: null,
         label: scope ? `${title(kind)} · ${scope}` : title(kind),
+        lane: scope,
       };
   }
 };
@@ -242,6 +246,19 @@ const extraUsage = (body) => {
   return `${formatMoney(left)} of ${formatMoney(limit)} left`;
 };
 
+// Whether extra usage takes over once the plan's limits are empty.
+const claudePaysOn = (body) => {
+  const spend = body?.spend;
+  if (!spend?.enabled && !body?.extra_usage?.is_enabled) return false;
+  if (body?.extra_usage?.spend_limit_reached) return false;
+  const used = moneyParts(spend?.used);
+  const limit = moneyParts(spend?.limit);
+  if (!used || !limit) return true;
+  const sameUnit =
+    limit.currency === used.currency && limit.exponent === used.exponent;
+  return !sameUnit || limit.minor <= 0 || used.minor < limit.minor;
+};
+
 // Extra usage, plus a prepaid balance when the endpoint reports one.
 const claudeCredits = (body) => {
   const balance = moneyParts(body?.spend?.balance);
@@ -308,6 +325,7 @@ export const parseClaude = (body, meta = {}) => {
   return {
     extras: lines(claudeCredits(body)),
     note: null,
+    paysOn: claudePaysOn(body),
     plan: seatPlan(
       prettyPlan(body?.subscription_type ?? meta.plan),
       meta.seatTier,
@@ -450,6 +468,7 @@ export const parseCodex = (body, { resets = null } = {}) => {
     account: isText(body?.email) ? body.email : null,
     extras: lines(codexCredits(body), codexResets(body, resets)),
     note: codexNote(body),
+    paysOn: codexCredits(body) !== null,
     plan: prettyPlan(body?.plan_type),
     windows,
   };
@@ -460,6 +479,9 @@ const COPILOT_LABELS = {
   completions: 'Completions',
   premium_interactions: 'Premium requests',
 };
+
+// Agents run on premium requests; the other quotas are lanes beside them.
+const COPILOT_LANES = new Set(['chat', 'completions']);
 
 const COPILOT_SHORT = {
   chat: 'Chat',
@@ -528,6 +550,7 @@ export const parseCopilot = (body) => {
       durationSec: MONTH,
       id: `copilot:${key}`,
       label: COPILOT_LABELS[key] ?? title(key),
+      lane: COPILOT_LANES.has(key) ? key : null,
       note: copilotLeft(quota),
       remaining: percent,
       resetsAt: body?.quota_reset_date_utc,
@@ -539,6 +562,7 @@ export const parseCopilot = (body) => {
     account: isText(body?.login) ? body.login : null,
     extras: lines(copilotCredits(snapshots)),
     note: windows.length > 0 ? null : copilotNote(body, snapshots),
+    paysOn: snapshots.premium_interactions?.overage_permitted === true,
     plan: prettyPlan(body?.copilot_plan),
     windows,
   };
@@ -633,10 +657,12 @@ const cursorCredits = (body) => {
       num(`${prefix}Remaining`) ?? (used === null ? null : limit - used);
     if (left === null) return null;
     const value = `${dollars(Math.max(0, left))} of ${dollars(limit)} left`;
-    return credit('On-demand', value);
+    return { paysOn: left > 0, row: credit('On-demand', value) };
   }
   const spent = num('totalSpend') ?? used;
-  return spent > 0 ? credit('On-demand', `${dollars(spent)} spent`) : null;
+  return spent > 0
+    ? { paysOn: true, row: credit('On-demand', `${dollars(spent)} spent`) }
+    : null;
 };
 
 export const parseCursor = (body) => {
@@ -645,13 +671,14 @@ export const parseCursor = (body) => {
   const windows = [];
   const durationSec = cursorCycle(body);
   const resetsAt = body?.billingCycleEnd ?? body?.billing_cycle_end;
-  const add = ({ id, label, used }) => {
+  const add = ({ id, label, lane = null, used }) => {
     const n = Number(used);
     if (!Number.isFinite(n)) return;
     const window = makeWindow({
       durationSec,
       id: `cursor:${id}`,
       label,
+      lane,
       resetsAt,
       short: label,
       used: n,
@@ -667,15 +694,17 @@ export const parseCursor = (body) => {
   const auto = Number(usage.autoPercentUsed ?? usage.auto_percent_used);
   const api = Number(usage.apiPercentUsed ?? usage.api_percent_used);
   if (auto > 0 || windows.length === 0) {
-    add({ id: 'auto', label: 'Auto', used: auto });
+    add({ id: 'auto', label: 'Auto', lane: 'auto', used: auto });
   }
   if (api > 0 || windows.length === 0) {
-    add({ id: 'api', label: 'API', used: api });
+    add({ id: 'api', label: 'API', lane: 'api', used: api });
   }
 
+  const onDemand = cursorCredits(body);
   return {
-    extras: lines(cursorSpend(usage), cursorCredits(body)),
+    extras: lines(cursorSpend(usage), onDemand?.row),
     note: null,
+    paysOn: onDemand?.paysOn === true,
     plan: cursorPlan(body),
     windows,
   };
@@ -724,6 +753,7 @@ const antigravityWindow = (group, bucket) => {
     durationSec: known?.durationSec ?? null,
     id: `agy:${group?.name ?? 'group'}:${bucket?.id ?? label}`,
     label,
+    lane: groupName,
     remaining: fraction * 100,
     resetsAt: isDeadReset(bucket?.reset_time) ? null : bucket.reset_time,
     short: `${GROUP_SHORT[groupName] ?? groupName} ${known?.short ?? windowName}`,
@@ -773,6 +803,12 @@ export const antigravityCredits = (reply) => {
     `${count(amount)} AI credits${short ? ' (too few to use)' : ''}`,
     minimum > 0 ? `Requests need at least ${count(minimum)} credits` : null,
   );
+};
+
+// Whether those credits are enough to take over from an empty limit.
+export const antigravityPaysOn = (reply) => {
+  const amount = Number(reply?.credits?.amount);
+  return positive(amount) && amount >= (Number(reply.credits.minimum) || 0);
 };
 
 export const antigravityTier = (reply) => {

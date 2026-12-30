@@ -11,7 +11,9 @@ or longer that resets within its last 15% with at least 40% left has its name
 in teal instead: hovering it says how much will go unused. A limit at 0% shows
 when it is back by the clock in place of its bar ("Back 22:40", "Back Sat
 09:05", "Back Dec 11"). Limits are green above 45% left, amber down to 20%
-and red at 20% or below. Cards are sorted by provider, then account (or in
+and red at 20% or below. A card that can't be used until a limit resets has a
+faint red background; not when only one model's limit is empty, or when credits
+or extra usage take over. Cards are sorted by provider, then account (or in
 the order you drag them into), with cards that only report a problem last;
 each has an
 icon tile, the provider's name, a plan badge, the tightest-limit chip and a dim

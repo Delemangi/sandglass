@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 
 import {
   cachedProviders,
+  isSpent,
   isStale,
   KEEP_MISSING_MS,
   levelOf,
@@ -215,6 +216,44 @@ test('tightestWindow names the limit and skips missing readings', () => {
   assert.equal(tightestWindow(p, NOW).label, 'Monthly');
   assert.equal(tightest(p, NOW), 0);
   assert.equal(tightestWindow({ id: 'none' }, NOW), null);
+});
+
+describe('isSpent', () => {
+  const later = NOW + 1_000;
+  const spent = (windows, extra = {}) =>
+    isSpent(provider('x', { windows, ...extra }), NOW);
+
+  test("any empty limit of the account's own spends the card", () => {
+    const windows = [
+      { remaining: 0, resetsAt: later },
+      { remaining: 80, resetsAt: later },
+    ];
+    assert.equal(spent(windows), true);
+    assert.equal(spent(windows, { paysOn: true }), false);
+    assert.equal(spent([{ remaining: 1, resetsAt: later }]), false);
+    assert.equal(spent([{ remaining: 0, resetsAt: NOW - 1 }]), false);
+    assert.equal(spent([]), false);
+  });
+
+  test("one model's or lane's empty limit leaves the card usable", () => {
+    const own = { remaining: 40, resetsAt: later };
+    assert.equal(
+      spent([own, { remaining: 0, resetsAt: later, scoped: true }]),
+      false,
+    );
+    assert.equal(
+      spent([own, { lane: 'api', remaining: 0, resetsAt: later }]),
+      false,
+    );
+  });
+
+  test('a card with only lanes is spent when every lane is', () => {
+    const gemini = { lane: 'Gemini', remaining: 0, resetsAt: later };
+    const other = { lane: 'Claude/GPT', remaining: 0, resetsAt: later };
+    assert.equal(spent([gemini, other]), true);
+    assert.equal(spent([gemini, { ...other, remaining: 5 }]), false);
+    assert.equal(spent([gemini, { ...other, resetsAt: NOW - 1 }]), false);
+  });
 });
 
 test('pace places the even-burn mark', () => {

@@ -6,6 +6,7 @@ import { div, svg } from 'gpui-kit';
 import { resetIn, stamp } from './format.js';
 import { usageUrlOf } from './providers/index.js';
 import {
+  isSpent,
   levelOf,
   pace,
   runsOutIn,
@@ -26,6 +27,11 @@ import {
 export const SPINNER_ICON = 'mods/workspace-chrome/spinner.svg';
 // Focus dimming (focus.js): cards the focused terminal doesn't use.
 const DIM_OPACITY = 0.35;
+// The red wash behind a card that can't be used until a limit resets.
+const SPENT_OPACITY = 0.08;
+
+const spentWash = (radius, t) =>
+  div().absolute().inset(0).rounded(radius).bg(t.ansi1).opacity(SPENT_OPACITY);
 
 const pill = (text, t) =>
   div()
@@ -355,9 +361,10 @@ const cardHeader = (provider, view) => {
 };
 
 export const card = (provider, view) => {
-  const { t } = view;
+  const { now, t } = view;
   return vFlex()
     .id(`usage-card-${provider.id}`)
+    .relative()
     .p(10)
     .gap(6)
     .rounded(8)
@@ -376,6 +383,7 @@ export const card = (provider, view) => {
     .when(view.dragging === provider.id, (el) => el.border_color(t.accent))
     .when(provider.stale, (el) => el.opacity(0.82))
     .when(view.dim?.(provider) === true, (el) => el.opacity(DIM_OPACITY))
+    .when(isSpent(provider, now), (el) => el.child(spentWash(7, t)))
     .child(cardHeader(provider, view))
     .when(provider.windows.length > 0, (el) =>
       el.child(
@@ -418,6 +426,7 @@ export const compactRow = (provider, view) => {
     .join(' · ');
   return hFlex()
     .id(`usage-${provider.id}`)
+    .relative()
     .h(32)
     .px(4)
     .gap(7)
@@ -434,6 +443,7 @@ export const compactRow = (provider, view) => {
     .when(Boolean(usageUrlOf(provider.id)), (el) => el.cursor_pointer())
     .on_click((event) => view.open(provider, event))
     .tooltip(tip)
+    .when(isSpent(provider, now), (el) => el.child(spentWash(6, t)))
     .child(iconTile(provider, t))
     .child(
       hFlex()

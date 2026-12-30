@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   antigravityCredits,
+  antigravityPaysOn,
   antigravityTier,
   epochMs,
   parseAntigravity,
@@ -610,6 +611,56 @@ test('Antigravity shows Google AI credits only when there are some', () => {
     antigravityCredits({ credits: { amount: 300, minimum: 0 } }).tip,
     null,
   );
+});
+
+const claudePaysOn = (body) => parseClaude(body).paysOn;
+const limitUsd = (minor) => ({
+  amount_minor: minor,
+  currency: 'USD',
+  exponent: 2,
+});
+const codexPaysOn = (credits) => parseCodex({ credits }).paysOn;
+const copilotPaysOn = (allowed) =>
+  parseCopilot({
+    quota_snapshots: { premium_interactions: { overage_permitted: allowed } },
+  }).paysOn;
+const cursorPaysOn = (spendLimitUsage) =>
+  parseCursor({ spendLimitUsage }).paysOn;
+const googlePaysOn = (amount) =>
+  antigravityPaysOn({ credits: { amount, minimum: 50 } });
+
+test('paysOn says when credits or extra usage take over', () => {
+  assert.equal(claudePaysOn({}), false);
+  assert.equal(claudePaysOn({ spend: spend(false) }), false);
+  assert.equal(claudePaysOn({ spend: spend(true) }), true);
+  assert.equal(claudePaysOn({ spend: spend(true, limitUsd(5_000)) }), true);
+  assert.equal(claudePaysOn({ spend: spend(true, limitUsd(420)) }), false);
+  assert.equal(
+    claudePaysOn({
+      extra_usage: { is_enabled: true, spend_limit_reached: true },
+    }),
+    false,
+  );
+
+  assert.equal(codexPaysOn({ balance: '40', has_credits: true }), true);
+  assert.equal(codexPaysOn({ balance: '0', has_credits: false }), false);
+
+  assert.equal(copilotPaysOn(true), true);
+  assert.equal(copilotPaysOn(false), false);
+
+  assert.equal(cursorPaysOn(), false);
+  assert.equal(
+    cursorPaysOn({ individualLimit: 5_000, individualRemaining: 1_250 }),
+    true,
+  );
+  assert.equal(
+    cursorPaysOn({ individualLimit: 5_000, individualUsed: 6_000 }),
+    false,
+  );
+
+  assert.equal(antigravityPaysOn(null), false);
+  assert.equal(googlePaysOn(300), true);
+  assert.equal(googlePaysOn(25), false);
 });
 
 test('OpenCode reports no credits', () => {
