@@ -7,6 +7,7 @@ import { ago, backAt, percent, resetIn, stamp } from './format.js';
 import { SIGN_IN as CODEX_SIGN_IN } from './providers/codex.js';
 import { usageUrlOf } from './providers/index.js';
 import {
+  isOldReading,
   isSpent,
   levelOf,
   pace,
@@ -127,10 +128,11 @@ export const bar = ({ hint, left, now, t, w, width }) => {
     );
 };
 
-const windowDetails = (w, left, now) => {
+// What a limit's hover says; an `old` reading can't tell how fast it is used.
+const windowDetails = (w, left, { now, old }) => {
   const expected = pace(w, now);
-  const out = runsOutIn(w, now);
-  const spare = unusedAtReset(w, now);
+  const out = old ? null : runsOutIn(w, now);
+  const spare = old ? null : unusedAtReset(w, now);
   return [
     `${w.label}: ${percent(left)} remaining`,
     ...(w.details ?? []),
@@ -150,19 +152,19 @@ const resetTooltip = (w, passed) => {
   return w.resetsAt ? `Resets ${stamp(w.resetsAt)}` : '';
 };
 
-const windowRow = (w, { barWidth, now, t }) => {
+const windowRow = (w, { barWidth, now, old, t }) => {
   const passed = Boolean(w.resetsAt) && w.resetsAt <= now;
   const left = passed ? 0 : w.remaining;
   const color = passed ? t.dim : levelColor(left, t);
   const details = passed
     ? `${w.label}: ${resetTooltip(w, passed)}`
-    : windowDetails(w, left, now);
+    : windowDetails(w, left, { now, old });
   // An empty limit shows when it is back in place of its bar.
   const empty = Boolean(w.resetsAt) && !passed && left <= 0;
   const slot = { hint: details, left, now, t, w, width: barWidth };
   // The name turns amber when the limit runs out early, teal when much of it
   // will go unused.
-  const mark = passed ? null : limitMark(w, now, t);
+  const mark = passed || old ? null : limitMark(w, now, t);
   return vFlex()
     .gap(2)
     .child(
@@ -379,8 +381,15 @@ const cardHeader = (provider, view) => {
     .when(tight !== null, (el) => el.child(tight));
 };
 
+// A card's note, with its age when it is another program's saved reading.
+const noteText = (provider, now) =>
+  provider.cached
+    ? `${provider.note}, read ${ago(provider.updatedAt, now)}`
+    : provider.note;
+
 export const card = (provider, view) => {
   const { now, t } = view;
+  const old = isOldReading(provider, now);
   return vFlex()
     .id(`usage-card-${provider.id}`)
     .relative()
@@ -408,7 +417,9 @@ export const card = (provider, view) => {
       el.child(
         vFlex()
           .gap(6)
-          .children(provider.windows.map((w) => windowRow(w, view))),
+          .children(
+            provider.windows.map((w) => windowRow(w, { ...view, old })),
+          ),
       ),
     )
     .when(provider.extras?.length > 0, (el) =>
@@ -434,7 +445,9 @@ export const card = (provider, view) => {
       ),
     )
     .when(!provider.stale && Boolean(provider.note), (el) =>
-      el.child(div().text_size(9.5).text_color(t.dim).child(provider.note)),
+      el.child(
+        div().text_size(9.5).text_color(t.dim).child(noteText(provider, now)),
+      ),
     );
 };
 
@@ -487,7 +500,7 @@ export const compactRow = (provider, view) => {
     provider.account,
     provider.plan,
     ...(provider.extras ?? []).map((row) => `${row.label}: ${row.value}`),
-    provider.message ?? provider.note,
+    provider.message ?? noteText(provider, now),
     provider.stale ? `read ${ago(provider.updatedAt, now)}` : null,
   ]
     .filter(Boolean)

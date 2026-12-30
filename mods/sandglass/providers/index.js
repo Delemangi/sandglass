@@ -7,6 +7,7 @@ import {
   parseWslHomes,
   wslArgs,
   wslCard,
+  wslCardId,
   wslPlaces,
 } from '../wsl.js';
 import * as antigravity from './antigravity.js';
@@ -48,8 +49,9 @@ export const usageUrlOf = (id) =>
 // A WSL distribution as a machine of its own: its files through
 // `//wsl.localhost`, its programs through wsl.exe, as Linux. The tokens it
 // reads go only to the providers' usage endpoints, as on Windows.
-const wslHost = (host, { distro, home }) => ({
+const wslHost = (host, { distro, home, key: place }) => ({
   ...host,
+  cardId: (id) => wslCardId(id, place),
   exec: async (command, args, options) => {
     const result = await host.exec(
       'wsl.exe',

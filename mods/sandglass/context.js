@@ -1,8 +1,9 @@
 import { backAt } from './format.js';
+import { isCardHidden } from './options.js';
 import { sha256Hex } from './sha256.js';
 
-// host = { appHome, exec, fetch, home, keep?, knownAgents?, now, platform,
-//   readTextFile, recall?, settings? }
+// host = { appHome, cardId?, exec, fetch, home, keep?, knownAgents?, now,
+//   platform, readTextFile, recall?, settings? }
 const MOD_DIR = 'mods/sandglass';
 const MINUTE_MS = 60 * 1_000;
 // How long a provider that answers 429 is left alone, longer each time in a
@@ -113,29 +114,60 @@ const createStore = ({ host, now, run }) => {
   };
 };
 
+// Where the pauses are kept across restarts: card ids and times, no login.
+const COOLDOWNS_KEY = 'sandglass.cooldowns';
+
+// The pauses kept, but for malformed ones and any from the future (the clock
+// was set back).
+const keptCooldowns = (text, now) => {
+  const entries = Object.entries(parseJson(text ?? '') ?? {}).filter(
+    ([, entry]) =>
+      [entry?.since, entry?.times, entry?.until].every((n) =>
+        Number.isFinite(n),
+      ) &&
+      entry.since <= now &&
+      entry.until - entry.since <= COOLDOWNS_MS.at(-1),
+  );
+  return new Map(entries);
+};
+
 // Which providers answered 429, by card id: since when each is left alone,
-// until when, and how many times in a row it was.
-const createCooldowns = (now) => {
-  const cooling = new Map();
+// until when, and how many times in a row it was. Kept across restarts, so
+// restarting Herdr doesn't ask a provider that said to wait.
+const createCooldowns = ({ host, now }) => {
+  let loaded = null;
+  const all = () => {
+    loaded ??= keptCooldowns(host.recall?.(COOLDOWNS_KEY), now());
+    return loaded;
+  };
+  const save = () => {
+    const counted = [...all()].filter(
+      ([, { until }]) => now() - until < IN_A_ROW_MS,
+    );
+    host.keep?.(COOLDOWNS_KEY, JSON.stringify(Object.fromEntries(counted)));
+  };
   return {
     cool: (id) => {
-      const last = cooling.get(id);
+      const last = all().get(id);
       const isInARow = last && now() - last.until < IN_A_ROW_MS;
       const times = isInARow ? last.times + 1 : 1;
       const pause = COOLDOWNS_MS[Math.min(times, COOLDOWNS_MS.length) - 1];
-      cooling.set(id, { since: now(), times, until: now() + pause });
+      all().set(id, { since: now(), times, until: now() + pause });
+      save();
     },
     coolingUntil: (id) => {
-      const until = cooling.get(id)?.until ?? 0;
+      const until = all().get(id)?.until ?? 0;
       return now() < until ? until : null;
     },
     // Whether it has answered nothing but 429 for a while.
-    keepsRefusing: (id) => (cooling.get(id)?.times ?? 0) >= KEEPS_REFUSING,
+    keepsRefusing: (id) => (all().get(id)?.times ?? 0) >= KEEPS_REFUSING,
     // The person asks: only the first, short pause still counts.
     shortenCooldowns: () => {
-      for (const entry of cooling.values()) {
+      if (all().size === 0) return;
+      for (const entry of all().values()) {
         entry.until = Math.min(entry.until, entry.since + COOLDOWNS_MS[0]);
       }
+      save();
     },
   };
 };
@@ -224,7 +256,7 @@ export const createContext = (host) => {
   const remembered = new Map();
   const now = () => host.now();
   const { cool, coolingUntil, keepsRefusing, shortenCooldowns } =
-    createCooldowns(now);
+    createCooldowns({ host, now });
   const { noPlan, rateLimited, report, unavailable, unclear } = createCards({
     coolingUntil,
     now,
@@ -292,6 +324,16 @@ export const createContext = (host) => {
       return body;
     },
     helper: (name) => joinPath(host.appHome(), MOD_DIR, name),
+    // In place of asking for a card the settings hide: a card to stand for it,
+    // so its login still counts as seen (a copy in WSL, the desktop app's);
+    // collectAll drops it. Null for a card that shows.
+    hiddenCard: (card) => {
+      const id = host.cardId?.(card.id) ?? card.id;
+      const { hide } = readSettings(host.settings?.());
+      return isCardHidden({ ...card, id }, hide)
+        ? unavailable(card, 'Hidden')
+        : null;
+    },
     inHome,
 
     isCooling: (id) => coolingUntil(id) !== null,

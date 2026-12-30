@@ -3,6 +3,7 @@ import { backAt } from './format.js';
 // each chip, and how many chips fit.
 import { DESKTOP_ID } from './providers/claude.js';
 import {
+  isOldReading,
   liveWindows,
   lowestWindow,
   sortProviders,
@@ -141,10 +142,6 @@ export const chipWindow = (card, show, now) => {
   return lowestWindow(long.length > 0 ? long : live);
 };
 
-// A reading older than this is dimmed on the strip. Above the panel's
-// 5-minute poll plus Antigravity's 10-minute slow reads.
-export const STRIP_STALE_MS = 20 * 60 * 1_000;
-
 // What a chip draws: the limit its number comes from, or the card's alert;
 // null when there is neither (every limit has reset). `stale` when the card
 // is marked stale or its reading is old; `back` says when a card that can't be
@@ -152,14 +149,12 @@ export const STRIP_STALE_MS = 20 * 60 * 1_000;
 export const chipFor = (card, show, now) => {
   const w = chipWindow(card, show, now);
   if (w) {
-    const old =
-      Boolean(card.updatedAt) && now - card.updatedAt > STRIP_STALE_MS;
     const until = w.remaining <= 0 ? spentUntil(card, now) : null;
     return {
       alert: null,
       back: until === null ? null : backAt(until, now),
       shown: w.label,
-      stale: Boolean(card.stale) || old,
+      stale: isOldReading(card, now),
       // A last bit under 1% isn't 0 ("<1%", percent in format.js).
       value: w.remaining > 0 && w.remaining < 1 ? 0.5 : Math.round(w.remaining),
     };

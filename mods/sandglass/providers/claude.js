@@ -138,6 +138,8 @@ const claudeCache = (ctx, card, { document, plan }) => {
   if (parsed.windows.length === 0) return null;
   return {
     ...ctx.report(card, parsed),
+    // Its age shows, and a newer reading is kept instead (state.js).
+    cached: true,
     note: 'Cached by Claude Code',
     updatedAt: at,
   };
@@ -234,6 +236,17 @@ const accountKeyOf = (document) => {
   return accountUuid ? `${accountUuid}/${organizationUuid}` : null;
 };
 
+// The card of a login that isn't asked now, as it is hidden or was asked too
+// often; null for one to ask. An expired one isn't asked anyway, and may be
+// unused.
+const notAsked = (ctx, card, oauth) => {
+  const expiresAt = epochMs(oauth?.expiresAt) ?? Infinity;
+  const works = Boolean(oauth?.accessToken) && expiresAt > ctx.now();
+  const hidden = works ? ctx.hiddenCard(card) : null;
+  if (hidden) return hidden;
+  return ctx.isCooling(card.id) ? ctx.rateLimited(card) : null;
+};
+
 // `login` is claudeOauth's answer.
 const collectProfile = async (ctx, profile, { account, document, login }) => {
   const { oauth } = login;
@@ -250,7 +263,8 @@ const collectProfile = async (ctx, profile, { account, document, login }) => {
     // `sandglass.profile` label (focus.js).
     profile: baseName(profile.dir),
   };
-  if (ctx.isCooling(card.id)) return ctx.rateLimited(card);
+  const unasked = notAsked(ctx, card, oauth);
+  if (unasked) return unasked;
   if (!oauth?.accessToken) {
     return profile.isDefault
       ? claudeCache(ctx, card, { document, plan: null })
@@ -368,6 +382,8 @@ const collectDesktop = async (ctx, documents) => {
     launch: false,
     profile: 'desktop-app',
   };
+  // Before macOS is asked for the app's key.
+  if (ctx.hiddenCard(card)) return null;
   if (ctx.isStorePaused(DESKTOP_ID)) {
     return ctx.unavailable(card, KEYCHAIN_MESSAGE);
   }

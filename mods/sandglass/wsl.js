@@ -115,13 +115,16 @@ export const wslPlaces = (homes) => {
   });
 };
 
+// The id of a card read inside a distribution.
+export const wslCardId = (id, key) => `${id}-wsl-${key}`;
+
 // A card read inside a distribution, renamed so it can sit beside the
 // Windows one: its id gets `-wsl-<key>`, its account row says where it is,
 // and a renewable login says where to renew it.
 export const wslCard = (card, { distro, key, where }) => ({
   ...card,
   account: card.account ? `${where} · ${card.account}` : where,
-  id: `${card.id}-wsl-${key}`,
+  id: wslCardId(card.id, key),
   wsl: distro,
   ...(card.renew && { renew: { ...card.renew, wsl: key } }),
 });

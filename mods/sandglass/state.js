@@ -32,6 +32,14 @@ export const settleRenewals = (renewing, providers) => {
   return next;
 };
 
+const hasReset = (w, now) => Boolean(w.resetsAt) && w.resetsAt <= now;
+
+// A card's limits with a reading that hasn't reset yet.
+export const liveWindows = (card, now) =>
+  (card.windows ?? []).filter(
+    (w) => Number.isFinite(w.remaining) && !hasReset(w, now),
+  );
+
 const isKept = (old, now) =>
   hasReadings(old) && now - (old.updatedAt ?? 0) < KEEP_MISSING_MS;
 
@@ -50,6 +58,21 @@ const lastKnown = (old, card, now) => {
   return card.planless ? [] : old.windows.filter((w) => w.resetsAt > now);
 };
 
+// Whether a card's own saved numbers (`cached`, claude.js) are older than the
+// last reading, which then stays.
+const isOlderCopy = (old, card, now) =>
+  card.cached === true &&
+  old?.updatedAt > card.updatedAt &&
+  old.updatedAt <= now &&
+  !isOtherAccount(old, card) &&
+  liveWindows(old, now).length > 0;
+
+// The limits `card` shows in place of its own, if any.
+const keptWindows = (old, card, now) => {
+  if (card.status === 'unavailable') return lastKnown(old, card, now);
+  return isOlderCopy(old, card, now) ? old.windows : [];
+};
+
 const staleMessage = (message) =>
   message ? `${message} · last known` : 'Showing last known values';
 
@@ -57,7 +80,7 @@ export const mergeProviders = (previous, list, { now, slow }) => {
   const before = new Map(previous.map((p) => [p.id, p]));
   const merged = list.map((p) => {
     const old = before.get(p.id);
-    const windows = p.status === 'unavailable' ? lastKnown(old, p, now) : [];
+    const windows = keptWindows(old, p, now);
     return windows.length > 0
       ? {
           ...old,
@@ -102,6 +125,15 @@ export const mergeProgram = (previous, list, { program, ...options }) => {
 
 export const isStale = (at, now) => at > 0 && now - at > STALE_AFTER_MS;
 
+// A reading older than this is old even on a card not marked stale. Above the
+// 5-minute poll plus Antigravity's 10-minute slow reads.
+export const OLD_AFTER_MS = 20 * 60 * 1_000;
+
+// Whether a card's numbers are too old to say how fast its limits are used.
+export const isOldReading = (card, now) =>
+  Boolean(card.stale) ||
+  (Boolean(card.updatedAt) && now - card.updatedAt > OLD_AFTER_MS);
+
 export const staleCount = (providers) =>
   providers.filter((p) => p.stale).length;
 
@@ -110,14 +142,6 @@ export const levelOf = (left) => {
   if (left <= 45) return 'mid';
   return 'ok';
 };
-
-const hasReset = (w, now) => Boolean(w.resetsAt) && w.resetsAt <= now;
-
-// A card's limits with a reading that hasn't reset yet.
-export const liveWindows = (card, now) =>
-  (card.windows ?? []).filter(
-    (w) => Number.isFinite(w.remaining) && !hasReset(w, now),
-  );
 
 // The limit with the least left, or null.
 export const lowestWindow = (windows) => {

@@ -82,7 +82,7 @@ const chipTip = ({ alert, entry, shown, stale }, now) => {
   const read = entry.updatedAt ? `, read ${ago(entry.updatedAt, now)}` : '';
   const lines = liveWindows(entry, now).map((w) => {
     const reset = w.resetsAt ? `, resets in ${resetIn(w.resetsAt, now)}` : '';
-    const out = runsOutIn(w, now);
+    const out = stale ? null : runsOutIn(w, now);
     const warn = out === null ? '' : ` (${runOutText(out, now).toLowerCase()})`;
     return w.remaining <= 0 && w.resetsAt
       ? `${w.label}: 0% left, back ${backAt(w.resetsAt, now)}`
