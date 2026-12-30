@@ -179,7 +179,32 @@ const teamSeat = (name) => ({
 const keychainServiceFor = (dir) =>
   `Claude Code-credentials-${createHash('sha256').update(dir).digest('hex').slice(0, 8)}`;
 
+// The token macOS asks with, given a login file and a Keychain item.
+const usedToken = async (file, stored) => {
+  const host = fakeHost({
+    commands: {
+      '/usr/bin/security': stored
+        ? { code: 0, stdout: JSON.stringify(stored) }
+        : { code: 36, stdout: '' },
+    },
+    files: { '.claude/.credentials.json': file },
+    platform: 'macos',
+    replies: { [CLAUDE_URL]: json(200, claudeUsage) },
+  });
+  await createCollectors(host).collectClaude();
+  return host.calls.fetch[0]?.options.headers.Authorization;
+};
+
 describe('Claude profiles', () => {
+  test('on macOS, the login that lasts longer wins over an old one', async () => {
+    const old = profileLogin('old', NOW - 8 * 24 * 3_600_000);
+    const fresh = profileLogin('fresh');
+    assert.equal(await usedToken(old, fresh), 'Bearer fresh');
+    assert.equal(await usedToken(fresh, old), 'Bearer fresh');
+    // A locked Keychain leaves the file.
+    assert.equal(await usedToken(fresh, null), 'Bearer fresh');
+  });
+
   test('on macOS, each profile login is read from its own Keychain item', async () => {
     const logins = {
       'Claude Code-credentials': profileLogin('one'),

@@ -215,7 +215,11 @@ const collectWithCliLogin = async (ctx, moved, last) => {
     return last ? failure(ctx, last) : null;
   }
   const stored = await storedLogin(ctx, moved);
-  if (!stored) return last ? failure(ctx, last) : null;
+  if (!stored) {
+    if (last) return failure(ctx, last);
+    // The CLI has a login, but the store is locked or no longer holds it.
+    return moved ? ctx.unavailable(provider, 'Sign in to Cursor') : null;
+  }
   return answer(ctx, await askUsage(ctx, [stored]));
 };
 

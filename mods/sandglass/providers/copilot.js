@@ -150,7 +150,10 @@ const storedToken = async (ctx, user) => {
             ['lookup', 'service', CLI_SERVICE, 'username', account],
           ];
     const result = await ctx.run(command, args, { timeout: 10_000 });
-    const token = result?.code === 0 ? String(result.stdout).trim() : '';
+    // No answer (a locked keyring, or no such program): the other name would
+    // only wait as long again.
+    if (!result) return null;
+    const token = result.code === 0 ? String(result.stdout).trim() : '';
     if (token) return token;
   }
   return null;
@@ -282,6 +285,11 @@ const cliCard = async (ctx, memory, { config, shown, user }) => {
     (ctx.isWindows() ? null : await storedToken(ctx, user));
   if (!token) return null;
   const hash = sha256Hex(token);
+  // A refused token waits an hour; its card keeps saying to sign in.
+  if (ctx.now() < (memory.refusedUntil.get(hash) ?? 0)) {
+    shown.add(user.login.toLowerCase());
+    return signInAgain(ctx, memory, user.login);
+  }
   if (isSkipped(ctx, memory, { hash, shown }) || !ctx.claim(token)) {
     return null;
   }

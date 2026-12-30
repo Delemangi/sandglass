@@ -106,6 +106,17 @@ describe('Cursor CLI logins in the secret store', () => {
     );
   });
 
+  test('a moved login that cannot be read asks to sign in', async () => {
+    for (const platform of ['linux', 'macos']) {
+      const host = fakeHost({
+        files: { '.config/cursor/auth.json': MOVED },
+        platform,
+      });
+      const result = await createCollectors(host).collectCursor();
+      assert.equal(result.message, 'Sign in to Cursor');
+    }
+  });
+
   test('on Linux, the Secret Service is not asked unless the login moved', async () => {
     const host = fakeHost({
       commands: { 'secret-tool': { code: 0, stdout: '{"accessToken":"x"}' } },

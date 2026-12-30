@@ -67,9 +67,10 @@ const lookUpAntigravityPlan = async (ctx) => {
         timeout: 20_000,
       });
   // Null isn't kept, so a failed lookup is tried again on the next reading.
+  // The helpers report most failures as { error }, with exit code 0.
   if (result?.code !== 0) return null;
   const reply = parseJsonReply(result.stdout);
-  if (!reply) return null;
+  if (!reply || reply.error) return null;
   return {
     credits: antigravityCredits(reply),
     paysOn: antigravityPaysOn(reply),
