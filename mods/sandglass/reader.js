@@ -9,6 +9,11 @@ import { cachedProviders, isReadDue, mergeProgram } from './state.js';
 
 const SLOW_EVERY_MS = 10 * 60 * 1_000;
 const SLOW_SLACK_MS = 30 * 1_000;
+// After a read that never reached a provider (the network isn't up yet, as when
+// a laptop wakes), it is asked again this soon, then left to the next poll.
+const OFFLINE_RETRIES_MS = [30 * 1_000, 60 * 1_000];
+// A provider is asked once more this long after one of its limits reset.
+const AFTER_RESET_MS = 30 * 1_000;
 // An owner this long silent has closed.
 const SILENT_MS = 3 * 1_000;
 
@@ -44,8 +49,15 @@ export class Reader {
     // Counts every change, and every finished read.
     this.version = 0;
     this.reads = 0;
-    // The settings changed during a read: read again once it is done.
-    this.again = false;
+    // Asked for during a read: the options of the one to follow it, or null.
+    this.again = null;
+    // Programs whose provider wasn't reached: how often they were asked again,
+    // and when last.
+    this.offline = { at: 0, programs: new Set(), tries: 0 };
+    // Limits (card id and reset) whose provider was asked again once reset.
+    this.resetsAsked = new Set();
+    // When every provider was last asked.
+    this.polledAt = 0;
     this.slowAt = 0;
     // The read under way, or the last one.
     this.current = { answered: new Map(), beatAt: 0, key: null, startedAt: 0 };
@@ -74,10 +86,12 @@ export class Reader {
     };
     const { hidden, removed } = await this.collectAll({
       onLate: (parts) => this.addLate(parts),
+      only: read.only,
       onResult: (program, cards) => {
         if (!isCurrent()) return;
         this.pending.delete(program);
         answered.set(program, cards.length);
+        if (cards.some((card) => card.offline)) read.offline.add(program);
         if (cards.length > 0) merge(program, cards);
         this.version += 1;
       },
@@ -102,13 +116,42 @@ export class Reader {
     // Cards not read this time stay a while, marked stale.
     for (const [program, count] of answered) {
       if (count === 0) merge(program, []);
-      else this.at = this.now();
+      // The time shown is that of a whole reading.
+      else if (read.only === null || this.offline.programs.size > 0) {
+        this.at = this.now();
+      }
     }
   }
 
   // The copy `owner` is still open.
   beat(owner) {
     if (this.current.owner === owner) this.current.beatAt = this.now();
+  }
+
+  begin(read) {
+    this.current = read;
+    this.loading = true;
+    this.version += 1;
+    if (read.only === null) {
+      this.polledAt = read.startedAt;
+      if (read.slow) this.slowAt = read.startedAt;
+    }
+    for (const { key } of this.resetsSince()) this.resetsAsked.add(key);
+  }
+
+  // The programs to ask before the next poll: those not reached last time, and
+  // those with a limit that has reset since it was read.
+  dueEarly() {
+    const now = this.now();
+    const { at, programs, tries } = this.offline;
+    const wait = OFFLINE_RETRIES_MS[tries];
+    const due = new Set(wait !== undefined && now - at >= wait ? programs : []);
+    for (const { key, program, resetsAt } of this.resetsSince()) {
+      if (now - resetsAt >= AFTER_RESET_MS && !this.resetsAsked.has(key)) {
+        due.add(program);
+      }
+    }
+    return due;
   }
 
   // Whether the copy that reads was closed.
@@ -128,12 +171,9 @@ export class Reader {
 
   // Whether the cards can be shown as they are, or are being read.
   isFresh() {
-    return (
-      this.isCovered() &&
-      (this.loading
-        ? !this.isAbandoned()
-        : !isReadDue(this.current.startedAt, this.now()))
-    );
+    if (!this.isCovered()) return false;
+    if (this.loading) return !this.isAbandoned();
+    return !isReadDue(this.polledAt, this.now()) && this.dueEarly().size === 0;
   }
 
   // The cards kept from before Herdr started, until the first read.
@@ -143,47 +183,97 @@ export class Reader {
     if (Number.isFinite(cached?.at)) this.at = cached.at;
   }
 
+  // The read to begin now: every provider's, or between polls only that of the
+  // providers due early (dueEarly); or the one a closed copy left, to go on.
+  nextRead(manual, owner) {
+    const now = this.now();
+    const key = this.settingsKey();
+    if (!manual && this.loading && this.current.key === key) {
+      return { ...this.current, beatAt: now, owner };
+    }
+    // Covered settings are noted on the way (isCovered).
+    const isCovered = this.isCovered();
+    const isWhole = manual || !isCovered || isReadDue(this.polledAt, now);
+    const early = isWhole ? new Set() : this.dueEarly();
+    const only = early.size > 0 ? early : null;
+    // Timed from when a slow read starts, with a little slack, so every
+    // second 5-minute poll is a slow one.
+    const isSlowDue =
+      this.slowAt === 0 || now - this.slowAt > SLOW_EVERY_MS - SLOW_SLACK_MS;
+    return {
+      answered: new Map(),
+      beatAt: now,
+      key,
+      offline: new Set(),
+      only,
+      owner,
+      slow: manual || only !== null || isSlowDue,
+      startedAt: now,
+    };
+  }
+
+  // After `read`: which providers it didn't reach. One that asked them again
+  // counts as a try; those it wasn't for stay as they were.
+  noteOffline({ offline, only }) {
+    const before = this.offline;
+    const others = [...before.programs].filter((p) => !only?.has(p));
+    const isRetry = others.length < before.programs.size;
+    // A read of only providers whose limit reset leaves the retries' clock.
+    if (only && !isRetry && offline.size === 0) return;
+    this.offline = {
+      at: this.now(),
+      programs: new Set(only ? [...others, ...offline] : offline),
+      tries: only ? before.tries + Number(isRetry) : 0,
+    };
+  }
+
   // `manual` asks every provider now; `retryRefused` (the refresh button) also
   // asks again for logins whose read the person refused. One read at a time.
   async read({ manual = false, owner = null, retryRefused = false } = {}) {
-    if (this.loading && !this.isAbandoned()) return;
-    const now = this.now();
-    const key = this.settingsKey();
-    const takesOver = this.loading && !manual && this.current.key === key;
-    // Timed from when a slow read starts, with a little slack, so every
-    // second 5-minute poll is a slow one.
-    const slow =
-      manual ||
-      this.slowAt === 0 ||
-      now - this.slowAt > SLOW_EVERY_MS - SLOW_SLACK_MS;
-    const read = takesOver
-      ? { ...this.current, beatAt: now, owner }
-      : { answered: new Map(), beatAt: now, key, owner, slow, startedAt: now };
-    this.current = read;
-    this.loading = true;
-    this.version += 1;
-    if (read.slow) this.slowAt = read.startedAt;
+    if (this.loading && !this.isAbandoned()) {
+      // One that asks only some providers doesn't stand in for this.
+      if (manual && this.current.only) this.again = { retryRefused };
+      return;
+    }
+    const read = this.nextRead(manual, owner);
+    this.begin(read);
     try {
       await this.ask(read, retryRefused);
     } catch {
       // Keep the last reading; the next poll tries again.
     }
     if (this.current !== read) return;
+    this.noteOffline(read);
     this.loading = false;
     this.pending = new Set();
     this.reads += 1;
     this.version += 1;
     this.onRead?.();
     if (!this.again) return;
-    this.again = false;
-    await this.read({ manual: true, owner });
+    const { again } = this;
+    this.again = null;
+    await this.read({ ...again, manual: true, owner });
   }
 
   // Reads again after the settings changed what is read. A read already under
   // way started with the old settings, so another follows it.
   async readChanged(owner = null) {
     if (this.isCovered()) return;
-    if (this.loading && !this.isAbandoned()) this.again = true;
+    if (this.loading && !this.isAbandoned()) this.again = {};
     else await this.read({ manual: true, owner });
+  }
+
+  // The limits that have reset since their card was read.
+  resetsSince() {
+    const now = this.now();
+    return this.providers.flatMap(({ id, program, updatedAt, windows }) =>
+      windows
+        .filter(({ resetsAt }) => resetsAt > updatedAt && resetsAt <= now)
+        .map(({ resetsAt }) => ({
+          key: `${id}:${resetsAt}`,
+          program,
+          resetsAt,
+        })),
+    );
   }
 }

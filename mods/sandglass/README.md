@@ -131,7 +131,8 @@ one back first; those can't be dragged. "Reset card order" on the settings page,
 Sandglass card order" in the palette, puts them back in name order.
 
 Below 260 px wide the panel switches to a compact list, one row per card:
-icon, provider name, account and its lowest limit left.
+icon, provider name, account and its lowest limit left (for a used-up card,
+when it is back).
 
 ### Focus dimming
 
@@ -359,7 +360,9 @@ with a sign-in message.
 Usage is refreshed every 5 minutes while the window is visible (never while
 it is hidden, and again soon after it returns when a reading is due);
 Antigravity's CLI is asked every 10 minutes. The panel and its dialog share
-these readings, so opening the dialog doesn't ask again. Click the refresh icon
+these readings, so opening the dialog doesn't ask again. A provider that couldn't be
+reached (no network yet) is asked again after 30 seconds and a minute, and one
+with a limit that just reset once more. Click the refresh icon
 in the panel header to read all of them now, and to look for new login folders,
 which are otherwise looked for every 10 minutes. A card shows a spinner while its provider is being read
 and updates as soon as that provider answers. A provider that answers 429

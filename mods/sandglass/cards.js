@@ -3,13 +3,15 @@
 import { h_flex as hFlex, v_flex as vFlex } from 'gpui-base';
 import { div, svg } from 'gpui-kit';
 
-import { resetIn, stamp } from './format.js';
+import { backAt, resetIn, stamp } from './format.js';
+import { SIGN_IN as CODEX_SIGN_IN } from './providers/codex.js';
 import { usageUrlOf } from './providers/index.js';
 import {
   isSpent,
   levelOf,
   pace,
   runsOutIn,
+  spentUntil,
   tightest,
   tightestWindow,
   unusedAtReset,
@@ -58,12 +60,16 @@ const cardSpinner = (t) =>
     .spin(900)
     .tooltip('Refreshing');
 
-export const chip = (provider, t, now) => {
+// The card's lowest limit; with `showsBack`, a used-up card's says when it is
+// back instead of "0%", for the compact list, which has no rows to say so.
+export const chip = (provider, { now, t }, showsBack = false) => {
   const w = tightestWindow(provider, now);
   if (!w) return null;
   const left = w.remaining;
   const color = levelColor(left, t);
-  const label = `${Math.round(left)}%`;
+  const percent = `${Math.round(left)}%`;
+  const until = showsBack && left <= 0 ? spentUntil(provider, now) : null;
+  const label = until === null ? percent : backAt(until, now);
   return div()
     .h(18)
     .px(6)
@@ -76,7 +82,7 @@ export const chip = (provider, t, now) => {
     .text_color(color)
     .text_size(9.5)
     .font_semibold()
-    .tooltip(`Tightest limit: ${w.label}, ${label} left`)
+    .tooltip(`Tightest limit: ${w.label}, ${percent} left`)
     .child(label);
 };
 
@@ -280,8 +286,14 @@ const renewNotice = (provider, { renew, renewing, t }) => {
     );
 };
 
-// What a refused Cursor login says; see cursor.js.
-const CURSOR_SIGN_IN = 'Sign in to Cursor';
+// More about what a refused login's card says, on hover.
+const SIGN_IN_TIPS = {
+  [CODEX_SIGN_IN]:
+    'Codex renews an old login when it runs. If it asks you to sign in, run `codex login`.',
+  // See cursor.js.
+  'Sign in to Cursor':
+    'Sign in to Cursor, or run `agent login` if the CLI is installed.',
+};
 
 // One amber line under the card's name when it has no reading to show.
 const unavailableNotice = (provider, view) => {
@@ -293,9 +305,7 @@ const unavailableNotice = (provider, view) => {
     .text_size(10.5)
     .text_color(t.ansi3)
     .tooltip(
-      provider.message === CURSOR_SIGN_IN
-        ? 'Sign in to Cursor, or run `agent login` if the CLI is installed.'
-        : (provider.message ?? 'Usage unavailable'),
+      SIGN_IN_TIPS[provider.message] ?? provider.message ?? 'Usage unavailable',
     )
     .child(provider.message ?? 'Usage unavailable');
 };
@@ -325,8 +335,8 @@ const accountLine = (provider, t) => {
 };
 
 const cardHeader = (provider, view) => {
-  const { now, pending, t } = view;
-  const tight = chip(provider, t, now);
+  const { pending, t } = view;
+  const tight = chip(provider, view);
   const account = accountLine(provider, t);
   // A card can show its last values and still have a login to renew.
   const needsRenewal = Boolean(provider.renew && view.renew);
@@ -486,7 +496,7 @@ export const compactRow = (provider, view) => {
     .child(
       left === null
         ? div().text_size(10).text_color(t.dim).child('—')
-        : chip(provider, t, now),
+        : chip(provider, view, true),
     );
 };
 

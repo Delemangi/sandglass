@@ -253,7 +253,11 @@ export const createContext = (host) => {
         cool(provider.id);
         return rateLimited(provider);
       }
-      return unavailable(provider, `Usage unavailable (${reason(error)})`);
+      return {
+        ...unavailable(provider, `Usage unavailable (${reason(error)})`),
+        // Never reached the provider: asked again soon (reader.js).
+        offline: !error?.status,
+      };
     },
 
     // Drops an answer kept by `remember`.

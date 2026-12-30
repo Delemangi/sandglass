@@ -158,6 +158,9 @@ if (tokens.size === 0) {
   process.exitCode = 2;
 } else {
   const { body, lastStatus } = await fetchUsage();
-  const reply = body ?? { error: errorMessage(lastStatus) };
+  const reply = body ?? {
+    error: errorMessage(lastStatus),
+    offline: lastStatus === 0,
+  };
   process.stdout.write(`${JSON.stringify(reply)}\n`);
 }
