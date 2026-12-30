@@ -655,15 +655,20 @@ const dollars = (cents) => `$${(cents / 100).toFixed(2)}`;
 const CURSOR_SPEND_TIP =
   "Included usage so far, at API prices. The bars show how much of the plan is left; Cursor's own models have a bigger allowance than others.";
 
+// What Cursor says was spent, else what is gone of the limit, which stops at
+// the limit though the usage goes on.
+const cursorSpent = ({ limit, remaining, totalSpend }) => {
+  if (!isMissing(totalSpend)) return Number(totalSpend);
+  return isMissing(limit) || isMissing(remaining)
+    ? NaN
+    : Math.max(0, Number(limit) - Number(remaining));
+};
+
 const cursorSpend = (usage) => {
-  if (isMissing(usage?.limit) || isMissing(usage?.remaining)) return null;
-  const limit = Number(usage.limit);
-  const remaining = Number(usage.remaining);
-  if (!Number.isFinite(limit) || !Number.isFinite(remaining) || limit <= 0) {
-    return null;
-  }
-  const spent = Math.min(limit, Math.max(0, limit - remaining));
-  return credit('Spent', dollars(spent), CURSOR_SPEND_TIP);
+  const spent = cursorSpent(usage);
+  return Number(usage?.limit) > 0 && Number.isFinite(spent)
+    ? credit('Spent', dollars(spent), CURSOR_SPEND_TIP)
+    : null;
 };
 
 const cursorPlan = (body) =>
