@@ -10,19 +10,28 @@ export const PROFILE_LABEL = 'sandglass.profile';
 // The variables that point a CLI at another login folder (launch.js sets
 // them when ctrl-click opens one).
 const FOLDER_VARIABLES = new Set(['CLAUDE_CONFIG_DIR', 'CODEX_HOME']);
-// The same assignment quoted inside one argument: Herdr may start a tab's
-// command through a shell (a quote is then doubled), as `pwsh -Command "& 'env' 'NAME=<folder>' ..."`.
-const QUOTED_ASSIGNMENT =
-  /'(?<assignment>(?:CLAUDE_CONFIG_DIR|CODEX_HOME)=(?:[^']|'')+)'/u;
+// On Windows, Herdr starts a tab's command through PowerShell, in one
+// argument with every word quoted: `pwsh -Command "& 'claude' '--resume'"`.
+const POWERSHELL_COMMAND = /^-command$/iu;
+const QUOTED_WORD = /'(?<word>(?:[^']|'')*)'/gu;
+
+// The words of a command line, with those of such a command taken apart.
+const wordsOf = (argv) =>
+  argv.flatMap((arg, i) => {
+    const text = String(arg);
+    return POWERSHELL_COMMAND.test(argv[i - 1]) && text.startsWith("& '")
+      ? Array.from(text.matchAll(QUOTED_WORD), ({ groups }) =>
+          groups.word.replaceAll("''", "'"),
+        )
+      : [text];
+  });
 const PATH_SEPARATOR = /[/\\]/u;
 
 // The login folder a terminal's command line names, as "NAME=<folder>" (an
 // `env`, `with-env.ps1` or `wsl.exe` argument), else null.
 export const profileFromArgv = (argv) => {
   if (!Array.isArray(argv)) return null;
-  for (const arg of argv) {
-    const whole = String(arg);
-    const text = QUOTED_ASSIGNMENT.exec(whole)?.groups.assignment ?? whole;
+  for (const text of wordsOf(argv)) {
     const at = text.indexOf('=');
     if (at <= 0 || !FOLDER_VARIABLES.has(text.slice(0, at))) continue;
     const name = text

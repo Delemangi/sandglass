@@ -149,6 +149,12 @@ test("launchCommand runs Herdr's agent in the focused folder", () => {
   );
 });
 
+// A tab's command as Herdr starts it on Windows.
+const throughShell = (argv) => {
+  const words = argv.map((part) => `'${part.replaceAll("'", "''")}'`);
+  return ['pwsh.exe', '-NoExit', '-Command', `& ${words.join(' ')}`];
+};
+
 test('launchCommand gives another login folder its variable', () => {
   const work = {
     configDir: '/Users/me/.claude-acme',
@@ -179,11 +185,11 @@ test('launchCommand gives another login folder its variable', () => {
   // Focus dimming reads the login from that command line, also when Herdr
   // starts it through a shell.
   assert.equal(profileFromArgv(windows.argv), '.claude-acme');
-  const quoted = windows.argv.map((part) => `'${part}'`).join(' ');
-  assert.equal(
-    profileFromArgv(['pwsh.exe', '-NoExit', '-Command', `& ${quoted}`]),
-    '.claude-acme',
-  );
+  assert.equal(profileFromArgv(throughShell(windows.argv)), '.claude-acme');
+  // A prompt that only mentions the variable names no login.
+  const prompt = ['claude', "why is 'CLAUDE_CONFIG_DIR=/tmp/foo' ignored?"];
+  assert.equal(profileFromArgv(prompt), null);
+  assert.equal(profileFromArgv(throughShell(prompt)), null);
   const props = { launch: { 'claude:.claude-acme': ['claude-work', '{cwd}'] } };
   assert.deepEqual(
     launchCommand(work, { agents, cwd: 'D:/x', platform: 'windows', props })
