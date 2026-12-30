@@ -119,9 +119,18 @@ export const createCollectors = (host) => {
     // is asked. `removed` names the programs whose Windows cards should go
     // at once, `hidden` the card ids and programs the settings hide.
     // `onStart` gets the programs about to be asked, and `onResult` each
-    // one's cards as soon as it answers.
-    collectAll: async ({ onResult, onStart, slow = true } = {}) => {
+    // one's cards as soon as it answers. `manual`: the person asked, so
+    // logins whose read they refused earlier are tried again.
+    collectAll: async ({
+      manual = false,
+      onResult,
+      onStart,
+      slow = true,
+    } = {}) => {
       logins.seen = new Set();
+      if (manual) {
+        for (const c of [ctx, ...wslContexts.values()]) c.resumeStores();
+      }
       const missing = await ctx.missingPrograms();
       const { hide } = ctx.settings();
       const places = await wslPlacesNow();

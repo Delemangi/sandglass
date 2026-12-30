@@ -1,7 +1,9 @@
-# Windows only: what `env NAME=value program` does elsewhere, for ctrl-click
-# on a card of another login folder (launch.js). Herdr's new tab can't set a
-# variable itself.
-# Usage: with-env.ps1 NAME=value <program> [args...]
+# Windows only: what `env [NAME=value] program` does elsewhere, for ctrl-click
+# on a card of another login folder (launch.js) and for renewing a Claude login
+# (providers/claude.js). Herdr can't set a variable itself, and Node can't
+# start npm's .cmd files. Exits 9009, as cmd.exe does, when there is no such
+# program.
+# Usage: with-env.ps1 [NAME=value] <program> [args...]
 $ErrorActionPreference = "Stop"
 
 # One argument as Windows programs parse it back, quoted too when cmd.exe
@@ -13,12 +15,21 @@ function Format-Argument([string]$text) {
     return '"' + $escaped + '"'
 }
 
-$name, $value = ([string]$args[0]) -split "=", 2
+$words = @($args)
+if ([string]$words[0] -match '^[A-Za-z_][A-Za-z0-9_]*=') {
+    $name, $value = ([string]$words[0]) -split "=", 2
+    [Environment]::SetEnvironmentVariable($name, $value, "Process")
+    $words = @($words | Select-Object -Skip 1)
+}
 # An .exe or .cmd, never a .ps1: that would need the policy removed below.
-$program = @(Get-Command ([string]$args[1]) -CommandType Application)[0].Source
-$rest = @($args | Select-Object -Skip 2 | ForEach-Object { Format-Argument $_ })
+$found = @(Get-Command ([string]$words[0]) -CommandType Application -ErrorAction SilentlyContinue)
+if ($found.Count -eq 0) {
+    [Console]::Error.WriteLine("$($words[0]) was not found")
+    exit 9009
+}
+$program = $found[0].Source
+$rest = @($words | Select-Object -Skip 1 | ForEach-Object { Format-Argument $_ })
 
-[Environment]::SetEnvironmentVariable($name, $value, "Process")
 # This script's own `-ExecutionPolicy Bypass`, which every PowerShell the
 # program starts would take over.
 [Environment]::SetEnvironmentVariable("PSExecutionPolicyPreference", $null, "Process")

@@ -4,6 +4,13 @@ import { sha256Hex } from './sha256.js';
 //   readTextFile, settings? }
 const MOD_DIR = 'mods/sandglass';
 const COOLDOWN_MS = 5 * 60 * 1_000;
+// How long a login in the OS store is left alone once its read was refused.
+const STORE_PAUSE_MS = 60 * 60 * 1_000;
+// `security`'s exit code for an item that isn't there.
+const KEYCHAIN_NO_ITEM = 44;
+// secret-tool says the same for a missing item and a dismissed prompt, but
+// only a prompt (or a locked keyring) takes this long.
+const PROMPT_MS = 2_000;
 
 const REPEATED_SLASHES = /\/{2,}/gu;
 
@@ -138,6 +145,9 @@ export const createContext = (host, used = null) => {
     }
   };
 
+  // Items of the OS store whose read was refused, until when.
+  const storePauses = new Map();
+
   return {
     // Whether `token` is still free this refresh; takes it when it is.
     claim: (token) => {
@@ -201,7 +211,25 @@ export const createContext = (host, used = null) => {
       return text ? parseJson(text) : null;
     },
 
+    // Reads one login from the macOS Keychain or, with secret-tool, the Linux
+    // Secret Service: its text, or '' when there is none. Either may ask the
+    // person first. After a refusal or no answer the item isn't read again for
+    // an hour, or until the person refreshes, and the reply is null.
+    readStore: async ([command, args]) => {
+      const key = args.join(' ');
+      if (now() < (storePauses.get(key) ?? 0)) return null;
+      const started = now();
+      const result = await run(command, args, { timeout: 10_000 });
+      if (result?.code === 0) return String(result.stdout).trim();
+      const refused =
+        host.platform() === 'macos'
+          ? result?.code !== KEYCHAIN_NO_ITEM
+          : now() - started >= PROMPT_MS;
+      if (refused) storePauses.set(key, now() + STORE_PAUSE_MS);
+      return refused || !result ? null : '';
+    },
     readText,
+
     // A slow answer kept for `ttlMs`, which may depend on the answer;
     // failures (null) are not kept.
     remember: async (key, ttlMs, load) => {
@@ -218,6 +246,8 @@ export const createContext = (host, used = null) => {
     },
 
     report,
+
+    resumeStores: () => storePauses.clear(),
 
     run,
 

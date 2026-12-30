@@ -495,6 +495,7 @@ export default class AgentUsage extends View {
           providers: list,
           removed,
         } = await collectors.collectAll({
+          manual,
           onResult: (program, cards) => {
             this.pending.delete(program);
             if (cards.length > 0) {

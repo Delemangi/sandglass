@@ -40,7 +40,7 @@ const loginFiles = (ctx) => [
 ];
 
 const keychainLogin = async (ctx) => {
-  const result = await ctx.run(
+  const token = await ctx.readStore([
     '/usr/bin/security',
     [
       'find-generic-password',
@@ -50,20 +50,16 @@ const keychainLogin = async (ctx) => {
       STORE_ACCOUNT,
       '-w',
     ],
-    { timeout: 10_000 },
-  );
-  const token = result?.code === 0 ? String(result.stdout).trim() : '';
+  ]);
   return token ? { source: 'keychain', token } : null;
 };
 
 const secretServiceLogin = async (ctx) => {
-  const result = await ctx.run(
+  const stored = await ctx.readStore([
     'secret-tool',
     ['lookup', 'service', SECRET_SERVICE, 'account', STORE_ACCOUNT],
-    { timeout: 10_000 },
-  );
-  const token =
-    result?.code === 0 ? parseJsonReply(result.stdout)?.accessToken : null;
+  ]);
+  const token = stored ? parseJsonReply(stored)?.accessToken : null;
   return token ? { source: 'secret-service', token: String(token) } : null;
 };
 

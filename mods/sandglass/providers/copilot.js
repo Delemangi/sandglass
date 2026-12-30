@@ -139,7 +139,7 @@ const plaintextToken = (config, user) => {
 // macOS Keychain or Linux Secret Service, as the CLI's keyring writes them.
 const storedToken = async (ctx, user) => {
   for (const account of storeAccounts(user)) {
-    const [command, args] =
+    const read =
       ctx.platform() === 'macos'
         ? [
             '/usr/bin/security',
@@ -149,11 +149,10 @@ const storedToken = async (ctx, user) => {
             'secret-tool',
             ['lookup', 'service', CLI_SERVICE, 'username', account],
           ];
-    const result = await ctx.run(command, args, { timeout: 10_000 });
-    // No answer (a locked keyring, or no such program): the other name would
-    // only wait as long again.
-    if (!result) return null;
-    const token = result.code === 0 ? String(result.stdout).trim() : '';
+    const token = await ctx.readStore(read);
+    // Refused, or no answer (a locked keyring, or no such program): the other
+    // name would only ask or wait again.
+    if (token === null) return null;
     if (token) return token;
   }
   return null;
@@ -172,7 +171,7 @@ const memoryOf = (ctx) => {
       primary: null,
       refusal: null,
       // Copilot CLI logins Credential Manager's token was refused for, by
-      // login: not asked again within the hour.
+      // login: when that token was saved, and until when it isn't asked again.
       refusedLogins: new Map(),
       refusedUntil: new Map(),
     });
@@ -235,26 +234,23 @@ const signInAgain = (ctx, memory, login) =>
   );
 
 // Windows: copilot-usage.ps1 reads these accounts' tokens from Credential
-// Manager and asks for their usage itself, printing only the usage.
+// Manager and asks for their usage itself, printing only the usage. A refused
+// token waits an hour: the helper is told when it was saved, and asks GitHub
+// only if the login was saved again since.
 const credentialManagerCards = async (ctx, memory, { shown, users }) => {
+  if (users.length === 0) return [];
   const cards = [];
-  const asked = [];
-  for (const user of users) {
-    const login = user.login.toLowerCase();
-    if (ctx.now() < (memory.refusedLogins.get(login) ?? 0)) {
-      shown.add(login);
-      cards.push(signInAgain(ctx, memory, user.login));
-    } else {
-      asked.push(user);
-    }
-  }
-  if (asked.length === 0) return cards;
+  const entryFor = ({ login }) => {
+    const refused = memory.refusedLogins.get(login.toLowerCase());
+    const waits = refused?.savedAt && ctx.now() < refused.until;
+    return [GITHUB, login, ...(waits ? [refused.savedAt] : [])].join('|');
+  };
   const result = await ctx.run(
     'powershell',
     [
       ...POWERSHELL_ARGS,
       ctx.helper('copilot-usage.ps1'),
-      ...asked.map((user) => `${GITHUB}|${user.login}`),
+      ...users.map((user) => entryFor(user)),
     ],
     { timeout: 40_000 },
   );
@@ -270,7 +266,12 @@ const credentialManagerCards = async (ctx, memory, { shown, users }) => {
       cards.push(ctx.report(cardFor(memory, account), parsed));
     } else if (entry.status === 401 || entry.status === 403) {
       shown.add(login.toLowerCase());
-      memory.refusedLogins.set(login.toLowerCase(), ctx.now() + REFUSED_MS);
+      if (!entry.skipped) {
+        memory.refusedLogins.set(login.toLowerCase(), {
+          savedAt: entry.savedAt,
+          until: ctx.now() + REFUSED_MS,
+        });
+      }
       cards.push(signInAgain(ctx, memory, login));
     }
   }

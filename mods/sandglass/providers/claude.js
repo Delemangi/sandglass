@@ -2,7 +2,12 @@ import { isAuthError } from '../context.js';
 import { epochMs, parseClaude, parseJsonReply } from '../parse.js';
 import { sha256Hex } from '../sha256.js';
 import { baseName, findProfiles } from './profiles.js';
-import { nodeCommands, runHidden, USER_AGENT } from './shared.js';
+import {
+  nodeCommands,
+  POWERSHELL_ARGS,
+  runHidden,
+  USER_AGENT,
+} from './shared.js';
 
 export const provider = {
   icon: 'icons/claude.svg',
@@ -162,26 +167,40 @@ export const RENEW_ARGS = [
   '--setting-sources',
   '',
 ];
-// `env` exits with this when it can't find the program.
+// `env` exits with this when it can't find the program, and with-env.ps1 with
+// the other.
 const NOT_FOUND = 127;
+const NOT_FOUND_WINDOWS = 9_009;
+
+// Windows: through with-env.ps1, which sets the folder and also starts npm's
+// claude.cmd. run-hidden.js, when there is Node, ends a slow run with
+// everything it started.
+const renewOnWindows = async (ctx, assign, options) => {
+  for (const command of claudeCommands(ctx)) {
+    const result = await runHidden(ctx)(
+      ['powershell'],
+      [
+        ...POWERSHELL_ARGS,
+        ctx.helper('with-env.ps1'),
+        ...assign,
+        command,
+        ...RENEW_ARGS,
+      ],
+      options,
+    );
+    if (!result) return false;
+    if (result.code !== NOT_FOUND_WINDOWS) return result.code === 0;
+  }
+  return false;
+};
 
 // Runs Claude Code once for the profile in `dir` ('' for the default one).
 // Resolves to true when it ran and answered.
 export const renewLogin = async (ctx, dir) => {
   const options = { cwd: dir || ctx.inHome(), timeout: 60_000 };
-  if (ctx.isWindows()) {
-    // Without Node, the folder couldn't be passed: Claude Code would renew
-    // the default profile instead, so it doesn't run.
-    const env = dir ? { CLAUDE_CONFIG_DIR: dir } : {};
-    const result = await runHidden(ctx, { env, needsEnv: Boolean(dir) })(
-      claudeCommands(ctx),
-      RENEW_ARGS,
-      options,
-    );
-    return result?.code === 0;
-  }
-  // Herdr's exec can't set variables, so `env` does.
+  // Herdr's exec can't set variables, so `env` or with-env.ps1 does.
   const assign = dir ? [`CLAUDE_CONFIG_DIR=${dir}`] : [];
+  if (ctx.isWindows()) return renewOnWindows(ctx, assign, options);
   for (const command of claudeCommands(ctx)) {
     const result = await ctx.run(
       '/usr/bin/env',
