@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   applyPrefs,
   hideChoices,
+  isCardHidden,
   isFixed,
   normalizePrefs,
   stripShow,
@@ -72,6 +73,7 @@ test('hideChoices: providers by name, then other cards, then hidden ones', () =>
       ['Claude', false, false],
       ['Codex', true, true],
       ['OpenCode Go', false, false],
+      ['Claude · me@x.com', false, false],
       ['Claude · Work', false, false],
       ['Claude · Old', true, false],
     ],
@@ -90,4 +92,19 @@ test('toggleHidden hides a choice with its name, and shows it again', () => {
     hide: [],
     names: {},
   });
+});
+
+const choiceIds = (cards) =>
+  hideChoices({ cards, kinds, prefs: normalizePrefs({}) }).map((c) => c.id);
+
+test("a provider's main card can be hidden alone", () => {
+  const main = { id: 'claude', name: 'Claude', program: 'claude' };
+  const other = { ...main, id: 'claude-2' };
+  assert.ok(choiceIds([main, other]).includes('claude:main'));
+  // A provider's only card goes with the provider.
+  assert.ok(!choiceIds([main]).includes('claude:main'));
+  const hidden = (hide) => [main, other].map((c) => isCardHidden(c, hide));
+  assert.deepEqual(hidden(['claude:main']), [true, false]);
+  assert.deepEqual(hidden(['claude']), [true, true]);
+  assert.deepEqual(hidden(['claude-2']), [false, true]);
 });

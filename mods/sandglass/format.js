@@ -12,8 +12,8 @@ export const resetIn = (at, now = Date.now()) => {
   if (!at) return '';
   const seconds = Math.round((at - now) / 1_000);
   if (seconds <= 0) return 'reset';
-  if (seconds < 3_600) return `${Math.max(1, Math.round(seconds / 60))}m`;
-  const minutes = Math.round(seconds / 60);
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  if (minutes < 60) return `${minutes}m`;
   if (minutes < 1_440) return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
   const days = Math.floor(minutes / 1_440);
   return `${days}d ${Math.floor((minutes % 1_440) / 60)}h`;

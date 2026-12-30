@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 
 import {
   cachedProviders,
+  isReadDue,
   isSpent,
   isStale,
   KEEP_MISSING_MS,
@@ -428,4 +429,14 @@ describe('unusedAtReset', () => {
     assert.equal(unusedAtReset(weekly(62, -1), NOW), null);
     assert.equal(unusedAtReset({ remaining: 90 }, NOW), null);
   });
+});
+
+test('isReadDue: five minutes after the last read', () => {
+  const minute = 60_000;
+  const due = (at) => isReadDue(at, NOW);
+  assert.equal(due(0), true);
+  assert.equal(due(NOW - 4 * minute), false);
+  assert.equal(due(NOW - 5 * minute), true);
+  // The clock was set back.
+  assert.equal(due(NOW + minute), true);
 });

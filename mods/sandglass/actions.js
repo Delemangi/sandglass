@@ -172,6 +172,7 @@ export const listenForCommands = (cx, overlay, view) => {
         break;
       case 'reset-order':
         setPrefs({ order: [] });
+        view.publishStrip();
         break;
       case 'settings':
         openSettings();

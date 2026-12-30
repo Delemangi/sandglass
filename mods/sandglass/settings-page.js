@@ -218,7 +218,11 @@ export const settingsPage = ({
             enabled: prefs.order.length > 0,
             id: 'sandglass-reset-order',
             label: 'Reset card order',
-            onClick: () => setPrefs({ order: [] }),
+            onClick: () => {
+              setPrefs({ order: [] });
+              // The panel then reorders the status-bar strip too.
+              run('sandglass.reset-order');
+            },
           }),
         )
         .child(

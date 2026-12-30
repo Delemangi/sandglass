@@ -209,6 +209,9 @@ export const createContext = (host) => {
       return unavailable(provider, `Usage unavailable (${reason(error)})`);
     },
 
+    // Drops an answer kept by `remember`.
+    forget: (key) => remembered.delete(key),
+
     getJson: async (url, headers, options = {}) => {
       const response = await host.fetch(url, { ...options, headers });
       const body = await readBody(response);

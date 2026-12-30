@@ -50,6 +50,13 @@ const discoverFolders = async (ctx, { folder, markers }) => {
   return found.filter(Boolean);
 };
 
+const foldersKey = (base) => `${base}-profiles`;
+
+// Looks for login folders again on the next read.
+export const forgetProfiles = (ctx) => {
+  for (const base of ['claude', 'codex']) ctx.forget(foldersKey(base));
+};
+
 // Which machine a settings folder is on: its WSL distribution (lower case),
 // or null for this one.
 const machineOf = (dir) => parseWslPath(dir)?.distro.toLowerCase() ?? null;
@@ -60,7 +67,7 @@ const machineOf = (dir) => parseWslPath(dir)?.distro.toLowerCase() ?? null;
 // inside a WSL distribution is read by that distribution's context only, so
 // only while it runs.
 export const findProfiles = async (ctx, { base, extra, folder, markers }) => {
-  const folders = await ctx.remember(`${base}-profiles`, PROFILES_TTL_MS, () =>
+  const folders = await ctx.remember(foldersKey(base), PROFILES_TTL_MS, () =>
     discoverFolders(ctx, { folder, markers }),
   );
   const profiles = [{ dir: ctx.inHome(folder), isDefault: true }];

@@ -39,18 +39,17 @@ import { dimmingOn, focusedAgent, isDimmed, NO_TERMINAL } from './focus.js';
 import { ago, stamp } from './format.js';
 import { wantsLaunch } from './launch.js';
 import { copyName, isShipped, stripShowProp } from './layout.js';
-import { applyPrefs, stripShow } from './options.js';
+import { applyPrefs, isCardHidden, stripShow } from './options.js';
 import { prefs, setPrefs } from './prefs.js';
 import {
   createCollectors,
   providerKinds,
   usageUrlOf,
 } from './providers/index.js';
+import { Reader } from './reader.js';
 import { settingsPage } from './settings-page.js';
 import {
-  cachedProviders,
   isStale,
-  mergeProgram,
   needsAttention,
   settleRenewals,
   sortProviders,
@@ -60,9 +59,11 @@ import { CHIP_GAP, chipFor, fitChips, stripCards } from './strip.js';
 import { soonestRunOut, stripChip } from './widgets.js';
 
 const CACHE_KEY = 'sandglass.cache.v1';
-const POLL_MS = 5 * 60 * 1_000;
-const SLOW_EVERY_MS = 10 * 60 * 1_000;
-const SLOW_SLACK_MS = 30 * 1_000;
+// How often each copy of the panel checks whether a read is due, so one that
+// came due while the window was hidden starts soon after it is shown.
+const TICK_MS = 10 * 1_000;
+// How often a copy shows what a read under way has brought.
+const FOLLOW_MS = 200;
 const COMPACT_WIDTH = 260;
 const HIDE_ICON = 'mods/workspace-chrome/panel-right.svg';
 const CLOSE_ICON = 'mods/workspace-chrome/x.svg';
@@ -78,11 +79,7 @@ const STRIP_REDRAW_MS = 60 * 1_000;
 const block = { props: null };
 // The props with the settings page's choices where the props are silent.
 const settingsNow = () => applyPrefs(block.props, prefs());
-// Whether the settings hide a card: by its id or its whole program.
-const isShown = (provider) => {
-  const { hide } = settingsNow();
-  return !hide.includes(provider.id) && !hide.includes(provider.program);
-};
+const isShown = (provider) => !isCardHidden(provider, settingsNow().hide);
 
 const collectors = createCollectors({
   appHome,
@@ -103,13 +100,120 @@ const collectors = createCollectors({
   recall: (key) => localStorage.getItem(key),
   settings: settingsNow,
 });
+
+const reader = new Reader({
+  collectAll: collectors.collectAll,
+  now: () => Date.now(),
+  settingsKey: () => JSON.stringify(settingsNow()),
+});
+
+// The cards the settings don't hide; a card hidden on the settings page goes
+// at once, before the next read drops it.
+const visibleCards = () => reader.providers.filter((p) => isShown(p));
+
+// Shares the cards with the status-bar strip when they changed.
+const publishStrip = () => {
+  const next = stripCards(visibleCards(), prefs().order);
+  const same =
+    JSON.stringify(next) === JSON.stringify(shared(STRIP_KEY) ?? null);
+  // Before the first read, a copy with nothing to show leaves the last cards.
+  if (!same && (next.length > 0 || reader.reads > 0)) {
+    setShared(STRIP_KEY, next);
+  }
+};
+
+const saveCache = () => {
+  try {
+    localStorage.setItem(
+      CACHE_KEY,
+      JSON.stringify({ at: reader.at, providers: reader.providers }),
+    );
+  } catch {
+    // The panel still works from memory if storage is full.
+  }
+};
+
+const loadCache = () => {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (raw) reader.load(JSON.parse(raw));
+  } catch {
+    // A malformed cache is simply ignored.
+  }
+};
+
+reader.onRead = () => {
+  saveCache();
+  publishStrip();
+};
+
+const footerText = (stale, narrow) => {
+  if (reader.loading) return 'Refreshing';
+  if (stale) return 'Stale reading';
+  if (visibleCards().length === 0) return 'No local logins';
+  return narrow ? 'Local logins' : 'Local logins · refresh 5m';
+};
+
+const orderedIds = () =>
+  sortProviders(visibleCards(), prefs().order).map((p) => p.id);
+
+const headerLabel = (count, now) => {
+  if (reader.loading) return 'refreshing';
+  if (count > 0) return `${count} stale`;
+  return reader.at ? ago(reader.at, now) : 'waiting';
+};
+
+const footer = (t, now, narrow) => {
+  const stale = isStale(reader.at, now);
+  const muted = reader.loading || visibleCards().length === 0;
+  const warn = stale || staleCount(visibleCards()) > 0;
+  let color = t.ansi2;
+  if (muted) color = t.dim;
+  else if (warn) color = t.ansi3;
+  return hFlex()
+    .h(26)
+    .px(12)
+    .gap(6)
+    .flex_none()
+    .items_center()
+    .border_t(1)
+    .border_color(t.border)
+    .tooltip("Usage is read from each CLI's local login; no token is stored.")
+    .child(div().size(5).rounded(3).bg(color))
+    .child(
+      div()
+        .text_size(9)
+        .text_color(muted || stale ? color : t.dim)
+        .child(footerText(stale, narrow)),
+    );
+};
+
+// Moves the card `from` to where the card `to` is, and keeps that order.
+const moveCard = (from, to, cx) => {
+  const order = savedOrder({
+    from,
+    last: new Set(
+      visibleCards()
+        .filter((p) => needsAttention(p))
+        .map((p) => p.id),
+    ),
+    saved: prefs().order,
+    shown: orderedIds(),
+    to,
+  });
+  if (!order) return;
+  setPrefs({ order });
+  publishStrip();
+  cx.notify();
+};
+
 const SETTINGS_ICON = 'mods/workspace-chrome/settings.svg';
 
 export default class AgentUsage extends View {
   body(view) {
     const { t } = view;
-    return this.visible().length === 0
-      ? emptyBody(t, this.loading)
+    return visibleCards().length === 0
+      ? emptyBody(t, reader.loading)
       : vFlex()
           .id('usage-body')
           .flex_1()
@@ -222,41 +326,27 @@ export default class AgentUsage extends View {
     }
   }
 
-  footer(t, now, narrow) {
-    const stale = isStale(this.at, now);
-    const muted = this.loading || this.visible().length === 0;
-    const warn = stale || staleCount(this.visible()) > 0;
-    let color = t.ansi2;
-    if (muted) color = t.dim;
-    else if (warn) color = t.ansi3;
-    return hFlex()
-      .h(26)
-      .px(12)
-      .gap(6)
-      .flex_none()
-      .items_center()
-      .border_t(1)
-      .border_color(t.border)
-      .tooltip("Usage is read from each CLI's local login; no token is stored.")
-      .child(div().size(5).rounded(3).bg(color))
-      .child(
-        div()
-          .text_size(9)
-          .text_color(muted || stale ? color : t.dim)
-          .child(this.footerText(stale, narrow)),
-      );
-  }
-
-  footerText(stale, narrow) {
-    if (this.loading) return 'Refreshing';
-    if (stale) return 'Stale reading';
-    if (this.visible().length === 0) return 'No local logins';
-    return narrow ? 'Local logins' : 'Local logins · refresh 5m';
+  // Shows a read's cards as they come in, until it is done.
+  follow(cx) {
+    this.sync();
+    cx.notify();
+    if (this.following || !reader.loading) return;
+    this.following = true;
+    cx.spawn(async (later) => {
+      while (reader.loading) {
+        await later.sleep(FOLLOW_MS);
+        reader.beat(this);
+        // The copy that read was closed: this one goes on.
+        if (reader.isAbandoned()) void reader.read({ owner: this });
+        if (this.sync()) later.notify();
+      }
+      this.following = false;
+    });
   }
 
   header(t, now, blockId) {
-    const stale = isStale(this.at, now);
-    const count = staleCount(this.visible());
+    const stale = isStale(reader.at, now);
+    const count = staleCount(visibleCards());
     const hide = this.hideButton(t, blockId);
     return hFlex()
       .h(42)
@@ -278,8 +368,8 @@ export default class AgentUsage extends View {
         div()
           .text_size(10)
           .text_color(stale || count > 0 ? t.ansi3 : t.dim)
-          .tooltip(this.at ? `Updated ${stamp(this.at)}` : 'Not read yet')
-          .child(this.headerLabel(count, now)),
+          .tooltip(reader.at ? `Updated ${stamp(reader.at)}` : 'Not read yet')
+          .child(headerLabel(count, now)),
       )
       .child(
         div()
@@ -308,9 +398,11 @@ export default class AgentUsage extends View {
           .text_color(t.dim)
           .hover((s) => s.bg(t.hover).text_color(t.foreground))
           .tooltip('Refresh usage')
-          .on_click((_event, later) => this.refresh(later, true, true))
+          .on_click((_event, later) =>
+            this.refresh(later, { manual: true, retryRefused: true }),
+          )
           .child(
-            this.loading
+            reader.loading
               ? svg(SPINNER_ICON).size(13).spin(900)
               : svg(REFRESH_ICON).size(13),
           ),
@@ -318,16 +410,10 @@ export default class AgentUsage extends View {
       .when(Boolean(hide), (el) => el.child(hide));
   }
 
-  headerLabel(count, now) {
-    if (this.loading) return 'refreshing';
-    if (count > 0) return `${count} stale`;
-    return this.at ? ago(this.at, now) : 'waiting';
-  }
-
   // The card being dragged, drawn above everything else, or null.
   heldCard(view, narrow) {
     const id = this.drag.held();
-    const provider = this.providers.find((p) => p.id === id);
+    const provider = reader.providers.find((p) => p.id === id);
     const top = this.drag.top();
     const { root, size } = this.drag;
     if (!provider || top === null) return null;
@@ -394,8 +480,7 @@ export default class AgentUsage extends View {
     // The settings page (settings-page.js) only reads the cards cached.
     this.page = given?.page === 'settings';
     if (this.page) {
-      this.providers = [];
-      this.loadCache();
+      loadCache();
       return;
     }
     // Copies share this module, so only the docked panel's props are settings.
@@ -403,42 +488,42 @@ export default class AgentUsage extends View {
       block.props = given;
     }
     this.width = 300;
-    this.providers = [];
     // Dragging a card onto another reorders the cards (drag.js).
     this.drag = new CardDrag({
-      ids: () => this.orderedIds(),
-      reorder: (from, to, later) => this.moveCard(from, to, later),
+      ids: () => orderedIds(),
+      reorder: (from, to, later) => moveCard(from, to, later),
     });
     // The agent the focused terminal ran last, for focus dimming while the
     // focus is on no terminal.
     this.lastAgent = null;
-    this.at = 0;
-    this.loading = false;
-    // The settings changed during a refresh: read again once it is done.
-    this.again = false;
     this.docking = false;
     this.dockError = null;
-    // Programs whose provider is being read right now.
-    this.pending = new Set();
+    // For the palette's "Reset Sandglass card order" (actions.js).
+    this.publishStrip = publishStrip;
     // Card ids whose login Claude Code is renewing: 'running', 'reading'
     // (renewed, usage being read again) or 'failed'. See settleRenewals.
     this.renewing = new Map();
-    this.slowAt = 0;
-    this.loadCache();
+    // What this copy drew last (sync).
+    this.following = false;
+    this.reads = 0;
+    this.version = 0;
+    loadCache();
+    publishStrip();
     if (checking()) return;
 
     nameBlock();
     listenForCommands(cx, this.overlay, this);
-    this.refresh(cx);
+    // A dialog opened soon after a read shows that one.
+    this.tick(cx);
     // eslint-disable-next-line unicorn/no-array-method-this-argument -- Herdr's timer, not Array#every.
-    cx.timer.every(POLL_MS, (later) => this.refresh(later));
+    cx.timer.every(TICK_MS, (later) => this.tick(later));
   }
 
   // The cards in order; the held one leaves a gap of its height, as it is
   // drawn above the others (heldCard).
   listItems(view, render) {
     const held = this.drag.held();
-    return sortProviders(this.visible(), prefs().order).map((p) =>
+    return sortProviders(visibleCards(), prefs().order).map((p) =>
       p.id === held
         ? div()
             .id(`usage-slot-${p.id}`)
@@ -449,139 +534,14 @@ export default class AgentUsage extends View {
     );
   }
 
-  loadCache() {
-    try {
-      const raw = localStorage.getItem(CACHE_KEY);
-      if (!raw) return;
-      const cached = JSON.parse(raw);
-      this.providers = cachedProviders(cached);
-      if (Number.isFinite(cached?.at)) this.at = cached.at;
-      this.publishStrip();
-    } catch {
-      // A malformed cache is simply ignored.
-    }
+  refresh(cx, options) {
+    void reader.read({ ...options, owner: this });
+    this.follow(cx);
   }
 
-  // Moves the card `from` to where the card `to` is, and keeps that order.
-  moveCard(from, to, cx) {
-    const order = savedOrder({
-      from,
-      last: new Set(
-        this.visible()
-          .filter((p) => needsAttention(p))
-          .map((p) => p.id),
-      ),
-      saved: prefs().order,
-      shown: this.orderedIds(),
-      to,
-    });
-    if (!order) return;
-    setPrefs({ order });
-    this.publishStrip();
-    cx.notify();
-  }
-
-  orderedIds() {
-    return sortProviders(this.visible(), prefs().order).map((p) => p.id);
-  }
-
-  // Shares the cards with the status-bar strip when they changed.
-  publishStrip() {
-    const next = stripCards(this.visible(), prefs().order);
-    // A copy with nothing read yet (a fresh dialog) leaves the last cards.
-    const same =
-      JSON.stringify(next) === JSON.stringify(shared(STRIP_KEY) ?? null);
-    if (!same && next.length > 0) setShared(STRIP_KEY, next);
-  }
-
-  // `manual` asks every provider now; `retryRefused` (the refresh button) also
-  // asks again for logins whose read the person refused.
-  refresh(cx, manual = false, retryRefused = false) {
-    if (this.loading) return;
-    if (!manual && isHidden()) return;
-    this.loading = true;
-    cx.notify();
-
-    cx.spawn(async (later) => {
-      // Timed from when a slow refresh starts, with a little slack for the
-      // poll timer, so every second 5-minute poll is a slow one.
-      const started = Date.now();
-      const slow =
-        manual ||
-        this.slowAt === 0 ||
-        started - this.slowAt > SLOW_EVERY_MS - SLOW_SLACK_MS;
-      // Providers that read nothing; handled once every provider answered.
-      const empty = [];
-      try {
-        const {
-          hidden,
-          providers: list,
-          removed,
-        } = await collectors.collectAll({
-          onResult: (program, cards) => {
-            this.pending.delete(program);
-            if (cards.length > 0) {
-              this.providers = mergeProgram(this.providers, cards, {
-                now: Date.now(),
-                program,
-                slow,
-              });
-            } else {
-              empty.push(program);
-            }
-            later.notify();
-          },
-          onStart: (programs) => {
-            this.pending = new Set(programs);
-            later.notify();
-          },
-          retryRefused,
-          slow,
-        });
-        const now = Date.now();
-        if (slow) this.slowAt = started;
-        // A program missing on Windows takes its Windows cards; its WSL
-        // cards go stale like any other unread card.
-        this.providers = this.providers.filter(
-          (p) =>
-            !hidden.includes(p.id) &&
-            !hidden.includes(p.program) &&
-            // The desktop app's card (`launch: false`) needs no CLI.
-            (Boolean(p.wsl) ||
-              p.launch === false ||
-              !removed.includes(p.program)),
-        );
-        // Cards not read this time stay a while, marked stale.
-        for (const program of empty) {
-          this.providers = mergeProgram(this.providers, [], {
-            now,
-            program,
-            slow,
-          });
-        }
-        if (list.length > 0) this.at = now;
-        // Signed out of everything: the strip empties too.
-        if (this.visible().length === 0) setShared(STRIP_KEY, []);
-      } catch {
-        // Keep the last reading; the next poll tries again.
-      } finally {
-        // Also keeps the cards that answered before a failure.
-        this.saveCache();
-        this.publishStrip();
-        this.renewing = settleRenewals(this.renewing, this.providers);
-        this.loading = false;
-        this.pending = new Set();
-        later.notify();
-        if (this.again) this.refreshChanged(later);
-      }
-    });
-  }
-
-  // Reads again after the settings changed what is read. A refresh already
-  // under way started with the old settings, so another follows it.
   refreshChanged(cx) {
-    this.again = this.loading;
-    if (!this.loading) this.refresh(cx, true);
+    void reader.readChanged(this);
+    this.follow(cx);
   }
 
   render() {
@@ -592,7 +552,7 @@ export default class AgentUsage extends View {
       const published = shared(STRIP_KEY);
       return settingsPage({
         cards: [
-          ...this.providers,
+          ...reader.providers,
           ...(Array.isArray(published) ? published : []),
         ],
         isWindows: window()?.platform === 'windows',
@@ -622,7 +582,7 @@ export default class AgentUsage extends View {
         if (wantsLaunch(event)) void launchAgent(provider, block.props);
         else if (usageUrlOf(provider.id)) void openUrl(usageUrlOf(provider.id));
       },
-      pending: this.pending,
+      pending: reader.pending,
       press: (provider, event, cx) => this.drag.press(provider.id, event, cx),
       release: (cx) => this.drag.release(cx),
       renew: (provider, cx) => this.renewLogin(provider, cx),
@@ -654,7 +614,7 @@ export default class AgentUsage extends View {
       .child(this.header(t, now, blockId))
       .when(!narrow && blockId === null, (el) => el.child(this.dockNotice(t)))
       .child(narrow ? this.compact(view) : this.body(view))
-      .child(this.footer(t, now, narrow))
+      .child(footer(t, now, narrow))
       .when(held !== null, (el) => el.child(held));
   }
 
@@ -677,20 +637,9 @@ export default class AgentUsage extends View {
       later.notify();
       if (!renewed) return;
       // A read already under way may have used the old login.
-      while (this.loading) await later.sleep(250);
-      this.refresh(later, true);
+      while (reader.loading) await later.sleep(250);
+      this.refresh(later, { manual: true });
     });
-  }
-
-  saveCache() {
-    try {
-      localStorage.setItem(
-        CACHE_KEY,
-        JSON.stringify({ at: this.at, providers: this.providers }),
-      );
-    } catch {
-      // The panel still works from memory if storage is full.
-    }
   }
 
   // The status-bar strip: one chip per card (the lowest limit, or the lowest
@@ -740,9 +689,20 @@ export default class AgentUsage extends View {
       );
   }
 
-  // The cards the settings don't hide; a card hidden on the settings page
-  // goes at once, before the next refresh drops it.
-  visible() {
-    return this.providers.filter((p) => isShown(p));
+  // Whether the cards changed since this copy last drew them.
+  sync() {
+    if (this.reads !== reader.reads) {
+      this.reads = reader.reads;
+      this.renewing = settleRenewals(this.renewing, reader.providers);
+    }
+    if (this.version === reader.version) return false;
+    this.version = reader.version;
+    return true;
+  }
+
+  // Reads when a poll is due, and shows what another copy read.
+  tick(cx) {
+    if (!isHidden() && !reader.isFresh()) this.refresh(cx);
+    else if (reader.loading || this.version !== reader.version) this.follow(cx);
   }
 }

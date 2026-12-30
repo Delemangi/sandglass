@@ -1,3 +1,9 @@
+// How often the providers are asked.
+export const POLL_MS = 5 * 60 * 1_000;
+
+// Whether it is time to read again, by when the last read began.
+export const isReadDue = (at, now) => now - at >= POLL_MS || at > now;
+
 const STALE_AFTER_MS = 10 * 60 * 1_000;
 
 // A provider with readings that fails or is missing from a refresh (a login

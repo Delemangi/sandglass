@@ -61,15 +61,17 @@ chip, pace-marked remaining bars and reset countdowns.
 
 ## How it behaves
 
-- Polls every 5 minutes while the window is visible; Antigravity’s CLI runs
+- Polls every 5 minutes while the window is visible (checked every 10
+  seconds, so an overdue poll runs soon after it returns; the panel and its
+  dialog share one reading, `reader.js`); Antigravity’s CLI runs
   every 10 minutes and its tier and credits lookup every 30 minutes; Cursor's
   plan lookup runs every 6 hours.
 - Cursor tries the login source that worked last time first, so a stale
   token is not sent on every refresh. Copilot skips a token known to belong
   to an account already shown, and one refused within the hour. OpenCode
   stops at a 429 or 5xx.
-- The refresh button reads every provider immediately, but still respects
-  rate-limit pauses.
+- The refresh button reads every provider immediately, and looks for new login
+  folders and Antigravity's plan, but still respects rate-limit pauses.
 - Clicking a card opens the provider's usage page in the browser (Claude,
   Codex, Copilot, Cursor and OpenCode; Antigravity has none). Ctrl-click
   (cmd-click) runs `tab.new` with the card's agent in the focused terminal's
@@ -83,7 +85,7 @@ chip, pace-marked remaining bars and reset countdowns.
   `CLAUDE_CONFIG_DIR`/`CODEX_HOME` assignment on its command line; without
   either every login of the program, as Herdr can't see the folder in use)
   keeps its cards lit, never the desktop app's; the rest dim to 0.35
-  opacity, all of them when no agent is focused, and focus on a non-terminal
+  opacity, all of them when no agent of this computer is focused, and focus on a non-terminal
   block keeps the last choice. The palette's "Toggle Sandglass focus
   dimming" (`sandglass.toggle-focus`) flips it; `props.focus` wins when set.
 - Dragging a card reorders the cards (`drag.js`): the held card is drawn as an
@@ -155,7 +157,8 @@ chip, pace-marked remaining bars and reset countdowns.
   so a login is used once a refresh and Copilot can remember them), `wsl.js` (WSL
   paths, `wsl.exe` arguments, WSL cards), `find-wsl.js` (Node: running
   distributions' homes), `launch.js` (ctrl-click commands), `focus.js` (focus
-  dimming), `drag.js` (card dragging), `prefs.js` (the settings page's
+  dimming), `drag.js` (card dragging), `reader.js` (the one reading all copies of the
+  panel share), `prefs.js` (the settings page's
   choices and the card order, in a shared value), `options.js` (how those
   choices meet the props), `settings-page.js` (the settings dialog),
   `mod.json`, `package.json` (marks the Node helpers as ES modules),

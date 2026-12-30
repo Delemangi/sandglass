@@ -31,3 +31,8 @@ test('backAt names the clock time, then the day, then the date', () => {
   assert.equal(at(20, 9, 0), 'Dec 20');
   assert.equal(backAt(null, now), '');
 });
+
+test('resetIn turns to hours at the full hour', () => {
+  assert.equal(resetIn(3_560_000, 0), '59m');
+  assert.equal(resetIn(3_590_000, 0), '1h 0m');
+});

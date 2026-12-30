@@ -1,8 +1,9 @@
 import { shortDate } from './format.js';
 
 const HOUR = 3_600;
-const WEEK = 7 * 24 * HOUR;
-const MONTH = 30 * 24 * HOUR;
+const DAY = 24 * HOUR;
+const WEEK = 7 * DAY;
+const MONTH = 30 * DAY;
 
 const PLAN_NAMES = {
   business: 'Business',
@@ -346,6 +347,10 @@ const codexLabel = (seconds, slot) => {
   const known = CODEX_LENGTHS.get(seconds);
   if (known) return known;
   if (Number.isFinite(seconds) && seconds > 0) {
+    if (seconds < HOUR)
+      return `${Math.max(1, Math.round(seconds / 60))}-minute`;
+    if (seconds % DAY === 0)
+      return seconds === DAY ? 'Daily' : `${seconds / DAY}-day`;
     return `${Math.round(seconds / HOUR)}-hour`;
   }
   return slot === 'primary' ? 'Primary' : 'Secondary';
