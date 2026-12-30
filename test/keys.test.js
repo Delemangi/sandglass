@@ -37,3 +37,15 @@ test('Linux gets a key that IBus leaves alone', () => {
   assert.equal(toggleKey('darwin'), 'cmd-shift-u');
   assert.equal(toggleKey('win32'), KEY);
 });
+
+const statusOn = (platform, global) =>
+  withToggleKey(JSON.stringify({ global }), toggleKey(platform)).status;
+
+test('on Linux, a toggle only on the key IBus takes is reported', () => {
+  assert.equal(statusOn('linux', { [KEY]: TOGGLE }), 'blocked');
+  assert.equal(
+    statusOn('linux', { 'alt-u': TOGGLE, [KEY]: TOGGLE }),
+    'present',
+  );
+  assert.equal(statusOn('win32', { [KEY]: TOGGLE }), 'present');
+});

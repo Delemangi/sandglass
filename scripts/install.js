@@ -81,6 +81,9 @@ const addKey = () => {
     return `Bound ${KEY} to "Toggle Sandglass" in ${keysFile}.`;
   }
   if (result.status === 'present') return 'The toggle key is already bound.';
+  if (result.status === 'blocked') {
+    return `The toggle is bound to ctrl-shift-u, which IBus takes for typing Unicode characters; change it to ${KEY} in ${keysFile}.`;
+  }
   if (result.status === 'missing') {
     return `No keys.json yet: start Herdr once so it writes its defaults, then run this again to bind ${KEY}.`;
   }
