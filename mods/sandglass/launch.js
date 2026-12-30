@@ -3,8 +3,8 @@
 // imports, so the Node tests can load it; actions.js opens the tab.
 //
 // A card runs the agent Herdr's new-tab menu knows for its program. Another
-// login folder runs it with the folder in the CLI's variable (on macOS,
-// Linux and in WSL), and a WSL card runs it inside its distribution. A
+// login folder runs it with the folder in the CLI's variable (through `env`,
+// or with-env.ps1 on Windows), and a WSL card runs it inside its distribution. A
 // layout block's props can add or replace commands, keyed `<program>`,
 // `<program>:<folder>` or `<program>:wsl`:
 //   "launch": {
@@ -12,6 +12,7 @@
 //     "codex:wsl": ["wsl.exe", "--cd", "{cwd}", "-e", "bash", "-lic", "codex"]
 //   }
 // `{cwd}` becomes the focused terminal's folder (`~` when there is none).
+import { POWERSHELL_ARGS } from './providers/shared.js';
 import { wslArgs } from './wsl.js';
 
 const CWD = '{cwd}';
@@ -38,24 +39,29 @@ const agentArgv = (provider, { agents = [], table }) => {
 
 // The command for a card that isn't in the props: Herdr's agent, given its
 // login folder when it isn't the default one, inside WSL for a WSL card.
-const defaultArgv = (provider, { agents, cwd, platform, table }) => {
+const defaultArgv = (provider, { agents, cwd, envHelper, platform, table }) => {
   const argv = agentArgv(provider, { agents, table });
   if (!argv) return null;
   const variable = CONFIG_VARIABLES[provider.program];
   const folder = provider.configDir ?? null;
   if (folder && !variable) return null;
-  const env = folder ? ['/usr/bin/env', `${variable}=${folder}`] : [];
+  const assign = `${variable}=${folder}`;
+  const env = folder ? ['/usr/bin/env', assign] : [];
   if (provider.wsl) {
     return ['wsl.exe', ...wslArgs(provider.wsl, [...env, ...argv], cwd)];
   }
-  // Windows has no `env`; another login folder needs a props entry there.
-  return folder && platform === 'windows' ? null : [...env, ...argv];
+  // Windows has no `env`. The assignment stays an argument of its own, so
+  // focus.js can read the folder from the command line there too.
+  return folder && platform === 'windows'
+    ? ['powershell', ...POWERSHELL_ARGS, envHelper, assign, ...argv]
+    : [...env, ...argv];
 };
 
+// `envHelper` is with-env.ps1's path, used on Windows.
 // `{ argv, folder }` for the new tab, or null when the card has no command.
 export const launchCommand = (
   provider,
-  { agents, cwd = null, platform, props },
+  { agents, cwd = null, envHelper, platform, props },
 ) => {
   if (provider.launch === false) return null;
   const table = props?.launch ?? {};
@@ -68,7 +74,8 @@ export const launchCommand = (
     .filter(Boolean)
     .map((key) => table[key])
     .find((entry) => isArgv(entry));
-  const argv = own ?? defaultArgv(provider, { agents, cwd, platform, table });
+  const argv =
+    own ?? defaultArgv(provider, { agents, cwd, envHelper, platform, table });
   if (!argv) return null;
   return {
     argv: argv.map((part) => (part === CWD ? (cwd ?? '~') : part)),

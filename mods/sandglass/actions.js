@@ -1,6 +1,7 @@
 // What the panel does to Herdr: its layout block, the status-bar strip, the
 // palette commands and opening usage pages.
 import {
+  appHome,
   closeOverlay,
   exec,
   focused,
@@ -204,6 +205,7 @@ export const launchAgent = async (provider, props) => {
     const next = launchCommand(provider, {
       agents: await knownAgents(),
       cwd: focused()?.cwd ?? null,
+      envHelper: `${appHome()}/mods/sandglass/with-env.ps1`,
       platform: window()?.platform,
       props,
     });

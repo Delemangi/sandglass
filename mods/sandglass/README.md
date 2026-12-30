@@ -107,9 +107,8 @@ Clicking a card opens that provider's usage page in the browser (all but
 Antigravity, which has none). Ctrl-clicking a card (cmd-click on macOS) opens
 a new tab in the focused terminal's folder running that card's agent, as
 Herdr's new-tab menu knows it (not for the desktop app's card). Another login
-folder starts the CLI with it (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) on macOS,
-Linux and in WSL; on Windows it needs its command in the block's props, which
-can also replace any card's command (`{cwd}` becomes the folder):
+folder starts the CLI with it (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`). The block's
+props can replace any card's command (`{cwd}` becomes the folder):
 
 ```json
 "launch": {
