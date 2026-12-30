@@ -166,14 +166,14 @@ const collectAntigravity = async (ctx) => {
     return ctx.unavailable(provider, SIGN_IN);
   }
   if (result.code !== 0) {
-    return ctx.unavailable(
+    return ctx.unclear(
       provider,
       `Antigravity CLI failed (exit ${result.code})`,
     );
   }
   const parsed = parseAntigravity(result.stdout);
   if (parsed.error) {
-    return ctx.unavailable(provider, `Usage unavailable (${parsed.error})`);
+    return ctx.unclear(provider, `Usage unavailable (${parsed.error})`);
   }
   if (parsed.windows.length === 0) return null;
   const isOther = isOtherAccount(ctx, parsed.windows);

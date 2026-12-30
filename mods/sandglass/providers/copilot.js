@@ -463,7 +463,7 @@ const askLogins = async (ctx, logins) => {
   last ??= logins.length > 0 ? memory.refusal : null;
   if (!last) return null;
   if (last.status === 404) {
-    return ctx.unavailable(memory.main ?? provider, 'No Copilot plan found');
+    return ctx.noPlan(memory.main ?? provider, 'No Copilot plan found');
   }
   if (last.status === 429) return ctx.rateLimited(memory.main ?? provider);
   return ctx.failed(memory.main ?? provider, last, 'Sign in to GitHub Copilot');

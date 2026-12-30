@@ -33,7 +33,13 @@ import {
   shownLayout,
   togglePanel,
 } from './actions.js';
-import { card, compactRow, emptyBody, SPINNER_ICON } from './cards.js';
+import {
+  card,
+  compactRow,
+  emptyBody,
+  REFRESH_ICON,
+  SPINNER_ICON,
+} from './cards.js';
 import { CardDrag, savedOrder } from './drag.js';
 import { dimmingOn, focusedAgent, isDimmed, NO_TERMINAL } from './focus.js';
 import { ago, stamp } from './format.js';
@@ -70,7 +76,6 @@ const RENEW_MS = 1_000;
 const COMPACT_WIDTH = 260;
 const HIDE_ICON = 'mods/workspace-chrome/panel-right.svg';
 const CLOSE_ICON = 'mods/workspace-chrome/x.svg';
-const REFRESH_ICON = 'mods/sandglass/refresh.svg';
 const BUTTON_ICON = 'mods/sandglass/sandglass.svg';
 // The cards' limits, published by the panel for the status-bar strip.
 const STRIP_KEY = 'sandglass.strip';
@@ -161,10 +166,14 @@ reader.onRead = () => {
   publishStrip();
 };
 
+const isHiding = () => settingsNow().hide.length > 0;
+
 const footerText = (stale, narrow) => {
   if (reader.loading) return 'Refreshing';
   if (stale) return 'Stale reading';
-  if (visibleCards().length === 0) return 'No local logins';
+  if (visibleCards().length === 0) {
+    return isHiding() ? 'Cards hidden' : 'No local logins';
+  }
   return narrow ? 'Local logins' : 'Local logins · refresh 5m';
 };
 
@@ -230,17 +239,14 @@ const SETTINGS_ICON = 'mods/workspace-chrome/settings.svg';
 
 export default class AgentUsage extends View {
   body(view) {
-    const { t } = view;
-    return visibleCards().length === 0
-      ? emptyBody(t, reader.loading)
-      : vFlex()
-          .id('usage-body')
-          .flex_1()
-          .min_h(0)
-          .p(10)
-          .gap(9)
-          .overflow_y_scrollbar()
-          .children(this.listItems(view, card));
+    return vFlex()
+      .id('usage-body')
+      .flex_1()
+      .min_h(0)
+      .p(10)
+      .gap(9)
+      .overflow_y_scrollbar()
+      .children(this.listItems(view, card));
   }
 
   compact(view) {
@@ -537,6 +543,17 @@ export default class AgentUsage extends View {
     cx.timer.every(RENEW_MS, (later) => this.renewLogins(later));
   }
 
+  list(view, narrow) {
+    if (visibleCards().length === 0) {
+      return emptyBody(
+        view.t,
+        reader.loading,
+        isHiding() ? () => openSettings() : null,
+      );
+    }
+    return narrow ? this.compact(view) : this.body(view);
+  }
+
   // The cards in order; the held one leaves a gap of its height, as it is
   // drawn above the others (heldCard).
   listItems(view, render) {
@@ -636,7 +653,7 @@ export default class AgentUsage extends View {
       })
       .child(this.header(t, now, blockId))
       .when(!narrow && blockId === null, (el) => el.child(this.dockNotice(t)))
-      .child(narrow ? this.compact(view) : this.body(view))
+      .child(this.list(view, narrow))
       .child(footer(t, now, narrow))
       .when(held !== null, (el) => el.child(held));
   }

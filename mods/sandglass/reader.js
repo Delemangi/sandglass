@@ -91,7 +91,13 @@ export class Reader {
         if (!isCurrent()) return;
         this.pending.delete(program);
         answered.set(program, cards.length);
+        const isMissing =
+          cards.length === 0 &&
+          this.providers.some((p) => p.program === program);
         if (cards.some((card) => card.offline)) read.offline.add(program);
+        else if (isMissing || cards.some((card) => card.unclear)) {
+          read.unclear.add(program);
+        }
         if (cards.length > 0) merge(program, cards);
         this.version += 1;
       },
@@ -209,12 +215,15 @@ export class Reader {
       owner,
       slow: manual || only !== null || isSlowDue,
       startedAt: now,
+      unclear: new Set(),
     };
   }
 
   // After `read`: which providers it didn't reach. One that asked them again
   // counts as a try; those it wasn't for stay as they were.
-  noteOffline({ offline, only }) {
+  noteOffline({ offline: sure, only, unclear }) {
+    // A failure that didn't say why was the network's when another surely was.
+    const offline = new Set(sure.size > 0 ? [...sure, ...unclear] : []);
     const before = this.offline;
     const others = [...before.programs].filter((p) => !only?.has(p));
     const isRetry = others.length < before.programs.size;

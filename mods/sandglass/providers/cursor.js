@@ -102,7 +102,7 @@ const cursorAccount = async (ctx) => {
 const report = async (ctx, body, lookUp) => {
   const parsed = parseCursor(body);
   if (parsed.windows.length === 0) {
-    return ctx.unavailable(provider, 'No Cursor limits reported');
+    return ctx.noPlan(provider, 'No Cursor limits reported');
   }
   if (parsed.plan) return ctx.report(provider, parsed);
   const key = `cursor-plan:${lookUp.source}:${(await cursorAccount(ctx)) ?? ''}`;
@@ -158,7 +158,7 @@ const dpapiPlan = (ctx) => ({
 
 const failure = (ctx, error) =>
   error?.status === 404
-    ? ctx.unavailable(provider, 'No Cursor plan found')
+    ? ctx.noPlan(provider, 'No Cursor plan found')
     : ctx.failed(provider, error, 'Sign in to Cursor');
 
 // Windows: cursor-usage.ps1 decrypts the CLI's login and asks for the usage
@@ -169,7 +169,7 @@ const collectFromDpapi = async (ctx) => {
     return ctx.unavailable(provider, 'Sign in to Cursor');
   }
   if (!reply || reply.error) {
-    return ctx.unavailable(
+    return ctx.unclear(
       provider,
       `Usage unavailable (${reply?.error ?? 'helper failed'})`,
     );

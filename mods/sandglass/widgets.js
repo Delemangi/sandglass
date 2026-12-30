@@ -2,7 +2,7 @@
 import { h_flex as hFlex } from 'gpui-base';
 import { div, image, svg } from 'gpui-kit';
 
-import { ago, backAt, resetIn } from './format.js';
+import { ago, backAt, percent, resetIn } from './format.js';
 import { levelOf, liveWindows, runsOutIn, unusedAtReset } from './state.js';
 
 export const levelColor = (left, t) => {
@@ -52,7 +52,7 @@ export const runOutText = (inMs, now) =>
 
 // "Resets in 9h 12m with 62% left; …", for a long limit about to reset.
 export const spareText = (w, untilMs, now) =>
-  `Resets in ${resetIn(now + untilMs, now)} with ${Math.round(w.remaining)}% left; anything unused is lost`;
+  `Resets in ${resetIn(now + untilMs, now)} with ${percent(w.remaining)} left; anything unused is lost`;
 
 // How a limit's name is marked, if at all: amber when it runs out before its
 // reset, teal when it resets soon with much of it unused.
@@ -86,9 +86,11 @@ const chipTip = ({ alert, entry, shown, stale }, now) => {
     const warn = out === null ? '' : ` (${runOutText(out, now).toLowerCase()})`;
     return w.remaining <= 0 && w.resetsAt
       ? `${w.label}: 0% left, back ${backAt(w.resetsAt, now)}`
-      : `${w.label}: ${Math.round(w.remaining)}% left${reset}${warn}`;
+      : `${w.label}: ${percent(w.remaining)} left${reset}${warn}`;
   });
-  const source = shown ? [`Showing ${shown}`] : [];
+  const source = [stale && entry.message, shown && `Showing ${shown}`].filter(
+    Boolean,
+  );
   const title = stale ? `${head} (stale${read})` : head;
   return [title, ...source, ...lines].join('\n');
 };
@@ -98,7 +100,7 @@ const chipTip = ({ alert, entry, shown, stale }, now) => {
 // amber "!" for a card that only says what is wrong, and an amber dot when a limit runs out early.
 export const stripChip = (chip, t, now) => {
   const { alert, back, entry, label, stale, value, warn } = chip;
-  const reading = back ?? `${value}%`;
+  const reading = back ?? percent(value);
   let color = t.ansi3;
   if (!alert) color = stale ? t.muted : levelColor(value, t);
   return hFlex()

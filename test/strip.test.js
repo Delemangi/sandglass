@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { backAt } from '../mods/sandglass/format.js';
+import { backAt, percent } from '../mods/sandglass/format.js';
 import {
   chipFor,
   chipLabel,
@@ -212,6 +212,9 @@ test('chipFor gives the number and its limit, an alert, or nothing', () => {
   });
   const old = { ...opencode, updatedAt: NOW - 21 * 60_000 };
   assert.equal(chipFor(old, 'weekly', NOW).stale, true);
+  // A last bit under 1% is not 0.
+  const bit = { ...opencode, windows: [{ label: 'Weekly', remaining: 0.2 }] };
+  assert.equal(percent(chipFor(bit, 'lowest', NOW).value), '<1%');
   const marked = { ...opencode, stale: true };
   assert.equal(chipFor(marked, 'weekly', NOW).stale, true);
   const expired = { ...chipCard('claude', []), alert: EXPIRED };

@@ -179,7 +179,20 @@ const createCards = ({ coolingUntil, now }) => {
     );
   };
 
-  return { rateLimited, report, unavailable };
+  // Failed without saying why, maybe for want of a network: asked again soon
+  // when another provider surely wasn't reached (reader.js).
+  const unclear = (provider, message) => ({
+    ...unavailable(provider, message),
+    unclear: true,
+  });
+
+  // The login has no plan (left), so its last limits count no more (state.js).
+  const noPlan = (provider, message) => ({
+    ...unavailable(provider, message),
+    planless: true,
+  });
+
+  return { noPlan, rateLimited, report, unavailable, unclear };
 };
 
 // `ctx` for one refresh. `seen` holds the SHA-256 of each token used in it, in
@@ -207,7 +220,7 @@ export const createContext = (host) => {
   const remembered = new Map();
   const now = () => host.now();
   const { cool, coolingUntil, shortenCooldowns } = createCooldowns(now);
-  const { rateLimited, report, unavailable } = createCards({
+  const { noPlan, rateLimited, report, unavailable, unclear } = createCards({
     coolingUntil,
     now,
   });
@@ -297,6 +310,7 @@ export const createContext = (host) => {
         return new Set();
       }
     },
+    noPlan,
     now,
     platform: () => host.platform(),
     rateLimited,
@@ -365,6 +379,8 @@ export const createContext = (host) => {
     },
 
     unavailable,
+
+    unclear,
 
     worked: (id, source) => sources.set(id, source),
   };

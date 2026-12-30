@@ -228,6 +228,12 @@ const usageFailed = (ctx, { card, document, error, plan, profile }) =>
       ctx.failed(renewable(card, profile), error, SIGN_IN))
     : ctx.failed(card, error, SIGN_IN);
 
+// The account and team a profile is signed in to, or null when unknown.
+const accountKeyOf = (document) => {
+  const { accountUuid, organizationUuid = '' } = document?.oauthAccount ?? {};
+  return accountUuid ? `${accountUuid}/${organizationUuid}` : null;
+};
+
 // `login` is claudeOauth's answer.
 const collectProfile = async (ctx, profile, { account, document, login }) => {
   const { oauth } = login;
@@ -236,6 +242,7 @@ const collectProfile = async (ctx, profile, { account, document, login }) => {
   const card = {
     ...provider,
     account,
+    accountKey: accountKeyOf(document),
     // Another login folder, for ctrl-click to start Claude Code with it.
     configDir: profile.isDefault ? null : profile.dir,
     id: profile.id,
@@ -348,6 +355,7 @@ const collectDesktop = async (ctx, documents) => {
   const card = {
     ...provider,
     account: 'Desktop app',
+    accountKey: accountUuid,
     id: DESKTOP_ID,
     launch: false,
     profile: 'desktop-app',
@@ -364,7 +372,7 @@ const collectDesktop = async (ctx, documents) => {
   }
   if (reply.error === 'expired') return ctx.unavailable(card, DESKTOP_SIGN_IN);
   if (reply.error) {
-    return ctx.unavailable(card, `Usage unavailable (${reply.error})`);
+    return ctx.unclear(card, `Usage unavailable (${reply.error})`);
   }
   if (!isOk(reply.status) || !reply.usage) {
     return ctx.failed(card, { status: reply.status }, DESKTOP_SIGN_IN);

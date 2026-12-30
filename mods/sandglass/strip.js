@@ -100,6 +100,8 @@ export const stripCards = (providers, order = [], spentAt = null) => {
     icon: p.icon ?? null,
     id: p.id,
     label: labelOf(p),
+    // Why the numbers are old, for the chip's hover.
+    message: p.stale ? (p.message ?? null) : null,
     name: p.name,
     openLane: Boolean(p.openLane),
     paysOn: Boolean(p.paysOn),
@@ -158,7 +160,8 @@ export const chipFor = (card, show, now) => {
       back: until === null ? null : backAt(until, now),
       shown: w.label,
       stale: Boolean(card.stale) || old,
-      value: Math.round(w.remaining),
+      // A last bit under 1% isn't 0 ("<1%", percent in format.js).
+      value: w.remaining > 0 && w.remaining < 1 ? 0.5 : Math.round(w.remaining),
     };
   }
   return card.alert

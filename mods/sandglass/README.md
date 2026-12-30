@@ -132,7 +132,8 @@ Sandglass card order" in the palette, puts them back in name order.
 
 Below 260 px wide the panel switches to a compact list, one row per card:
 icon, provider name, account and its lowest limit left (for a used-up card,
-when it is back).
+when it is back). A card that only says what is wrong shows "!", an expired
+Claude login a Refresh icon, and old numbers are dimmed.
 
 ### Focus dimming
 
@@ -426,7 +427,9 @@ first five.
   Codex: `codex.svg` is Herdr's icon without its white tile, to match the rest.
 - A provider that fails or is missing from a refresh (a login file caught
   mid-write, a CLI that timed out) keeps its last reading, marked stale, for up
-  to 30 minutes, also when a refresh reads nothing at all.
+  to 30 minutes, also when a refresh reads nothing at all. One that says why
+  (an expired login, no network) keeps each limit until it resets, with how
+  long ago it was read.
 - Only this computer's CLI logins are read; remote Herdr spaces/machines are
   not included yet.
 - The Copilot CLI's logins are read from `~/.copilot/config.json`;

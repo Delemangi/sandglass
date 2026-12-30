@@ -122,7 +122,7 @@ chip, pace-marked remaining bars and reset countdowns.
   Props folders inside a distribution are read only by its context.
 - A provider that fails or is missing from a refresh keeps its last reading,
   marked stale, for up to 30 minutes, also when a refresh reads nothing at
-  all. An expired Claude login shows its Refresh link from the start, beside
+  all. One that says why it has none keeps each limit until it resets. An expired Claude login shows its Refresh link from the start, beside
   those last values.
 - `stale` appears on the account row; the header counts stale providers.
 - Hovering a bar/percentage gives the full label, absolute reset, and pace; the

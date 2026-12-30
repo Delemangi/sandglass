@@ -19,6 +19,11 @@ export const resetIn = (at, now = Date.now()) => {
   return `${days}d ${Math.floor((minutes % 1_440) / 60)}h`;
 };
 
+// What is left of a limit: "42%", and "<1%" for a last bit that would round
+// to nothing.
+export const percent = (left) =>
+  left > 0 && left < 1 ? '<1%' : `${Math.round(left)}%`;
+
 const pad = (n) => String(n).padStart(2, '0');
 
 // Local date and time, for tooltips: 2026-11-30 01:00.
