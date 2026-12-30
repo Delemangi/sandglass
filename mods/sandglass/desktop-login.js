@@ -1,8 +1,10 @@
 // Picks the Claude desktop app's login from its decrypted token cache. The
 // cache maps "acct:...:<url>:<scopes>" to { token, expiresAt,
 // subscriptionType, rateLimitTier, ... }; the usage endpoint takes a token
-// with the user:profile scope.
+// with the user:profile scope, but answers 403 to the app's second login, which
+// has that scope alone.
 const SCOPE = 'user:profile';
+const MAIN_SCOPE = 'user:inference';
 // A token this close to expiring is treated as expired.
 const MARGIN_MS = 30_000;
 
@@ -22,8 +24,9 @@ export const desktopPlan = (entry) => {
     : null;
 };
 
-// The login with the user:profile scope that lasts longest: { token, plan },
-// { expired: true, plan } when every one has expired, or null when there is
+// The login with the user:profile scope that lasts longest, one that can also
+// chat before any other: { token, plan },
+// { expired: true, plan } when that one has expired, or null when there is
 // none.
 // With `account`, only that account's logins count: the cache can still hold
 // an account the app was signed in to before.
@@ -37,9 +40,16 @@ export const pickLogin = (cache, now, account = '') => {
         scopesOf(key).includes(SCOPE) &&
         (!account || key.startsWith(`acct:${account}|`)),
     )
-    .map(([, entry]) => entry)
-    .toSorted((a, b) => Number(b.expiresAt ?? 0) - Number(a.expiresAt ?? 0));
-  const [best] = logins;
+    .map(([key, entry]) => ({
+      entry,
+      isMain: scopesOf(key).includes(MAIN_SCOPE),
+    }))
+    .toSorted(
+      (a, b) =>
+        Number(b.isMain) - Number(a.isMain) ||
+        Number(b.entry.expiresAt ?? 0) - Number(a.entry.expiresAt ?? 0),
+    );
+  const best = logins[0]?.entry;
   if (!best) return null;
   const plan = desktopPlan(best);
   const expiresAt = Number(best.expiresAt);

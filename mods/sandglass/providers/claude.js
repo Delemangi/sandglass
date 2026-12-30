@@ -295,6 +295,9 @@ const DESKTOP_CONFIG = {
   windows: 'AppData/Roaming/Claude/config.json',
 };
 const DESKTOP_SIGN_IN = 'Open the Claude app to refresh its login';
+// Anthropic can answer 429 to this login for hours on end, so after a few in
+// a row the card stops naming a next try. It is still asked after each pause.
+const NOT_SHARED = "Anthropic isn't sharing this login's usage";
 // The account's names rarely change; a failed lookup is retried sooner.
 const PROFILE_TTL_MS = 6 * 60 * 60 * 1_000;
 const PROFILE_RETRY_MS = 30 * 60 * 1_000;
@@ -338,6 +341,11 @@ const desktopAccount = async (ctx, accountUuid) => {
   return label ? `${label} · Desktop app` : 'Desktop app';
 };
 
+const desktopLimited = (ctx, card) =>
+  ctx.keepsRefusing(card.id)
+    ? ctx.unavailable(card, NOT_SHARED)
+    : ctx.rateLimited(card);
+
 export const usesDesktopAccount = (documents, accountUuid) =>
   documents.some((d) => d?.oauthAccount?.accountUuid === accountUuid);
 
@@ -363,7 +371,7 @@ const collectDesktop = async (ctx, documents) => {
   if (ctx.isStorePaused(DESKTOP_ID)) {
     return ctx.unavailable(card, KEYCHAIN_MESSAGE);
   }
-  if (ctx.isCooling(card.id)) return ctx.rateLimited(card);
+  if (ctx.isCooling(card.id)) return desktopLimited(ctx, card);
   const reply = await runDesktop(ctx, 'usage');
   if (!reply || reply.error === 'no login') return null;
   if (reply.error === 'keychain') {
@@ -373,6 +381,10 @@ const collectDesktop = async (ctx, documents) => {
   if (reply.error === 'expired') return ctx.unavailable(card, DESKTOP_SIGN_IN);
   if (reply.error) {
     return ctx.unclear(card, `Usage unavailable (${reply.error})`);
+  }
+  if (reply.status === 429) {
+    ctx.cool(card.id);
+    return desktopLimited(ctx, card);
   }
   if (!isOk(reply.status) || !reply.usage) {
     return ctx.failed(card, { status: reply.status }, DESKTOP_SIGN_IN);

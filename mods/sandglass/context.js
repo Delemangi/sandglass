@@ -10,6 +10,8 @@ const MINUTE_MS = 60 * 1_000;
 const COOLDOWNS_MS = [5, 10, 20, 40, 60].map((minutes) => minutes * MINUTE_MS);
 // A 429 this soon after a pause ended is one in a row.
 const IN_A_ROW_MS = 15 * MINUTE_MS;
+// This many in a row is no passing limit.
+const KEEPS_REFUSING = 3;
 // How long a login in the OS store is left alone once its read was refused.
 // Long enough to answer the store's prompt.
 const STORE_TIMEOUT_MS = 25_000;
@@ -127,6 +129,8 @@ const createCooldowns = (now) => {
       const until = cooling.get(id)?.until ?? 0;
       return now() < until ? until : null;
     },
+    // Whether it has answered nothing but 429 for a while.
+    keepsRefusing: (id) => (cooling.get(id)?.times ?? 0) >= KEEPS_REFUSING,
     // The person asks: only the first, short pause still counts.
     shortenCooldowns: () => {
       for (const entry of cooling.values()) {
@@ -219,7 +223,8 @@ export const createContext = (host) => {
   const sources = new Map();
   const remembered = new Map();
   const now = () => host.now();
-  const { cool, coolingUntil, shortenCooldowns } = createCooldowns(now);
+  const { cool, coolingUntil, keepsRefusing, shortenCooldowns } =
+    createCooldowns(now);
   const { noPlan, rateLimited, report, unavailable, unclear } = createCards({
     coolingUntil,
     now,
@@ -295,6 +300,8 @@ export const createContext = (host) => {
 
     // A short text kept across restarts (never a token), read with recall.
     keep: (key, value) => host.keep?.(key, value),
+
+    keepsRefusing,
 
     // This context's own key for what providers remember, the same in every
     // refresh.

@@ -22,6 +22,17 @@ test('pickLogin takes the longest-lasting token with user:profile', () => {
   assert.deepEqual(pickLogin(cache, NOW), { plan: 'max20x', token: 'long' });
 });
 
+test('pickLogin leaves the profile-only login when there is a main one', () => {
+  const main = { expiresAt: NOW + 1e6, token: 'main' };
+  const cache = {
+    [key('user:inference user:file_upload user:profile')]: main,
+    [key('user:profile')]: { expiresAt: NOW + 9e9, token: 'profile-only' },
+  };
+  assert.equal(pickLogin(cache, NOW).token, 'main');
+  main.expiresAt = NOW - 1;
+  assert.equal(pickLogin(cache, NOW).expired, true);
+});
+
 test('pickLogin reports an expired login without its token', () => {
   const cache = {
     [key('user:profile')]: {
