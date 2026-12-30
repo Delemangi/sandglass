@@ -95,6 +95,32 @@ describe('Claude desktop app', () => {
     );
   });
 
+  test('macOS: only a signed-out Claude Code gives its account away', async () => {
+    const replies = { profile, usage: { status: 200, usage: claudeUsage } };
+    // `security`'s codes for a locked Keychain and a missing item.
+    for (const [code, shown] of [
+      [36, false],
+      [44, true],
+    ]) {
+      const host = fakeHost({
+        commands: {
+          ...helper(replies),
+          '/usr/bin/security': { code, stdout: '' },
+        },
+        files: {
+          '.claude.json': { oauthAccount: { accountUuid: 'same' } },
+          'Library/Application Support/Claude/config.json': {
+            lastKnownAccountUuid: 'same',
+            'oauth:tokenCacheV2': 'sealed',
+          },
+        },
+        platform: 'macos',
+      });
+      const card = await desktop(host);
+      assert.equal(Boolean(card), shown);
+    }
+  });
+
   test('an expired or rejected login asks to open the app', async () => {
     for (const usage of [{ error: 'expired' }, { status: 401 }]) {
       const host = fakeHost({

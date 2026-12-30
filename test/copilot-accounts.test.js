@@ -53,6 +53,21 @@ describe('Copilot accounts', () => {
     ]);
   });
 
+  test("a rate limit shows on the account's own card", async () => {
+    const kept = new Map([['sandglass.copilot-account', 'alice']]);
+    const status = { alice: 401 };
+    const { collectCopilot } = createCollectors(
+      github({ files, kept, status }),
+    );
+    await collectCopilot();
+    status.bob = 429;
+    for (let i = 0; i < 2; i++) {
+      const card = await collectCopilot();
+      assert.equal(card.id, 'copilot-bob');
+      assert.match(card.message, RATE_LIMITED);
+    }
+  });
+
   test('a rate-limited Copilot CLI login waits', async () => {
     const host = github({
       files: {

@@ -18,7 +18,7 @@ const print = (file) =>
   spawnSync(process.execPath, [HELPER, '--home', os.homedir(), file], {
     encoding: 'utf8',
     timeout: 30_000,
-  }).stdout;
+  });
 
 test('claude-document prints only the account and the cached usage', () => {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'claude-document-'));
@@ -34,11 +34,18 @@ test('claude-document prints only the account and the cached usage', () => {
         oauthAccount: { emailAddress: 'me@example.com', secret: 'hidden' },
       }),
     );
-    assert.deepEqual(JSON.parse(print(file)), {
+    assert.deepEqual(JSON.parse(print(file).stdout), {
       cachedUsageUtilization,
       oauthAccount: { emailAddress: 'me@example.com' },
     });
-    assert.deepEqual(JSON.parse(print(path.join(folder, 'missing'))), {});
+    assert.deepEqual(
+      JSON.parse(print(path.join(folder, 'missing')).stdout),
+      {},
+    );
+    // Caught mid-write: a failure, not an empty file.
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- The same file.
+    writeFileSync(file, '{"oauthAccount":');
+    assert.equal(print(file).status, 1);
   } finally {
     rmSync(folder, { force: true, recursive: true });
   }

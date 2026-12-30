@@ -169,6 +169,9 @@ const memoryOf = (ctx) => {
     memories.set(ctx.memoryKey, {
       // Whether an account couldn't be read this refresh.
       incomplete: false,
+      // The card last shown for the main account, else the first one:
+      // problems with no account of their own go on it.
+      main: null,
       owners: new Map(),
       primary: null,
       refusal: null,
@@ -206,11 +209,15 @@ const withIds = (ctx, memory, cards) => {
       ctx.keep(PRIMARY, memory.primary);
     }
   }
-  return cards.map(({ owner, ...card }) => {
+  const named = cards.map(({ owner, ...card }) => {
     if (same(owner, memory.primary)) return card;
     const slug = owner.toLowerCase().replaceAll(NOT_ID_CHARACTERS, '-');
     return { ...card, id: `${provider.id}-${slug}` };
   });
+  const { account, id } =
+    named.find((card) => card.id === provider.id) ?? named[0];
+  memory.main = { ...provider, account, id };
+  return named;
 };
 
 const askCopilot = (ctx, token) =>
@@ -416,9 +423,10 @@ const askLogins = async (ctx, logins) => {
   last ??= logins.length > 0 ? memory.refusal : null;
   if (!last) return null;
   if (last.status === 404) {
-    return ctx.unavailable(provider, 'No Copilot plan found');
+    return ctx.unavailable(memory.main ?? provider, 'No Copilot plan found');
   }
-  return ctx.failed(provider, last, 'Sign in to GitHub Copilot');
+  if (last.status === 429) return ctx.rateLimited(memory.main ?? provider);
+  return ctx.failed(memory.main ?? provider, last, 'Sign in to GitHub Copilot');
 };
 
 export const collect = async (ctx) => {
@@ -429,5 +437,5 @@ export const collect = async (ctx) => {
   if (!ctx.isCooling(provider.id)) return askLogins(ctx, logins);
   // Taken all the same, so a copy of a login in WSL isn't asked instead.
   for (const { token } of logins) ctx.claim(token);
-  return ctx.rateLimited(provider);
+  return ctx.rateLimited(memoryOf(ctx).main ?? provider);
 };
