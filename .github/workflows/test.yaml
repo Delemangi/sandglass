@@ -110,7 +110,9 @@ jobs:
           sha=$(jq -r '.targets[env.TARGET].sha256' latest.json | tr -d '\r')
           case "$url" in "$base"/*) ;; *) echo "unexpected download URL: $url" >&2; exit 1 ;; esac
           fetch "$url" -o herdr-app.tar.gz
-          echo "$sha  herdr-app.tar.gz" | shasum -a 256 -c -
+          # Windows has only sha256sum, older macOS only shasum.
+          sum=$(command -v sha256sum || echo 'shasum -a 256')
+          echo "$sha  herdr-app.tar.gz" | $sum -c -
           mkdir herdr && tar -xzf herdr-app.tar.gz -C herdr
 
       - name: Check the mod
