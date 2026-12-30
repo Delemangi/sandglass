@@ -1,6 +1,11 @@
 // Adds the Sandglass toggle to a keys.json text without changing other keys.
 const TOGGLE = { args: { id: 'sandglass' }, command: 'layout.toggle' };
 
+// The key offered for it. Linux has its own: there IBus, GNOME's input method,
+// takes ctrl-shift-u for typing Unicode characters before Herdr sees it.
+const TOGGLE_KEYS = { darwin: 'cmd-shift-u', linux: 'ctrl-alt-u' };
+export const toggleKey = (platform) => TOGGLE_KEYS[platform] ?? 'ctrl-shift-u';
+
 const isToggle = (action) =>
   action?.command === 'layout.toggle' && action?.args?.id === 'sandglass';
 

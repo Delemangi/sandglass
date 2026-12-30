@@ -67,9 +67,29 @@ jobs:
 
   # Loads the mod in Herdr's own QuickJS runtime, which the Node tests can't.
   herdr-check:
-    name: Herdr check
-    runs-on: ubuntu-latest
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The branch rules require this one by its name.
+          - name: Herdr check
+            os: ubuntu-latest
+            target: linux-x86_64
+            program: herdr-app/herdr-app
+          - name: Herdr check (macos-latest)
+            os: macos-latest
+            target: macos-aarch64
+            program: Herdr.app/Contents/MacOS/Herdr
+          - name: Herdr check (windows-latest)
+            os: windows-latest
+            target: windows-x86_64
+            program: herdr-app/herdr-app.exe
+    defaults:
+      run:
+        shell: bash
 
     steps:
       - name: Checkout Repository
@@ -79,21 +99,23 @@ jobs:
       # manifest's SHA-256, like Herdr's own installer does.
       - name: Download Herdr
         working-directory: ${{ runner.temp }}
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
           base=https://releases.herdr.dev/app
           fetch() { curl --proto '=https' --tlsv1.2 -fsSL "$@"; }
           fetch "$base/latest.json" -o latest.json
-          url=$(jq -r '.targets["linux-x86_64"].url' latest.json)
-          sha=$(jq -r '.targets["linux-x86_64"].sha256' latest.json)
+          url=$(jq -r '.targets[env.TARGET].url' latest.json | tr -d '\r')
+          sha=$(jq -r '.targets[env.TARGET].sha256' latest.json | tr -d '\r')
           case "$url" in "$base"/*) ;; *) echo "unexpected download URL: $url" >&2; exit 1 ;; esac
           fetch "$url" -o herdr-app.tar.gz
-          echo "$sha  herdr-app.tar.gz" | sha256sum -c -
+          echo "$sha  herdr-app.tar.gz" | shasum -a 256 -c -
           mkdir herdr && tar -xzf herdr-app.tar.gz -C herdr
 
       - name: Check the mod
         env:
-          HERDR_APP: ${{ runner.temp }}/herdr/herdr-app/herdr-app
+          HERDR_APP: ${{ runner.temp }}/herdr/${{ matrix.program }}
           HERDR_APP_HOME: ${{ runner.temp }}/herdr-home
         # Exits 1 when the mod fails to load.
         run: '"$HERDR_APP" check mods/sandglass'

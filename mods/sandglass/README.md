@@ -64,14 +64,15 @@ existing `panel` block, so it stays on the far right):
 
 The hide button in the panel's header hides it. "Toggle Sandglass" in the
 command palette (`ctrl-shift-p`) shows or hides it, as does `ctrl-shift-u`
-(`cmd-shift-u` on macOS) when the install script or Herdr's agent added it
+(`cmd-shift-u` on macOS, `ctrl-alt-u` on Linux) when the install script or Herdr's agent added it
 (the repo's `keys.json`; the script offers it only when your `keys.json`
 exists and the key is free). To bind it yourself, add
 `"ctrl-shift-u": { "command": "layout.toggle", "args": { "id": "sandglass" } }`
 to `global` in `~/.config/herdr-app/keys.json`. The mod gives its block that
 id the first time it runs. "Sandglass" in the palette opens it as a dialog
 instead, and `pane.split { "direction": "right", "mod": "sandglass" }` opens
-it as a pane.
+it as a pane. On Linux, IBus (GNOME's input method) takes `ctrl-shift-u` for
+typing Unicode characters, so a toggle bound to it there does nothing.
 
 ### Status bar
 

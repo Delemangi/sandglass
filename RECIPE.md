@@ -94,7 +94,8 @@ chip, pace-marked remaining bars and reset countdowns.
   uses the same order, and "Reset Sandglass card order"
   (`sandglass.reset-order`) clears it.
 - "Toggle Sandglass" in the palette, and `ctrl-shift-u` (`cmd-shift-u` on
-  macOS) from `keys.json`, run `layout.toggle {id: "sandglass"}`. The install
+  macOS; `ctrl-alt-u` on Linux, where IBus takes the other) from `keys.json`,
+  run `layout.toggle {id: "sandglass"}`. The install
   script offers to add that key when it is free.
   On load the mod renames its own layout block to `sandglass` (via
   `layout.set`) when Herdr docked it under a generated id.

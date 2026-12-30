@@ -18,7 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 
-import { withToggleKey } from './keys.js';
+import { toggleKey, withToggleKey } from './keys.js';
 
 const NAME = 'sandglass';
 const SOURCE = path.join(import.meta.dirname, '..', 'mods', NAME);
@@ -49,7 +49,7 @@ process.stdout.write(
 
 // The toggle key. Herdr stops adding its new default shortcuts to a keys.json
 // once it has been edited, so this asks first.
-const KEY = process.platform === 'darwin' ? 'cmd-shift-u' : 'ctrl-shift-u';
+const KEY = toggleKey(process.platform);
 const YES = /^y(?:es)?$/iu;
 const keysFile = path.join(appHome, 'keys.json');
 
