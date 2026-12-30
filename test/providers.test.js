@@ -412,9 +412,27 @@ describe('Copilot CLI logins', () => {
       platform: 'macos',
       replies: { [COPILOT_URL]: json(401, {}) },
     });
-    const [card] = await createCollectors(host).collectCopilot();
-    assert.equal(card.account, 'Work');
-    assert.equal(card.message, 'Run copilot login to sign in again');
+    const collectors = createCollectors(host);
+    // The second time the token waits out its hour: same card, no request.
+    for (let i = 0; i < 2; i++) {
+      const [card] = await collectors.collectCopilot();
+      assert.equal(card.account, 'Work');
+      assert.equal(card.message, 'Run copilot login to sign in again');
+    }
+    assert.equal(host.calls.fetch.length, 1);
+  });
+
+  test('a keyring that does not answer is asked once per account', async () => {
+    const config = JSON.stringify({
+      loggedInUsers: [{ host: 'https://github.com', login: 'Work' }],
+    });
+    const host = fakeHost({
+      files: { '.copilot/config.json': config },
+      platform: 'linux',
+    });
+    assert.equal(await createCollectors(host).collectCopilot(), null);
+    const reads = host.calls.exec.filter(([name]) => name === 'secret-tool');
+    assert.equal(reads.length, 1);
   });
 });
 

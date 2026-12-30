@@ -279,7 +279,7 @@ Node.js on Windows.
 <!-- prettier-ignore -->
 | Provider | Login read | Usage request |
 |---|---|---|
-| Claude Code | `.credentials.json` in `~/.claude`, each `~/.claude-*` profile and folders from the settings; on macOS the Keychain (`Claude Code-credentials`, or with `-<first 8 hex of the folder's SHA-256>` for other profiles); cached `.claude.json` | `GET https://api.anthropic.com/api/oauth/usage` |
+| Claude Code | `.credentials.json` in `~/.claude`, each `~/.claude-*` profile and folders from the settings; on macOS the Keychain (`Claude Code-credentials`, or with `-<first 8 hex of the folder's SHA-256>` for other profiles) when it holds a longer-lasting login than the file; cached `.claude.json` | `GET https://api.anthropic.com/api/oauth/usage` |
 | Claude desktop app | `config.json` in `%APPDATA%\Claude` or `~/Library/Application Support/Claude`, decrypted with the key in `Local State` (DPAPI) or the "Claude Safe Storage" Keychain item | `GET https://api.anthropic.com/api/oauth/usage`, and `/api/oauth/profile` for the account's name |
 | Codex | `auth.json` in `~/.codex`, each `~/.codex-*` profile and folders from the settings | `GET https://chatgpt.com/backend-api/wham/usage` |
 | GitHub Copilot | the Copilot CLI's logins (`~/.copilot/config.json` + the OS credential store, `copilot-cli`), `github-copilot/apps.json` (`%LOCALAPPDATA%`, `~/Library/Application Support`, `~/.config`), `gh` hosts, and `gh auth token` for each gh account | `GET https://api.github.com/copilot_internal/user` |

@@ -54,19 +54,32 @@ export const keychainService = (profile) =>
 
 // Claude Code keeps the OAuth login; the usage endpoint is the same one its
 // /usage command uses. Never refresh or rewrite the rotating credentials.
-const claudeOauth = async (ctx, profile) => {
+const fileOauth = async (ctx, profile) => {
   const file = await ctx.readJson(`${profile.dir}/.credentials.json`);
-  if (file?.claudeAiOauth?.accessToken) return file.claudeAiOauth;
-  if (ctx.platform() !== 'macos') return null;
+  return file?.claudeAiOauth?.accessToken ? file.claudeAiOauth : null;
+};
 
+const keychainOauth = async (ctx, profile) => {
   const result = await ctx.run(
     '/usr/bin/security',
     ['find-generic-password', '-s', keychainService(profile), '-w'],
     { timeout: 10_000 },
   );
-  return result?.code === 0
-    ? (parseJsonReply(result.stdout)?.claudeAiOauth ?? null)
-    : null;
+  const oauth =
+    result?.code === 0 ? parseJsonReply(result.stdout)?.claudeAiOauth : null;
+  return oauth?.accessToken ? oauth : null;
+};
+
+const lastsUntil = (oauth) => epochMs(oauth.expiresAt) ?? 0;
+
+// On macOS a login file can outlive the login's move to Keychain (or the
+// other way round), so the one that lasts longer is used.
+const claudeOauth = async (ctx, profile) => {
+  const file = await fileOauth(ctx, profile);
+  if (ctx.platform() !== 'macos') return file;
+  const stored = await keychainOauth(ctx, profile);
+  if (!file || !stored) return file ?? stored;
+  return lastsUntil(file) > lastsUntil(stored) ? file : stored;
 };
 
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
