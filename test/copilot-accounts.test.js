@@ -146,17 +146,62 @@ describe('Copilot accounts', () => {
     }
   });
 
+  test("another account's trouble doesn't hide a refusal", async () => {
+    for (const order of [
+      ['a', 'b'],
+      ['b', 'a'],
+    ]) {
+      const entries = order.map((key) => [
+        `github.com:${key}`,
+        named[APPS][`github.com:${key}`],
+      ]);
+      const status = {};
+      const { collectCopilot } = createCollectors(
+        github({ files: { [APPS]: Object.fromEntries(entries) }, status }),
+      );
+      await collectCopilot();
+      status.bob = 401;
+      await collectCopilot();
+      status.alice = 500;
+      const cards = [await collectCopilot()].flat();
+      const messages = Object.fromEntries(
+        cards.map((card) => [card.account, card.message]),
+      );
+      assert.deepEqual(messages, {
+        alice: 'Usage unavailable (HTTP 500)',
+        bob: 'Sign in to GitHub Copilot',
+      });
+    }
+  });
+
   test('an account signed out of is not kept', async () => {
-    const host = github({ files: { ...files } });
-    const { collectCopilot } = createCollectors(host);
-    await collectCopilot();
+    const status = { carol: 401 };
+    const apps = new Map([
+      ...Object.entries(named[APPS]),
+      ['github.com:c', { ...login('carol'), user: 'carol' }],
+    ]);
+    const host = github({ files: {}, status });
     host.readTextFile = (file) =>
       file.endsWith(APPS)
-        ? Promise.resolve(JSON.stringify({ 'github.com:a': login('alice') }))
+        ? Promise.resolve(JSON.stringify(Object.fromEntries(apps)))
         : Promise.reject(new Error('missing'));
-    await collectCopilot();
+    const { collectCopilot } = createCollectors(host);
+    const accounts = async () =>
+      [await collectCopilot()]
+        .flat()
+        .filter(Boolean)
+        .map((card) => card.account);
+    assert.deepEqual(await accounts(), ['alice', 'bob', 'carol']);
+    apps.delete('github.com:b');
+    const { fetch } = host;
     host.fetch = () => Promise.reject(new Error('offline'));
-    assert.equal([await collectCopilot()].flat().length, 1);
+    assert.deepEqual(new Set(await accounts()), new Set(['alice', 'carol']));
+    host.fetch = fetch;
+    status.alice = 429;
+    assert.deepEqual(new Set(await accounts()), new Set(['alice', 'carol']));
+    apps.delete('github.com:a');
+    apps.delete('github.com:c');
+    assert.deepEqual(await accounts(), []);
   });
 
   test('a rate-limited Copilot CLI login waits', async () => {
