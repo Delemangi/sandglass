@@ -11,13 +11,20 @@ const FAKES = {
 
 /* eslint-disable unicorn/no-top-level-side-effects, unicorn/no-global-object-property-assignment -- Set up before the mod loads. */
 registerHooks({
-  resolve: (specifier, context, next) =>
-    Object.hasOwn(FAKES, specifier)
-      ? {
-          shortCircuit: true,
-          url: new URL(FAKES[specifier], import.meta.url).href,
-        }
-      : next(specifier, context),
+  resolve(specifier, context, nextResolve) {
+    if (Object.hasOwn(FAKES, specifier)) {
+      return {
+        shortCircuit: true,
+        url: new URL(FAKES[specifier], import.meta.url).href,
+      };
+    }
+    const found = nextResolve(specifier, context);
+    // The modules main.js loads are as new as it is (start).
+    const { search } = new URL(context.parentURL ?? 'file:///');
+    return search && found.url.startsWith('file:')
+      ? { ...found, url: `${found.url}${search}` }
+      : found;
+  },
 });
 
 const stored = new Map();
@@ -43,8 +50,8 @@ export const later = {
   timer: { every: ignore },
 };
 
-// Loads main.js anew, as when Herdr starts: its cards and its reader are
-// shared by the copies `open` makes from then on.
+// Loads the mod anew, as when Herdr starts: the copies `open` makes from then
+// on share its modules' state.
 const loads = { count: 0 };
 export const start = async () => {
   loads.count += 1;
@@ -72,8 +79,12 @@ export const textOf = (node) =>
     .filter((each) => typeof each === 'string')
     .join(' ');
 
+// Hands `event` to what an element listens with, such as `on_mouse_up:left`.
+export const fire = (element, listener, event = {}) =>
+  element.calls.get(listener)(event, later);
+
 export const click = (node, id, event = {}) =>
-  find(node, id).calls.get('on_click')(event, later);
+  fire(find(node, id), 'on_click', event);
 
 // The ids drawn that start with `prefix`, top to bottom.
 export const idsOf = (node, prefix) =>

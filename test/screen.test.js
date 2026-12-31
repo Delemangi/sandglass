@@ -9,8 +9,8 @@ import {
   clearStorage,
   click,
   find,
+  fire,
   idsOf,
-  later,
   start,
   textOf,
 } from './screen/load.js';
@@ -160,15 +160,24 @@ describe('the panel', () => {
 
   test('dragging a card past the next one swaps them', async () => {
     const { panel } = await openPanel([card(CLAUDE, 60), card('codex', 20)]);
-    const view = panel.drag;
-    view.press(CLAUDE, at(50, 50), later);
-    view.move(at(60, 60), later);
-    panel.render();
-    view.note('codex', at(110, 0));
-    view.note(CLAUDE, at(60, 60));
-    view.move(at(180, 180), later);
+    const root = (listener, event) =>
+      fire(find(panel.render(), 'sandglass-root'), listener, event);
+    const MOVE = 'on_window_mouse_move';
+    fire(
+      find(panel.render(), `${CARD}claude`),
+      'on_mouse_down:left',
+      at(50, 50),
+    );
+    root(MOVE, at(60, 60));
+    // Lifted, it leaves a gap in the list and is drawn above the others.
+    const lifted = panel.render();
+    assert.ok(find(lifted, 'usage-slot-claude'));
+    fire(find(lifted, `${CARD}codex`), MOVE, at(110, 0));
+    fire(find(lifted, 'usage-slot-claude'), MOVE, at(60, 60));
+    assert.ok(find(panel.render(), `${CARD}claude`));
+    root(MOVE, at(180, 180));
     assert.deepEqual(herdr.shared['sandglass.prefs'].order, ['codex', CLAUDE]);
-    view.release(later);
+    root('on_mouse_up:left');
     // The release is not a click.
     click(panel.render(), `${CARD}claude`);
     assert.deepEqual(herdr.execs, []);

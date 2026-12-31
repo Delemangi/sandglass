@@ -21,12 +21,13 @@ const element = (kind, source = null) => {
           case 'when':
             if (first) second(proxy);
             break;
-          default: {
+          default:
             // Its style is built too, so a mistake in one shows.
             if (STYLED.has(key)) first(element('style'));
-            const name = key === 'on_mouse_down' ? `${key}:${first}` : key;
-            target.calls.set(name, name === key ? first : second);
-          }
+            // A mouse button's listeners go by the button too.
+            if (typeof second === 'function') {
+              target.calls.set(`${key}:${first}`, second);
+            } else target.calls.set(key, first);
         }
         return proxy;
       };
@@ -44,41 +45,3 @@ const vFlex = () => element('v_flex');
 export { hFlex as h_flex, vFlex as v_flex };
 
 export class View {}
-
-export const Input = { new: (state) => element('input', state) };
-
-export const InputState = {
-  new() {
-    const heard = new Map();
-    const state = {
-      blur() {
-        state.focused = false;
-      },
-      focus() {
-        state.focused = true;
-      },
-      focused: false,
-      on: (event, listener) => heard.set(event, listener),
-      send: (event, later) => heard.get(event)(null, later),
-
-      set_value(text) {
-        state.text = text;
-      },
-      text: '',
-      value: () => state.text,
-    };
-    return state;
-  },
-};
-
-export const ScrollHandle = {
-  new() {
-    const handle = {
-      at: null,
-      scroll_to_item(at) {
-        handle.at = at;
-      },
-    };
-    return handle;
-  },
-};
