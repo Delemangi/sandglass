@@ -135,6 +135,23 @@ describe('Claude', () => {
 const profileLogin = (token, expiresAt = NOW + 3_600_000) => ({
   claudeAiOauth: { accessToken: token, expiresAt, subscriptionType: 'team' },
 });
+const MAIN = '.claude/.credentials.json';
+const SECOND = '.claude-2/.credentials.json';
+// What Claude Code leaves of a login it couldn't renew.
+const emptied = (endedDaysAgo) => ({
+  claudeAiOauth: {
+    accessToken: '',
+    expiresAt: 0,
+    refreshToken: '',
+    refreshTokenExpiresAt: NOW - endedDaysAgo * 24 * 3_600_000,
+  },
+});
+const messages = async (options) => {
+  const replies = { [CLAUDE_URL]: json(200, claudeUsage) };
+  const host = fakeHost({ replies, ...options });
+  const cards = await createCollectors(host).collectClaude();
+  return cards.filter(Boolean).map((card) => `${card.id}: ${card.message}`);
+};
 const profileAccount = (organizationName, organizationType) => ({
   oauthAccount: { organizationName, organizationType },
 });
@@ -289,6 +306,34 @@ describe('Claude profiles', () => {
       cards.filter(Boolean).map((c) => c.id),
       ['claude'],
     );
+  });
+
+  test('a login Claude Code emptied asks to sign in', async () => {
+    const signIn = 'Run Claude Code to sign in';
+    // Alone, however long ago, on every system.
+    const inFile = { files: { [MAIN]: emptied(30) } };
+    const inKeychain = {
+      commands: {
+        '/usr/bin/security': { code: 0, stdout: JSON.stringify(emptied(30)) },
+      },
+      platform: 'macos',
+    };
+    for (const options of [
+      { ...inFile, platform: 'windows' },
+      { ...inFile, platform: 'linux' },
+      inKeychain,
+    ]) {
+      assert.deepEqual(await messages(options), [`claude: ${signIn}`]);
+    }
+    // Beside another login, only for a week.
+    const works = profileLogin('token-2');
+    const old = { [MAIN]: emptied(30), [SECOND]: works };
+    assert.deepEqual(await messages({ files: old }), ['claude-2: null']);
+    const recent = { [MAIN]: works, [SECOND]: emptied(3) };
+    assert.deepEqual(await messages({ files: recent }), [
+      'claude: null',
+      `claude-2: ${signIn}`,
+    ]);
   });
 
   test('a login expired days ago still asks to sign in', async () => {
