@@ -1,0 +1,230 @@
+// Draws the real view with a stand-in for Herdr (screen/) and uses it as a
+// person would.
+import assert from 'node:assert/strict';
+import { beforeEach, describe, test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
+
+import { herdr, reset } from './screen/herdr.js';
+import {
+  clearStorage,
+  click,
+  find,
+  idsOf,
+  later,
+  start,
+  textOf,
+} from './screen/load.js';
+
+const STRIP = 'sandglass.strip';
+const CARD = 'usage-card-';
+const CHIP = 'sandglass-chip-';
+const CLAUDE = 'claude';
+const CLAUDE_URL = 'https://claude.ai/settings/usage';
+const BLOCK = { content: { mod: 'sandglass' }, id: 'sandglass', type: 'block' };
+const NO_LOGINS = /No local logins/u;
+const SIGN_IN = /Run Claude Code to sign in/u;
+const STAYS_LEFT = /60% left/u;
+
+const card = (id, remaining) => ({
+  account: null,
+  icon: `icons/${id}.svg`,
+  id,
+  name: id,
+  program: id,
+  status: 'ok',
+  updatedAt: Date.now(),
+  windows: [
+    {
+      durationSec: 604_800,
+      label: 'Weekly',
+      remaining,
+      resetsAt: Date.now() + 86_400_000,
+    },
+  ],
+});
+
+// The panel, docked, with these cards from the last read.
+const openPanel = async (cards) => {
+  localStorage.setItem(
+    'sandglass.cache.v1',
+    JSON.stringify({ at: Date.now(), providers: cards }),
+  );
+  herdr.layout = { children: [BLOCK], type: 'row' };
+  const open = await start();
+  return { open, panel: open() };
+};
+// The strip beside it.
+const openStrip = async (cards) => {
+  const { open } = await openPanel(cards);
+  return open({ button: true });
+};
+// Tells the strip how wide its chips were drawn, in window px.
+const measured = (strip) => {
+  find(strip.render(), 'sandglass-chips').calls.get('on_size_change')({
+    width: 100,
+  });
+};
+const widths = () =>
+  herdr.ran
+    .filter(([name]) => name === 'layout.resize')
+    .map(([, { px }]) => px);
+
+// A pointer event at `y` in the window, `local` px into what it is over.
+const at = (y, local) => ({
+  bounds: { height: 100, width: 280 },
+  local_position: { x: 10, y: local },
+  position: { x: 10, y },
+  pressed_button: 'left',
+});
+
+beforeEach(() => {
+  reset();
+  clearStorage();
+});
+
+describe('the panel', () => {
+  test('says so when there are no logins', async () => {
+    const { panel } = await openPanel([]);
+    assert.match(textOf(panel.render()), NO_LOGINS);
+  });
+
+  test('draws the cards of the last read, in the saved order', async () => {
+    herdr.shared['sandglass.prefs'] = { order: ['codex', CLAUDE] };
+    const { panel } = await openPanel([card(CLAUDE, 60), card('codex', 20)]);
+    const drawn = panel.render();
+    assert.deepEqual(idsOf(drawn, CARD), [`${CARD}codex`, `${CARD}claude`]);
+    assert.match(textOf(find(drawn, `${CARD}claude`)), STAYS_LEFT);
+  });
+
+  test('reads the logins on this machine when it opens', async () => {
+    herdr.checking = false;
+    herdr.files['/home/me/.claude/.credentials.json'] = JSON.stringify({
+      claudeAiOauth: { accessToken: '', expiresAt: 0, refreshToken: '' },
+    });
+    const open = await start();
+    const panel = open();
+    while (panel.following) await setImmediate();
+    const drawn = find(panel.render(), `${CARD}claude`);
+    assert.match(textOf(drawn), SIGN_IN);
+    // And the strip hears of it.
+    assert.deepEqual(
+      herdr.shared[STRIP].map(({ id }) => id),
+      [CLAUDE],
+    );
+  });
+
+  test('a narrow one draws a line per card', async () => {
+    const { panel } = await openPanel([card(CLAUDE, 60)]);
+    panel.width = 200;
+    const drawn = panel.render();
+    assert.deepEqual(idsOf(drawn, CARD), []);
+    assert.ok(find(drawn, 'usage-claude'));
+  });
+
+  test("a click opens the usage page with the system's own opener", async () => {
+    const { panel } = await openPanel([card(CLAUDE, 60)]);
+    for (const platform of ['linux', 'macos', 'windows']) {
+      herdr.platform = platform;
+      click(panel.render(), `${CARD}claude`);
+    }
+    assert.deepEqual(herdr.execs, [
+      ['xdg-open', CLAUDE_URL],
+      ['open', CLAUDE_URL],
+      ['explorer', CLAUDE_URL],
+    ]);
+  });
+
+  test('a ctrl-click or cmd-click opens the agent in a new tab', async () => {
+    herdr.agents = [{ installed: true, key: CLAUDE, run: ['claude'] }];
+    const { panel } = await openPanel([card(CLAUDE, 60)]);
+    for (const modifiers of [{ control: true }, { platform: true }]) {
+      click(panel.render(), `${CARD}claude`, { modifiers });
+    }
+    await setImmediate();
+    assert.deepEqual(
+      herdr.ran.map(([name]) => name),
+      ['tab.new', 'tab.new'],
+    );
+    assert.deepEqual(herdr.execs, []);
+  });
+
+  test('a card hidden on the settings page goes at once', async () => {
+    const { open, panel } = await openPanel([
+      card(CLAUDE, 60),
+      card('codex', 20),
+    ]);
+    const page = open({ overlay: 'o1', page: 'settings' });
+    click(page.render(), 'sandglass-hide-codex');
+    assert.deepEqual(idsOf(panel.render(), CARD), [`${CARD}claude`]);
+  });
+
+  test('dragging a card past the next one swaps them', async () => {
+    const { panel } = await openPanel([card(CLAUDE, 60), card('codex', 20)]);
+    const view = panel.drag;
+    view.press(CLAUDE, at(50, 50), later);
+    view.move(at(60, 60), later);
+    panel.render();
+    view.note('codex', at(110, 0));
+    view.note(CLAUDE, at(60, 60));
+    view.move(at(180, 180), later);
+    assert.deepEqual(herdr.shared['sandglass.prefs'].order, ['codex', CLAUDE]);
+    view.release(later);
+    // The release is not a click.
+    click(panel.render(), `${CARD}claude`);
+    assert.deepEqual(herdr.execs, []);
+  });
+});
+
+describe('the strip', () => {
+  test('draws the cards the panel publishes', async () => {
+    const strip = await openStrip([card(CLAUDE, 60), card('codex', 20)]);
+    const drawn = strip.render();
+    assert.deepEqual(idsOf(drawn, CHIP), [`${CHIP}claude`, `${CHIP}codex`]);
+    assert.equal(textOf(drawn), '60% 20%');
+  });
+
+  test('takes the width its chips are drawn at', async () => {
+    const strip = await openStrip([card(CLAUDE, 60), card('codex', 20)]);
+    strip.render();
+    measured(strip);
+    assert.equal(widths().at(-1), 120);
+  });
+
+  test('drawing it again keeps that width', async () => {
+    const strip = await openStrip([card(CLAUDE, 60), card('codex', 20)]);
+    strip.render();
+    measured(strip);
+    const before = widths().length;
+    strip.render();
+    herdr.shared[STRIP] = herdr.shared[STRIP].toReversed();
+    strip.render();
+    assert.equal(widths().length, before);
+  });
+
+  test('counts the zoom out of the width', async () => {
+    herdr.zoom = 2;
+    const strip = await openStrip([card(CLAUDE, 60)]);
+    strip.render();
+    measured(strip);
+    assert.equal(widths().at(-1), 70);
+  });
+
+  test('is a button without cards, and clicking it shows the panel', async () => {
+    const strip = await openStrip([]);
+    const drawn = strip.render();
+    assert.equal(widths().at(-1), 40);
+    click(drawn, 'sandglass-strip');
+    assert.deepEqual(herdr.ran.at(-1), ['layout.toggle', { id: 'sandglass' }]);
+  });
+
+  test('"Sandglass settings" opens the page, once', async () => {
+    herdr.checking = false;
+    const open = await start();
+    open({ button: true });
+    open({ button: true });
+    for (const answer of herdr.waiting.splice(0)) answer('settings');
+    await setImmediate();
+    assert.equal(herdr.opened.length, 1);
+    assert.deepEqual(herdr.opened[0].props, { page: 'settings' });
+  });
+});

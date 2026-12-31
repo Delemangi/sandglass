@@ -143,7 +143,8 @@ chip, pace-marked remaining bars and reset countdowns.
   commands, opening usage pages), `state.js` (merging, staleness,
   ordering, run-out estimate), `strip.js` (the status-bar chips' cards,
   values, names and fit), `providers/` (one file per CLI; `index.js` runs them, `profiles.js` finds
-  Claude and Codex profile folders, `shared.js` holds what they share),
+  Claude and Codex profile folders, `copilot-logins.js` finds Copilot's
+  logins, `shared.js` holds what they share),
   `context.js` (machine access, 429 cooldowns), `parse.js` (pure response
   parsers), `format.js` (countdowns and stamps), `layout.js` (names the mod's
   block, or adds it to a layout without one), `opencode-usage.js` (Node
