@@ -66,6 +66,8 @@ import {
   CHIP_GAP,
   chipFor,
   fitChips,
+  STRIP_PADDING,
+  STRIP_TEXT,
   stripCards,
   stripMaxPx,
 } from './strip.js';
@@ -350,7 +352,7 @@ export default class AgentUsage extends View {
   // Sizes the strip's block to its chips (once per change).
   fit(width) {
     const px = Math.ceil(width);
-    if (Math.abs(px - (this.fitted ?? 0)) < 4) return;
+    if (Math.abs(px - (this.fitted ?? 0)) < 2) return;
     try {
       run('layout.resize', { id: BUTTON_ID, px });
       this.fitted = px;
@@ -710,19 +712,21 @@ export default class AgentUsage extends View {
       });
     }
     const { chips, width } = fitChips(all, stripMaxPx(windowPx()));
-    this.fit(chips.length > 0 ? width : 40);
+    // Until the chips are drawn and measured, their rough width will do.
+    if (chips.length === 0) this.fit(40);
+    else if (!this.isMeasured) this.fit(width);
+    this.isMeasured = chips.length > 0;
     const dropped = all.length - chips.length;
     return hFlex()
       .id('sandglass-strip')
       .size_full()
-      .px(10)
-      .gap(CHIP_GAP)
+      .px(STRIP_PADDING / 2)
       .items_center()
       .justify_end()
       .bg(t.chrome)
       .border_t(1)
       .border_color(t.border)
-      .text_size(11.8)
+      .text_size(STRIP_TEXT)
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
       .on_click(() => togglePanel())
@@ -731,7 +735,20 @@ export default class AgentUsage extends View {
           .tooltip('Show or hide Sandglass')
           .child(svg(BUTTON_ICON).size(13).text_color(t.muted)),
       )
-      .children(chips.map((c) => stripChip(c, t, now)))
+      .when(chips.length > 0, (el) =>
+        el.child(
+          hFlex()
+            .id('sandglass-chips')
+            .flex_none()
+            .gap(CHIP_GAP)
+            .items_center()
+            // In window px; the layout is in px before the zoom.
+            .on_size_change((size) =>
+              this.fit(size.width / zoomOf() + STRIP_PADDING),
+            )
+            .children(chips.map((c) => stripChip(c, t, now))),
+        ),
+      )
       .when(dropped > 0, (el) =>
         el.tooltip(`${dropped} healthier cards hidden for room`),
       );
