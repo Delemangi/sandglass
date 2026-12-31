@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
+import { DESKTOP_ID } from '../mods/sandglass/providers/claude.js';
 import { createCollectors } from '../mods/sandglass/providers/index.js';
 import { CLAUDE_URL, claudeLogin } from './claude-fixtures.js';
 import { fakeHost, json, RATE_LIMITED } from './fake-host.js';
@@ -36,7 +37,7 @@ const helperRuns = (host) =>
 
 const desktopCard = async (collectors) => {
   const cards = await collectors.collectClaude();
-  return cards.find((card) => card?.id === 'claude-desktop');
+  return cards.find((card) => card?.id === DESKTOP_ID);
 };
 
 const desktop = (host) => desktopCard(createCollectors(host));
@@ -91,7 +92,7 @@ describe('Claude desktop app', () => {
     const { providers } = await collectAll({ slow: false });
     assert.deepEqual(
       providers.filter((p) => p.program === 'claude').map((p) => p.id),
-      ['claude-desktop'],
+      [DESKTOP_ID],
     );
   });
 
@@ -210,7 +211,7 @@ test('an account shown from WSL gets no desktop card', async () => {
     'claude-desktop-usage.js': { status: 200, usage: claudeUsage },
     'find-wsl.js': { homes: [{ distro: 'Ubuntu', home }], installed: true },
   };
-  const read = async (accountUuid) => {
+  const read = async (accountUuid, hide = []) => {
     const host = fakeHost({
       commands: {
         node: (args) => {
@@ -232,18 +233,24 @@ test('an account shown from WSL gets no desktop card', async () => {
       },
       replies: { [CLAUDE_URL]: json(200, claudeUsage) },
     });
-    const { hidden, providers } = await createCollectors(host).collectAll({
+    const { hidden, providers } = await createCollectors({
+      ...host,
+      settings: () => ({ hide }),
+    }).collectAll({
       only: new Set(['claude']),
     });
     return { hidden, ids: providers.map((p) => p.id) };
   };
   // Hidden, so a desktop card from before WSL ran goes at once too.
   assert.deepEqual(await read('U1'), {
-    hidden: ['claude-desktop'],
+    hidden: [DESKTOP_ID],
     ids: ['claude-wsl-ubuntu'],
   });
   assert.deepEqual(await read('U2'), {
     hidden: [],
-    ids: ['claude-desktop', 'claude-wsl-ubuntu'],
+    ids: [DESKTOP_ID, 'claude-wsl-ubuntu'],
   });
+  // The WSL card hidden, the account still shows.
+  const { ids } = await read('U1', ['claude-wsl-ubuntu']);
+  assert.deepEqual(ids, [DESKTOP_ID]);
 });

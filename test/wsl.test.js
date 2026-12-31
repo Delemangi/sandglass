@@ -322,3 +322,15 @@ describe('WSL', () => {
     );
   });
 });
+
+test('isDuplicate knows a card without limits by its name and note', () => {
+  const card = {
+    account: 'me',
+    note: '2111 AI credits used',
+    program: 'copilot',
+    windows: [],
+  };
+  assert.ok(isDuplicate(card, [card]));
+  assert.ok(!isDuplicate(card, [{ ...card, account: 'you' }]));
+  assert.ok(!isDuplicate({ ...card, note: null }, [{ ...card, note: null }]));
+});

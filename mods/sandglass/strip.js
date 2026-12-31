@@ -4,6 +4,7 @@ import { backAt } from './format.js';
 import { DESKTOP_ID } from './providers/claude.js';
 import {
   isOldReading,
+  isSpent,
   liveWindows,
   lowestWindow,
   sortProviders,
@@ -154,7 +155,7 @@ const chipValue = (left) => {
 // What a chip draws: the limit its number comes from, or the card's alert;
 // null when there is neither (every limit has reset). `stale` when the card
 // is marked stale or its reading is old; `back` says when a card that can't be
-// used until then is back, in place of "0%".
+// used until then is back, in place of "0%"; `spent` when it can't be used now.
 export const chipFor = (card, show, now) => {
   const w = chipWindow(card, show, now);
   if (w) {
@@ -163,12 +164,20 @@ export const chipFor = (card, show, now) => {
       alert: null,
       back: until === null ? null : backAt(until, now),
       shown: w.label,
+      spent: isSpent(card, now),
       stale: isOldReading(card, now),
       value: chipValue(w.remaining),
     };
   }
   return card.alert
-    ? { alert: card.alert, back: null, shown: null, stale: false, value: null }
+    ? {
+        alert: card.alert,
+        back: null,
+        shown: null,
+        spent: false,
+        stale: false,
+        value: null,
+      }
     : null;
 };
 
@@ -202,9 +211,10 @@ const healthiest = (chips) => {
 // healthiest of each such provider.
 const goOnWith = (chips) =>
   Object.values(Object.groupBy(chips, (c) => String(c.program ?? c.id)))
-    .filter((group) => group.some((c) => c.value === 0))
-    .map((group) => healthiest(group))
-    .filter((c) => health(c) > 0);
+    .filter((group) => group.some((c) => c.spent))
+    .map((group) => group.filter((c) => !c.spent && health(c) > 0))
+    .filter((usable) => usable.length > 0)
+    .map((usable) => healthiest(usable));
 
 // The widest the strip makes its block in a window this wide, in px.
 const STRIP_MIN_MAX_PX = 560;

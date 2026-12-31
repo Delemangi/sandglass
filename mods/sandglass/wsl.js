@@ -156,11 +156,17 @@ export const showsAccount = (cards, accountUuid) =>
 // names the same person (or either names none). A login whose token was
 // already used is not even asked (ctx.claim); this catches the rest, such
 // as OpenCode Go's.
+// A card without limits (Copilot's "2111 AI credits used") needs the same name
+// and note.
+const saysTheSame = (a, b) =>
+  Boolean(a.note) && a.note === b.note && person(a) && person(a) === person(b);
+
 export const isDuplicate = (wslOne, windowsCards) =>
-  (wslOne.windows ?? []).length > 0 &&
   windowsCards.some(
     (card) =>
       card.program === wslOne.program &&
       readings(card) === readings(wslOne) &&
-      (!person(card) || !person(wslOne) || person(card) === person(wslOne)),
+      ((wslOne.windows ?? []).length > 0
+        ? !person(card) || !person(wslOne) || person(card) === person(wslOne)
+        : saysTheSame(card, wslOne)),
   );

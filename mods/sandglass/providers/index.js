@@ -202,12 +202,14 @@ export const createCollectors = (host) => {
           seen,
           windowsCards: hostCards,
         });
+        const shownWsl = wslCards.filter((p) => !isCardHidden(p, hide));
         const isTwice = (p) =>
-          p.id === claude.DESKTOP_ID && showsAccount(wslCards, p.accountKey);
+          p.id === claude.DESKTOP_ID && showsAccount(shownWsl, p.accountKey);
         if (hostCards.some((p) => isTwice(p))) twice.push(claude.DESKTOP_ID);
-        const cards = [...hostCards, ...wslCards].filter(
-          (p) => !isCardHidden(p, hide) && !isTwice(p),
-        );
+        const cards = [
+          ...hostCards.filter((p) => !isCardHidden(p, hide) && !isTwice(p)),
+          ...shownWsl,
+        ];
         onResult?.(entry.provider.program, cards);
         return cards;
       });

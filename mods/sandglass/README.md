@@ -91,7 +91,7 @@ the strip shows or hides the panel; the strip stays when the panel is
 hidden. It sizes itself to its chips (at most 40% of the window, or 560 px in
 a narrower one), dropping the healthiest when there is no room. When one
 account of a provider is used up, its healthiest other one stays as long as
-another provider's chip can go instead.
+another provider's usable chip can go instead.
 
 **Add to layout** places it too, and "Add Sandglass status bar" in the
 palette adds it while the panel (or its dialog) is shown; on Herdr's own
