@@ -205,9 +205,15 @@ const createCards = ({ coolingUntil, now }) => {
     windows: [],
   });
 
+  // Nothing the person can do about it, so no "!" on the status bar (strip.js).
+  const waiting = (provider, message) => ({
+    ...unavailable(provider, message),
+    waiting: true,
+  });
+
   const rateLimited = (provider) => {
     const until = coolingUntil(provider.id);
-    return unavailable(
+    return waiting(
       provider,
       until
         ? `Rate limited; next try at ${backAt(until, now())}`
@@ -228,7 +234,7 @@ const createCards = ({ coolingUntil, now }) => {
     planless: true,
   });
 
-  return { noPlan, rateLimited, report, unavailable, unclear };
+  return { noPlan, rateLimited, report, unavailable, unclear, waiting };
 };
 
 // `ctx` for one refresh. `seen` holds the SHA-256 of each token used in it, in
@@ -257,10 +263,8 @@ export const createContext = (host) => {
   const now = () => host.now();
   const { cool, coolingUntil, keepsRefusing, shortenCooldowns } =
     createCooldowns({ host, now });
-  const { noPlan, rateLimited, report, unavailable, unclear } = createCards({
-    coolingUntil,
-    now,
-  });
+  const { noPlan, rateLimited, report, unavailable, unclear, waiting } =
+    createCards({ coolingUntil, now });
   const isWindows = () => host.platform() === 'windows';
   const inHome = (...parts) =>
     joinPath(trimSlashes(String(host.home()).replaceAll('\\', '/')), ...parts);
@@ -430,6 +434,7 @@ export const createContext = (host) => {
     unavailable,
 
     unclear,
+    waiting,
 
     worked: (id, source) => sources.set(id, source),
   };

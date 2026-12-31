@@ -289,3 +289,15 @@ test('stripCards names a WSL card WSL, and two of them by their folders', () => 
     ['work', 'claude'],
   );
 });
+
+test('a card that can only be waited for has no chip', () => {
+  const wrong = { message: 'Rate limited', status: 'unavailable', windows: [] };
+  const cards = stripCards([
+    provider('a', wrong),
+    provider('b', { ...wrong, waiting: true }),
+  ]);
+  assert.deepEqual(
+    cards.map((c) => c.id),
+    ['a'],
+  );
+});

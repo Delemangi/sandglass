@@ -188,7 +188,7 @@ const headerLabel = (count, now) => {
 const footer = (t, now, narrow) => {
   const stale = isStale(reader.at, now);
   const muted = reader.loading || visibleCards().length === 0;
-  const warn = stale || staleCount(visibleCards()) > 0;
+  const warn = stale || staleCount(visibleCards(), now) > 0;
   let color = t.ansi2;
   if (muted) color = t.dim;
   else if (warn) color = t.ansi3;
@@ -371,7 +371,7 @@ export default class AgentUsage extends View {
 
   header(t, now, blockId) {
     const stale = isStale(reader.at, now);
-    const count = staleCount(visibleCards());
+    const count = staleCount(visibleCards(), now);
     const hide = this.hideButton(t, blockId);
     return hFlex()
       .h(42)
@@ -666,14 +666,12 @@ export default class AgentUsage extends View {
     const asked = renewals.take(this, { docked });
     for (const entry of asked) {
       cx.spawn(async (later) => {
-        let renewed = false;
         try {
-          renewed = await collectors.renewClaude(entry.renew);
+          await collectors.renewClaude(entry.renew);
         } catch {
-          // Reported as not renewed.
+          // The reading tells that the login wasn't renewed.
         }
-        renewals.finish(entry, renewed);
-        if (!renewed) return;
+        renewals.finish(entry);
         // A read already under way may have used the old login.
         while (reader.loading) await later.sleep(250);
         this.refresh(later, { manual: true });

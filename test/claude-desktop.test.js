@@ -155,8 +155,9 @@ describe('Claude desktop app', () => {
     const collectors = createCollectors(host);
     const messages = [];
     for (const minutes of [5, 10, 20]) {
-      const { message } = await desktopCard(collectors);
+      const { message, waiting } = await desktopCard(collectors);
       messages.push(message);
+      assert.ok(waiting);
       host.advance(minutes * 60_000);
     }
     assert.match(messages[1], RATE_LIMITED);

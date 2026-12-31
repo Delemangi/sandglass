@@ -47,7 +47,7 @@ describe('Renewals', () => {
     assert.equal(state(), 'failed');
     // Clicked again, a late end of the first one changes nothing.
     renewals.request(expired);
-    renewals.finish(entry, true);
+    renewals.finish(entry);
     assert.equal(state(), 'queued');
   });
 
@@ -56,7 +56,7 @@ describe('Renewals', () => {
     renewals.request(expired);
     const [entry] = renewals.take({}, DOCKED);
     clock.now += 1_000;
-    renewals.finish(entry, true);
+    renewals.finish(entry);
     renewals.settle([expired], clock.now - 500);
     assert.equal(state(), 'reading');
     renewals.settle([{ id: 'claude', status: 'ok' }], clock.now);
@@ -67,7 +67,7 @@ describe('Renewals', () => {
     const { clock, renewals, state } = setUp();
     renewals.request(expired);
     const [entry] = renewals.take({}, DOCKED);
-    renewals.finish(entry, true);
+    renewals.finish(entry);
     renewals.settle([expired], clock.now);
     assert.equal(state(), 'failed');
   });

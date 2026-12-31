@@ -81,11 +81,12 @@ const labelsFor = (providers) => {
 
 const hasReadings = (p) => (p.windows ?? []).length > 0;
 
-// A card that only says what is wrong (an expired login): its message.
-const alertOf = (p) =>
-  !hasReadings(p) && p.status === 'unavailable' && !p.stale && p.message
-    ? String(p.message)
-    : null;
+// A card that only says what is wrong (an expired login): its message. None
+// when there is nothing to do but wait (a rate limit).
+const alertOf = (p) => {
+  const isAlert = p.status === 'unavailable' && !p.stale && !p.waiting;
+  return isAlert && !hasReadings(p) && p.message ? String(p.message) : null;
+};
 
 // What the panel shares with the status-bar strip: each card that has a
 // reading or says what is wrong, in panel order, with only what the strip

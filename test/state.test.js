@@ -263,7 +263,17 @@ test('isStale after ten minutes without a reading', () => {
 });
 
 test('staleCount counts stale providers', () => {
-  assert.equal(staleCount([provider('a', { stale: true }), provider('b')]), 1);
+  assert.equal(
+    staleCount([provider('a', { stale: true }), provider('b')], NOW),
+    1,
+  );
+  // A used-up card's old 0% still holds, until its limit resets.
+  const spent = provider('c', {
+    stale: true,
+    windows: [{ id: 'w', remaining: 0, resetsAt: NOW + 60_000 }],
+  });
+  assert.equal(staleCount([spent], NOW), 0);
+  assert.equal(staleCount([spent], NOW + 120_000), 1);
 });
 
 test('levelOf thresholds', () => {
