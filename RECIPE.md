@@ -23,7 +23,7 @@ chip, pace-marked remaining bars and reset countdowns.
   its reset at its pace (`runsOutIn`); hover names the limit the number comes
   from (`chipWindow`) and lists every limit and reset. A card that only says
   what is wrong (an expired login) shows an amber "!" with its message on
-  hover, and a reading over 20 minutes old is dimmed (`chipFor`). It reads
+  hover (one that can only be waited for, a rate limit, gets no chip), and a reading over 20 minutes old is dimmed (`chipFor`). It reads
   the cards the panel publishes with `setShared('sandglass.strip')` and polls nothing itself. It resizes its
   block to fit (`layout.resize`, at most 560 px), dropping the healthiest
   chips first. Clicking toggles the panel, or opens the dialog when the layout
@@ -128,7 +128,8 @@ chip, pace-marked remaining bars and reset countdowns.
   marked stale, for up to 30 minutes, also when a refresh reads nothing at
   all. One that says why it has none keeps each limit until it resets. An expired Claude login shows its Refresh link from the start, beside
   those last values.
-- `stale` appears on the account row; the header counts stale providers.
+- `stale` appears on the account row; the header counts stale
+  providers, without the used-up ones, whose 0% holds until the reset.
 - Hovering a bar/percentage gives the full label, absolute reset, and pace; the
   footer explains that values come from local logins.
 
@@ -271,4 +272,4 @@ chip, pace-marked remaining bars and reset countdowns.
   and one bar per limit with a countdown.
 - Below 260 px the cards collapse to one row each.
 - With the network off, the refresh button keeps every card, marked stale, and
-  the header counts them.
+  the header counts them (used-up ones aside).

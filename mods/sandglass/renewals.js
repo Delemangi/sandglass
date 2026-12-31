@@ -13,7 +13,7 @@ export class Renewals {
   constructor({ now }) {
     this.now = now;
     // By card id: { beatAt, id, owner, renew, renewedAt, state }, `state`
-    // being 'queued', 'running', 'reading' (renewed, usage being read again)
+    // being 'queued', 'running', 'reading' (Claude Code ran, usage being read again)
     // or 'failed'.
     this.entries = new Map();
     // When a docked panel last said it is open.
@@ -34,11 +34,13 @@ export class Renewals {
     }
   }
 
-  // `entry`, from `take`, ended.
-  finish(entry, renewed) {
+  // `entry`, from `take`, ended. Claude Code also fails after renewing a login
+  // (an account with no usage left refuses the request), so whether it did is
+  // up to the next reading.
+  finish(entry) {
     if (this.entries.get(entry.id) !== entry) return;
     entry.renewedAt = this.now();
-    this.set(entry, renewed ? 'reading' : 'failed');
+    this.set(entry, 'reading');
   }
 
   // Asks for a renewal of the card's login; nothing while one is under way.

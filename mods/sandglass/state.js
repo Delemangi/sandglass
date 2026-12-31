@@ -134,9 +134,6 @@ export const isOldReading = (card, now) =>
   Boolean(card.stale) ||
   (Boolean(card.updatedAt) && now - card.updatedAt > OLD_AFTER_MS);
 
-export const staleCount = (providers) =>
-  providers.filter((p) => p.stale).length;
-
 export const levelOf = (left) => {
   if (left <= 20) return 'low';
   if (left <= 45) return 'mid';
@@ -181,6 +178,11 @@ export const isSpent = (card, now) => {
     [...lanes].every((lane) => live.some((w) => w.lane === lane && isEmpty(w)))
   );
 };
+
+// The stale cards whose numbers may have changed since: a used-up card stays
+// used up until its limit resets.
+export const staleCount = (providers, now) =>
+  providers.filter((p) => p.stale && !isSpent(p, now)).length;
 
 const lastReset = (windows) =>
   Math.max(...windows.map((w) => w.resetsAt ?? Infinity));

@@ -357,7 +357,7 @@ const desktopAccount = async (ctx, accountUuid) => {
 
 const desktopLimited = (ctx, card) =>
   ctx.keepsRefusing(card.id)
-    ? ctx.unavailable(card, NOT_SHARED)
+    ? ctx.waiting(card, NOT_SHARED)
     : ctx.rateLimited(card);
 
 export const usesDesktopAccount = (documents, accountUuid) =>

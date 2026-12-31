@@ -83,7 +83,8 @@ several cards, each chip adds a short name ("Red", "Pro", "Desktop") from its
 account row or plan, and an amber dot marks a card with a limit that runs out
 early. A used-up card shows when it is back ("22:40", "Fri 09:00") instead
 of "0%". A card that only says what is wrong, such as an expired login, shows
-an amber "!" instead of a number, and a chip whose reading is over 20 minutes
+an amber "!" instead of a number (one you can only wait for, such as a rate
+limit, has no chip), and a chip whose reading is over 20 minutes
 old is dimmed. Hovering a chip shows the account, which limit its number
 comes from, and every limit with its reset (or the card's message). Clicking
 the strip shows or hides the panel; the strip stays when the panel is
