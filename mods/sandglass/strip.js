@@ -88,15 +88,16 @@ const alertOf = (p) => {
   return isAlert && !hasReadings(p) && p.message ? String(p.message) : null;
 };
 
+const isShown = (p) => hasReadings(p) || alertOf(p) !== null;
+
 // What the panel shares with the status-bar strip: each card that has a
 // reading or says what is wrong, in panel order, with only what the strip
 // draws. `spentAt` is sortProviders'.
 export const stripCards = (providers, order = [], spentAt = null) => {
-  const shown = sortProviders(providers, order, spentAt).filter(
-    (p) => hasReadings(p) || alertOf(p) !== null,
-  );
-  const labelOf = labelsFor(shown);
-  return shown.map((p) => ({
+  const sorted = sortProviders(providers, order, spentAt);
+  // A waiting card counts here: the other chip still says whose it is.
+  const labelOf = labelsFor(sorted.filter((p) => isShown(p) || p.waiting));
+  return sorted.filter(isShown).map((p) => ({
     account: p.account ?? null,
     alert: alertOf(p),
     icon: p.icon ?? null,

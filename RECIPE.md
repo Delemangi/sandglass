@@ -272,4 +272,4 @@ chip, pace-marked remaining bars and reset countdowns.
   and one bar per limit with a countdown.
 - Below 260 px the cards collapse to one row each.
 - With the network off, the refresh button keeps every card, marked stale, and
-  the header counts them.
+  the header counts them (used-up ones aside).
