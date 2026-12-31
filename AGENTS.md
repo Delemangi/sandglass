@@ -50,7 +50,10 @@ npm run validate                # syntax check, ESLint, Prettier on Markdown, te
 herdr-app check mods/sandglass  # loads the mod in Herdr
 ```
 
-`herdr-app check` does not render the view, so verify UI changes in Herdr.
+`test/screen.test.js` draws the real view with a stand-in for Herdr
+(`test/screen/`) and clicks through it: add a test there for a bug in what the
+panel or the strip shows or does. Neither it nor `herdr-app check` renders the
+view, so also verify UI changes in Herdr.
 
 ## Adding a provider
 

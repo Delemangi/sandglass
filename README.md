@@ -71,7 +71,8 @@ npm test          # the tests only
 ```
 
 - `mods/sandglass/`: the mod, as installed. No runtime dependencies.
-- `test/`: Node tests for the parsers, state and collectors.
+- `test/`: Node tests for the parsers, state and collectors, and for the panel
+  and strip as drawn, with a stand-in for Herdr (`screen/`).
 - `scripts/`: the syntax check (`check.js`), the installer (`install.js`)
   and its `keys.json` merge (`keys.js`).
 - `RECIPE.md`: the brief Herdr's agent builds the mod from.
