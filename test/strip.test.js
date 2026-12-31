@@ -331,6 +331,20 @@ test('fitChips keeps an account to go on with where another is used up', () => {
   assert.deepEqual(fitted(10), ['claude-2']);
 });
 
+test('chipWidth is close to what Herdr draws', () => {
+  // Measured on Windows, without the icon and its gap.
+  const drawn = [
+    ['Fri 23:00', 51],
+    [91, 21],
+    [28, 24],
+    [99.5, 30],
+  ];
+  for (const [value, px] of drawn) {
+    const width = chipWidth(value) - 17;
+    assert.ok(Math.abs(width - px) <= 5, `${value}: ${width}, drawn ${px}`);
+  }
+});
+
 test('stripMaxPx grows with the window', () => {
   assert.equal(stripMaxPx(0), 560);
   assert.equal(stripMaxPx(1_280), 560);

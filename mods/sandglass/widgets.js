@@ -4,6 +4,7 @@ import { div, image, svg } from 'gpui-kit';
 
 import { ago, backAt, percent, resetIn } from './format.js';
 import { levelOf, liveWindows, runsOutIn, unusedAtReset } from './state.js';
+import { LABEL_TEXT } from './strip.js';
 
 export const levelColor = (left, t) => {
   const level = levelOf(left);
@@ -111,7 +112,7 @@ export const stripChip = (chip, t, now) => {
     .tooltip(chipTip(chip, now))
     .child(providerIcon(entry, 13, t))
     .when(Boolean(label), (el) =>
-      el.child(div().text_size(10.5).text_color(t.muted).child(label)),
+      el.child(div().text_size(LABEL_TEXT).text_color(t.muted).child(label)),
     )
     .child(
       div()

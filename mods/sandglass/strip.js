@@ -1,4 +1,4 @@
-import { backAt } from './format.js';
+import { backAt, percent } from './format.js';
 // The status-bar strip: which cards it shows, the number and short name on
 // each chip, and how many chips fit.
 import { DESKTOP_ID } from './providers/claude.js';
@@ -181,14 +181,30 @@ export const chipFor = (card, show, now) => {
     : null;
 };
 
-// Rough width of a chip in px: icon, gap, label, "NN%", a run-out dot.
+// Rough width of a text in px, per px of its size. The strip measures its chips
+// once drawn (main.js); this is for choosing which ones to draw.
+const NARROW = /[\s:.,'!Iijlrtf1]/u;
+const WIDE = /[%mw@]/iu;
+const letterWidth = (letter) => {
+  if (NARROW.test(letter)) return 0.36;
+  return WIDE.test(letter) ? 0.88 : 0.6;
+};
+const textWidth = (text, size) => {
+  let sum = 0;
+  for (const letter of String(text)) sum += letterWidth(letter);
+  return sum * size;
+};
+
+// Rough width of a chip in px: icon, gap, label, "NN%" (or when it is back), a
+// run-out dot. `value` is a percentage, or a text as it is drawn.
+export const STRIP_TEXT = 11.8;
+export const LABEL_TEXT = 10.5;
 export const chipWidth = (value, label = null, warn = false) =>
   13 +
   4 +
-  (label ? String(label).length * 6 + 4 : 0) +
-  String(value).length * 7 +
-  9 +
-  (warn ? 8 : 0);
+  (label ? textWidth(label, LABEL_TEXT) + 4 : 0) +
+  textWidth(typeof value === 'number' ? percent(value) : value, STRIP_TEXT) +
+  (warn ? 9 : 0);
 export const CHIP_GAP = 12;
 export const STRIP_PADDING = 20;
 
