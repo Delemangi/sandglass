@@ -202,7 +202,9 @@ label, the team's name, the email for a personal plan, or the folder. Several
 seats on one team add the person's display name ("Acme · Ana"), or the folder
 when there is none. A premium Team seat shows "Team Premium" in the badge. A
 profile whose login expired more than a week ago, with nothing cached, is
-treated as unused and hidden.
+treated as unused and hidden. One that Claude Code itself emptied, as it could no
+longer renew it, says to sign in until a week after the date that login was to
+end (the default profile's for as long as Claude has no other card).
 
 The Claude desktop app (Windows and macOS) adds one more card, "… · Desktop
 app", when it is signed in to an account no Claude Code profile, on Windows or in

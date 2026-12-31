@@ -40,6 +40,18 @@ const settle = async (job) => {
   }
 };
 
+// A collector's cards, if any.
+const settleCards = async (job) => [await settle(job)].flat().filter(Boolean);
+
+// Whether a card of one provider, from Windows or WSL, is shown: not one the
+// settings hide, nor one meant only for a provider without any other card (of
+// several such, the first is).
+const shownAmong = (cards, hide) => {
+  const others = cards.filter((card) => !card.lastResort);
+  const kept = new Set(others.length > 0 ? others : cards.slice(0, 1));
+  return (card) => kept.has(card) && !isCardHidden(card, hide);
+};
+
 // The provider's usage page by card id ("claude-2" is a Claude profile), so
 // cached cards link too.
 export const usageUrlOf = (id) =>
@@ -112,11 +124,11 @@ export const createCollectors = (host) => {
   const collectWsl = async ({ collect }, { places, seen, windowsCards }) => {
     const lists = await Promise.all(
       places.map(async (place) => {
-        const cards = [
-          await settle(() => collect(forRefresh(wslContext(place), seen))),
-        ].flat();
+        const cards = await settleCards(() =>
+          collect(forRefresh(wslContext(place), seen)),
+        );
         return cards
-          .filter((card) => card && !isDuplicate(card, windowsCards))
+          .filter((card) => !isDuplicate(card, windowsCards))
           .map((card) => wslCard(card, place));
       }),
     );
@@ -197,22 +209,19 @@ export const createCollectors = (host) => {
       // other came goes at once.
       const twice = [];
       const jobs = asked.map(async (entry) => {
-        const hostCards = [await settle(() => collectOnHost(entry))]
-          .flat()
-          .filter(Boolean);
+        const hostCards = await settleCards(() => collectOnHost(entry));
         const wslCards = await collectWsl(entry, {
           places,
           seen,
           windowsCards: hostCards,
         });
-        const shownWsl = wslCards.filter((p) => !isCardHidden(p, hide));
+        const isShown = shownAmong([...hostCards, ...wslCards], hide);
+        const shownWsl = wslCards.filter((p) => isShown(p));
         const isTwice = (p) =>
           p.id === claude.DESKTOP_ID && showsAccount(shownWsl, p.accountKey);
         if (hostCards.some((p) => isTwice(p))) twice.push(claude.DESKTOP_ID);
-        const cards = [
-          ...hostCards.filter((p) => !isCardHidden(p, hide) && !isTwice(p)),
-          ...shownWsl,
-        ];
+        const cards = hostCards.filter((p) => isShown(p) && !isTwice(p));
+        cards.push(...shownWsl);
         onResult?.(entry.provider.program, cards);
         return cards;
       });

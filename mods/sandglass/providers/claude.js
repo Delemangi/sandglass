@@ -63,8 +63,12 @@ export const keychainService = (profile) =>
 // /usage command uses. Never refresh or rewrite the rotating credentials.
 const fileOauth = async (ctx, profile) => {
   const file = await ctx.readJson(`${profile.dir}/.credentials.json`);
-  return file?.claudeAiOauth?.accessToken ? file.claudeAiOauth : null;
+  return file?.claudeAiOauth ?? null;
 };
+
+const usable = (oauth) => (oauth?.accessToken ? oauth : null);
+// Claude Code empties a login it can't renew any more, but keeps the rest.
+const isEmptied = (oauth) => oauth?.accessToken === '';
 
 // `{ oauth, unread }`: `unread` when Keychain didn't say whether there is a
 // login (locked, refused or too slow).
@@ -77,7 +81,7 @@ const keychainOauth = async (ctx, profile) => {
   const oauth =
     result?.code === 0 ? parseJsonReply(result.stdout)?.claudeAiOauth : null;
   return {
-    oauth: oauth?.accessToken ? oauth : null,
+    oauth: oauth ?? null,
     unread: result?.code !== 0 && result?.code !== KEYCHAIN_NO_ITEM,
   };
 };
@@ -85,14 +89,22 @@ const keychainOauth = async (ctx, profile) => {
 const lastsUntil = (oauth) => epochMs(oauth.expiresAt) ?? 0;
 
 // On macOS a login file can outlive the login's move to Keychain (or the
-// other way round), so the one that lasts longer is used.
+// other way round), so the one that lasts longer is used. `emptied`: the login
+// Claude Code emptied, when there is no other.
 const claudeOauth = async (ctx, profile) => {
   const file = await fileOauth(ctx, profile);
-  if (ctx.platform() !== 'macos') return { oauth: file, unread: false };
-  const { oauth: stored, unread } = await keychainOauth(ctx, profile);
-  if (!file || !stored) return { oauth: file ?? stored, unread };
-  const oauth = lastsUntil(file) > lastsUntil(stored) ? file : stored;
-  return { oauth, unread };
+  const { oauth: stored, unread } =
+    ctx.platform() === 'macos'
+      ? await keychainOauth(ctx, profile)
+      : { oauth: null, unread: false };
+  // An old file is no login while the Keychain has the one in use, emptied.
+  const isLeftover = isEmptied(stored) && file && lastsUntil(file) <= ctx.now();
+  const both = isLeftover ? [stored] : [stored, file];
+  const [oauth = null] = both
+    .filter((one) => usable(one))
+    .toSorted((a, b) => lastsUntil(b) - lastsUntil(a));
+  const emptied = oauth || unread ? null : both.find((one) => isEmptied(one));
+  return { emptied: emptied ?? null, oauth, unread };
 };
 
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
@@ -237,6 +249,34 @@ const accountKeyOf = (document) => {
   return accountUuid ? `${accountUuid}/${organizationUuid}` : null;
 };
 
+const profileCard = (profile, { account, document }) => ({
+  ...provider,
+  account,
+  accountKey: accountKeyOf(document),
+  // Another login folder, for ctrl-click to start Claude Code with it.
+  configDir: profile.isDefault ? null : profile.dir,
+  id: profile.id,
+  // The folder's name, matched against the focused terminal's
+  // `sandglass.profile` label (focus.js).
+  profile: baseName(profile.dir),
+});
+
+// Cards for the logins Claude Code emptied, which only signing in brings back.
+// One that ended over a week ago is taken for unused, as an expired one is,
+// but the default one is shown when Claude has no card at all (`lastResort`,
+// see shownAmong in index.js).
+const emptiedCards = (ctx, entries) =>
+  entries
+    .filter(({ login }) => login.emptied)
+    .flatMap((entry) => {
+      const { login, profile } = entry;
+      const endedAt = epochMs(login.emptied.refreshTokenExpiresAt) ?? ctx.now();
+      const lastResort = ctx.now() - endedAt > UNUSED_AFTER_MS;
+      if (lastResort && !profile.isDefault) return [];
+      const card = { ...profileCard(profile, entry), lastResort };
+      return [ctx.unavailable(card, SIGN_IN)];
+    });
+
 // The card of a login that isn't asked now, as it is hidden or was asked too
 // often; null for one to ask. An expired one isn't asked anyway, and may be
 // unused.
@@ -253,17 +293,7 @@ const collectProfile = async (ctx, profile, { account, document, login }) => {
   const { oauth } = login;
   // A login already read elsewhere this refresh (a copy in WSL) is asked once.
   if (oauth?.accessToken && !ctx.claim(oauth.accessToken)) return null;
-  const card = {
-    ...provider,
-    account,
-    accountKey: accountKeyOf(document),
-    // Another login folder, for ctrl-click to start Claude Code with it.
-    configDir: profile.isDefault ? null : profile.dir,
-    id: profile.id,
-    // The folder's name, matched against the focused terminal's
-    // `sandglass.profile` label (focus.js).
-    profile: baseName(profile.dir),
-  };
+  const card = profileCard(profile, { account, document });
   const unasked = notAsked(ctx, card, oauth);
   if (unasked) return unasked;
   if (!oauth?.accessToken) {
@@ -438,14 +468,14 @@ export const collect = async (ctx) => {
   const logins = await Promise.all(
     profiles.map((profile) => claudeOauth(ctx, profile)),
   );
+  const entries = profiles.map((profile, i) => ({
+    account: accounts[i],
+    document: documents[i],
+    login: logins[i],
+    profile,
+  }));
   const cards = await Promise.all(
-    profiles.map((profile, i) =>
-      collectProfile(ctx, profile, {
-        account: accounts[i],
-        document: documents[i],
-        login: logins[i],
-      }),
-    ),
+    entries.map((entry) => collectProfile(ctx, entry.profile, entry)),
   );
   // A signed-out profile's file can still name the account; one whose login
   // couldn't be read this time still counts.
@@ -453,5 +483,7 @@ export const collect = async (ctx) => {
     ctx,
     documents.filter((_, i) => cards[i] || logins[i].unread),
   );
-  return desktop ? [...cards, desktop] : cards;
+  const shown = desktop ? [...cards, desktop] : cards;
+  const cardless = entries.filter((_, i) => cards.at(i) === null);
+  return [...shown, ...emptiedCards(ctx, cardless)];
 };
