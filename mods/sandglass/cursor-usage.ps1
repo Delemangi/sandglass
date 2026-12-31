@@ -44,7 +44,8 @@ try {
     try { [Console]::InputEncoding = $noBom } catch { }
     $method = if ($Ask -eq "plan") { "GetPlanInfo" } else { "GetCurrentPeriodUsage" }
     $headers ="header = `"Authorization: Bearer $token`"`nheader = `"Content-Type: application/json`"`nheader = `"Accept: application/json`"`n"
-    $response = $headers | & $curl.Source -sS --max-time 20 --config - `
+    # Without -S: Windows PowerShell stops at anything curl writes to stderr.
+    $response = $headers | & $curl.Source -s --max-time 20 --config - `
         -A "herdr-sandglass" --data-binary "{}" -w "`n%{http_code}" `
         "https://api2.cursor.sh/aiserver.v1.DashboardService/$method" 2>$null
     $lines = @($response)

@@ -208,16 +208,19 @@ test('launchCommand runs a WSL card inside its distribution', () => {
     profile: '.codex-2',
     program: 'codex',
     wsl: 'Ubuntu',
+    wslUser: 'me',
   };
   const { argv } = launchCommand(codex, {
     agents,
     cwd: 'E:/work',
     platform: 'windows',
   });
-  assert.deepEqual(argv.slice(0, 5), [
+  assert.deepEqual(argv.slice(0, 7), [
     'wsl.exe',
     '-d',
     'Ubuntu',
+    '-u',
+    'me',
     '--cd',
     '/mnt/e/work',
   ]);

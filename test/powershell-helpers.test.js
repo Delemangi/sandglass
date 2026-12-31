@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
@@ -54,6 +54,41 @@ describe(
           });
           assert.deepEqual(reply, { error: 'no Cursor login' });
         }
+      } finally {
+        rmSync(dir, { force: true, recursive: true });
+      }
+    });
+
+    test('cursor-usage.ps1 tells a failed connection from an answer', () => {
+      const dir = mkdtempSync(path.join(os.tmpdir(), 'cursor-usage-'));
+      try {
+        // A made-up login; the proxy is a closed port, so nothing is sent.
+        const seal = [
+          'Add-Type -AssemblyName System.Security',
+          `$b = [Text.Encoding]::UTF8.GetBytes('{"accessToken":"made-up"}')`,
+          `[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect($b, $null, 'CurrentUser'))`,
+        ].join('; ');
+        const sealed = spawnSync(
+          // eslint-disable-next-line sonarjs/no-os-command-from-path -- Found as Herdr finds it.
+          'powershell',
+          ['-NoProfile', '-Command', seal],
+          { encoding: 'utf8', timeout: 60_000 },
+        ).stdout.trim();
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- In this test's own folder.
+        mkdirSync(path.join(dir, 'Cursor'));
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- In this test's own folder.
+        writeFileSync(
+          path.join(dir, 'Cursor', 'auth.dpapi'),
+          JSON.stringify({ dpapi: sealed }),
+        );
+        const env = { APPDATA: dir, HTTPS_PROXY: 'http://127.0.0.1:9' };
+        assert.deepEqual(
+          replyOf('cursor-usage.ps1', { args: ['usage'], env }),
+          {
+            status: 0,
+            usage: null,
+          },
+        );
       } finally {
         rmSync(dir, { force: true, recursive: true });
       }

@@ -106,7 +106,8 @@ try {
     $bodyFile = Join-Path $env:TEMP ("herdr-agy-tier-" + [guid]::NewGuid() + ".json")
     try {
         Set-Content -Path $bodyFile -Value $body -Encoding ASCII -NoNewline
-        $response = $headers | & $curl.Source -sS --max-time 20 --config - `
+        # Without -S: Windows PowerShell stops at anything curl writes to stderr.
+        $response = $headers | & $curl.Source -s --max-time 20 --config - `
             -A "antigravity/cli/$CliVersion" --data-binary "@$bodyFile" `
             "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist" 2>$null
     }

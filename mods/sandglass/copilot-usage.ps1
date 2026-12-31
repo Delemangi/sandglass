@@ -107,7 +107,8 @@ try {
 
         $token = $saved.Token
         $headers = "header = `"Authorization: Bearer $token`"`nheader = `"Accept: application/json`"`nheader = `"X-GitHub-Api-Version: 2025-05-01`"`n"
-        $response = $headers | & $curl.Source -sS --max-time 20 --config - `
+        # Without -S: Windows PowerShell stops at anything curl writes to stderr.
+        $response = $headers | & $curl.Source -s --max-time 20 --config - `
             -A "herdr-sandglass" -w "`n%{http_code}" `
             "https://api.github.com/copilot_internal/user" 2>$null
         $lines = @($response)
@@ -115,7 +116,8 @@ try {
         $usage = $null
         if ($lines.Count -gt 0) { $status = [int]$lines[-1] }
         if ($status -ge 200 -and $status -lt 300 -and $lines.Count -gt 1) {
-            $usage = ($lines[0..($lines.Count - 2)] -join "`n") | ConvertFrom-Json
+            # Not JSON (a proxy's page, say): the other accounts still count.
+            try { $usage = ($lines[0..($lines.Count - 2)] -join "`n") | ConvertFrom-Json } catch { }
         }
         $accounts += [ordered]@{ login = $login; savedAt = $savedAt; status = $status; usage = $usage }
     }

@@ -257,8 +257,9 @@ chip, pace-marked remaining bars and reset countdowns.
   authoritative and older versions may lack `window`, `fetch` or
   `checking`. Herdr's own layouts have had no `workspace-status` block
   since 0.1.19, so the strip is only added to layouts that keep one.
-- Only this computer's default provider config directories are read; remote
-  spaces and custom profile dirs are not enumerated.
+- Only this computer's logins are read, not those of remote spaces. Claude's and
+  Codex's other profile folders are found in the home folder (`~/.claude-*`,
+  `~/.codex-*`) or named in the props; one elsewhere is not found by itself.
 - At 300 px the label column is 56 px and long labels truncate; use the short
   labels and tooltips.
 

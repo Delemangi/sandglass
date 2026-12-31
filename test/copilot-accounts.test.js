@@ -32,6 +32,9 @@ const ids = async (host) => {
   return cards.map((card) => `${card.account}: ${card.id}`);
 };
 
+const saying = (cards) =>
+  [cards].flat().map((card) => `${card.id}: ${card.message}`);
+
 describe('Copilot accounts', () => {
   const files = {
     [APPS]: { 'github.com:a': login('alice'), 'github.com:b': login('bob') },
@@ -64,10 +67,96 @@ describe('Copilot accounts', () => {
     await collectCopilot();
     status.bob = 429;
     for (let i = 0; i < 2; i++) {
-      const card = await collectCopilot();
+      const [card] = [await collectCopilot()].flat();
       assert.equal(card.id, 'copilot-bob');
       assert.match(card.message, RATE_LIMITED);
     }
+  });
+
+  const named = {
+    [APPS]: {
+      'github.com:a': { ...login('alice'), user: 'alice' },
+      'github.com:b': { ...login('bob'), user: 'bob' },
+    },
+  };
+  const SIGN_IN = 'copilot-bob: Sign in to GitHub Copilot';
+
+  test('a refused account says to sign in beside one that works', async () => {
+    const status = { bob: 401 };
+    const host = github({ files: named, status });
+    const { collectCopilot } = createCollectors(host);
+    // The second time its token waits out the hour.
+    for (let i = 0; i < 2; i++) {
+      const cards = await collectCopilot();
+      assert.deepEqual(saying(cards), ['copilot: null', SIGN_IN]);
+    }
+    assert.equal(host.asked.filter((name) => name === 'bob').length, 1);
+    // Another login of the same account works.
+    const both = { ...named[APPS], 'github.com:c': login('bob2') };
+    const twice = github({ files: { [APPS]: both }, status });
+    const answer = twice.fetch;
+    twice.fetch = async (url, options) => {
+      const response = await answer(url, options);
+      const isSecond = options.headers.Authorization.endsWith('bob2');
+      return isSecond ? json(200, { login: 'bob' }) : response;
+    };
+    assert.deepEqual(saying(await createCollectors(twice).collectCopilot()), [
+      'copilot: null',
+      'copilot-bob: null',
+    ]);
+  });
+
+  test('an account GitHub gives no Copilot shows only if it had it', async () => {
+    const status = { bob: 403 };
+    const { collectCopilot } = createCollectors(
+      github({ files: named, status }),
+    );
+    assert.deepEqual(saying(await collectCopilot()), ['copilot: null']);
+    const had = { bob: 200 };
+    const later = createCollectors(github({ files: named, status: had }));
+    await later.collectCopilot();
+    had.bob = 403;
+    assert.deepEqual(saying(await later.collectCopilot()), [
+      'copilot: null',
+      SIGN_IN,
+    ]);
+  });
+
+  test('every account keeps its card while GitHub cannot be asked', async () => {
+    const status = {};
+    const host = github({ files, status });
+    const { collectCopilot } = createCollectors(host);
+    await collectCopilot();
+    const answer = host.fetch;
+    host.fetch = () => Promise.reject(new Error('offline'));
+    const offline = await collectCopilot();
+    assert.deepEqual(saying(offline), [
+      'copilot: Usage unavailable (network error)',
+      'copilot-bob: Usage unavailable (network error)',
+    ]);
+    host.fetch = answer;
+    status.bob = 429;
+    for (let i = 0; i < 2; i++) {
+      const cards = await collectCopilot();
+      assert.deepEqual(
+        cards.map((card) => card.id),
+        ['copilot', 'copilot-bob'],
+      );
+      assert.match(cards[1].message, RATE_LIMITED);
+    }
+  });
+
+  test('an account signed out of is not kept', async () => {
+    const host = github({ files: { ...files } });
+    const { collectCopilot } = createCollectors(host);
+    await collectCopilot();
+    host.readTextFile = (file) =>
+      file.endsWith(APPS)
+        ? Promise.resolve(JSON.stringify({ 'github.com:a': login('alice') }))
+        : Promise.reject(new Error('missing'));
+    await collectCopilot();
+    host.fetch = () => Promise.reject(new Error('offline'));
+    assert.equal([await collectCopilot()].flat().length, 1);
   });
 
   test('a rate-limited Copilot CLI login waits', async () => {
