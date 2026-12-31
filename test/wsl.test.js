@@ -54,18 +54,20 @@ test('wslArgs runs a Linux program from a folder, with paths mapped', () => {
   const args = wslArgs(
     'Ubuntu',
     ['/usr/bin/env', `CLAUDE_CONFIG_DIR=${UBUNTU}/.claude-2`, 'claude'],
-    'E:/work',
+    { cwd: 'E:/work', user: 'me' },
   );
-  assert.deepEqual(args.slice(0, 7), [
+  assert.deepEqual(args.slice(0, 9), [
     '-d',
     'Ubuntu',
+    '-u',
+    'me',
     '--cd',
     '/mnt/e/work',
     '--exec',
     'bash',
     '-c',
   ]);
-  assert.deepEqual(args.slice(8), [
+  assert.deepEqual(args.slice(10), [
     '/usr/bin/env',
     'CLAUDE_CONFIG_DIR=/home/me/.claude-2',
     'claude',
@@ -99,8 +101,9 @@ test('distroSlug and wslPlaces name each home', () => {
 test('wslCard renames a card and keeps where to renew it', () => {
   const card = wslCard(
     { account: 'Team', id: 'claude', renew: { dir: '' } },
-    { distro: 'Ubuntu', key: 'ubuntu', where: 'WSL' },
+    { distro: 'Ubuntu', key: 'ubuntu', user: 'me', where: 'WSL' },
   );
+  assert.equal(card.wslUser, 'me');
   assert.equal(card.id, 'claude-wsl-ubuntu');
   assert.equal(card.account, 'WSL · Team');
   assert.equal(card.wsl, 'Ubuntu');

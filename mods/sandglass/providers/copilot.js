@@ -18,6 +18,8 @@ export const provider = {
   usageUrl: 'https://github.com/settings/copilot',
 };
 
+const isText = (value) => typeof value === 'string' && value !== '';
+
 const OAUTH_TOKEN_LINE = /oauth_token:\s*(?<token>[^\s#]+)/gu;
 
 // Only github.com's logins are read: a GitHub Enterprise server's token must
@@ -44,6 +46,15 @@ const githubSection = (text) => {
   return kept.join('\n');
 };
 
+const appLogins = (apps, source) =>
+  Object.entries(apps)
+    .filter(([key, entry]) => entry?.oauth_token && isGithubKey(key))
+    .map(([, { oauth_token: token, user }]) => ({
+      name: isText(user) ? user : null,
+      source,
+      token: String(token),
+    }));
+
 // Logins from the first readable apps.json, then from gh's hosts files.
 const copilotFileLogins = async (ctx) => {
   const logins = [];
@@ -55,11 +66,7 @@ const copilotFileLogins = async (ctx) => {
   for (const file of appFiles) {
     const apps = await ctx.readJson(file);
     if (!apps || typeof apps !== 'object') continue;
-    for (const [key, entry] of Object.entries(apps)) {
-      if (entry?.oauth_token && isGithubKey(key)) {
-        logins.push({ source: file, token: String(entry.oauth_token) });
-      }
-    }
+    logins.push(...appLogins(apps, file));
     break;
   }
   const hostFiles = [
@@ -73,7 +80,7 @@ const copilotFileLogins = async (ctx) => {
       logins.push({ source: hostFiles[index], token: match.groups.token });
     }
   }
-  return uniqueLogins(logins);
+  return logins;
 };
 
 // The GitHub CLI's accounts on github.com, from the `users:` list in its
@@ -118,15 +125,25 @@ const ghToken = async (ctx, user = null) => {
 
 // Every gh account's token (a standalone Copilot CLI may keep its token in
 // gh's credential store instead of apps.json), the active one first.
-const ghLogins = async (ctx) => {
-  const users = await ghUsers(ctx);
-  const tokens = [
-    await ghToken(ctx),
-    ...(await Promise.all(users.map((user) => ghToken(ctx, user)))),
-  ];
-  return tokens
-    .filter(Boolean)
-    .map((token) => ({ source: 'gh auth token', token }));
+const ghLogins = async (ctx, users) => {
+  const active = { name: null, token: await ghToken(ctx) };
+  const others = await Promise.all(
+    users.map(async (name) => ({ name, token: await ghToken(ctx, name) })),
+  );
+  return [active, ...others]
+    .filter(({ token }) => token)
+    .map((login) => ({ ...login, source: 'gh auth token' }));
+};
+
+// Each token once, with its account's name where any file gives it.
+const namedLogins = (logins) => {
+  const names = new Map(
+    logins.filter(({ name }) => name).map(({ name, token }) => [token, name]),
+  );
+  return uniqueLogins(logins).map((login) => ({
+    ...login,
+    name: names.get(login.token) ?? null,
+  }));
 };
 
 // The Copilot CLI's own accounts (`copilot login`): `loggedInUsers` in its
@@ -209,6 +226,9 @@ const memoryOf = (ctx) => {
     memories.set(ctx.memoryKey, {
       // Whether an account couldn't be read this refresh.
       incomplete: false,
+      // The accounts shown, by name: { account, owner }. One that can't be
+      // read for now keeps its card.
+      known: new Map(),
       // The card last shown for the main account, else the first one:
       // problems with no account of their own go on it.
       main: null,
@@ -219,6 +239,8 @@ const memoryOf = (ctx) => {
       // login: when that token was saved, and until when it isn't asked again.
       refusedLogins: new Map(),
       refusedUntil: new Map(),
+      // Why an account wasn't reached this refresh, if one wasn't.
+      unreached: null,
     });
   }
   return memories.get(ctx.memoryKey);
@@ -274,6 +296,9 @@ const withIds = (ctx, memory, cards) => {
   const { account, id } =
     named.find((card) => card.id === provider.id) ?? named[0];
   memory.main = { ...provider, account, id };
+  for (const { account: label, owner } of cards) {
+    memory.known.set(owner.toLowerCase(), { account: label, owner });
+  }
   return named;
 };
 
@@ -296,7 +321,8 @@ const isSkipped = (ctx, memory, { hash, shown }) => {
 };
 
 // Asks for one token's usage and notes whose it is; a refusal is noted too.
-const askLogin = async (ctx, memory, { hash, token }) => {
+// `name`: whose the login says it is, for a token GitHub no longer accepts.
+const askLogin = async (ctx, memory, { hash, name = null, token }) => {
   try {
     const parsed = parseCopilot(await askCopilot(ctx, token));
     const account = parsed.account ?? `${TOKEN_NAME}${hash.slice(0, 8)}`;
@@ -304,10 +330,15 @@ const askLogin = async (ctx, memory, { hash, token }) => {
     return { account, parsed };
   } catch (error) {
     memory.incomplete = true;
+    if (!isRetryableTokenError(error)) memory.unreached = error;
     if (error?.status === 429) ctx.cool(provider.id);
     if (isAuthError(error)) {
       memory.refusedUntil.set(hash, ctx.now() + REFUSED_MS);
       memory.refusal = error;
+      // A 403 may only mean the account has no Copilot.
+      if (name && error.status === 401 && !memory.owners.has(hash)) {
+        memory.owners.set(hash, name);
+      }
     }
     throw error;
   }
@@ -321,6 +352,39 @@ const signInAgain = (ctx, login) =>
 
 const limited = (ctx, login) =>
   ctx.rateLimited({ ...cardFor(login), account: login });
+
+// The accounts shown before that this refresh couldn't read: GitHub said to slow
+// down, or wasn't reached. `error` is why, or null; one signed out of since
+// (not in `present`) has none.
+const missedCards = (ctx, memory, { error, present, shown }) => {
+  const isLimited = ctx.isCooling(provider.id);
+  if (!isLimited && !error) return [];
+  return [...memory.known]
+    .filter(([key]) => present.has(key) && !shown.has(key))
+    .map(([, { account, owner }]) => {
+      const card = { ...cardFor(owner), account };
+      return isLimited ? ctx.rateLimited(card) : ctx.failed(card, error);
+    });
+};
+
+// The accounts whose login GitHub refused, when no other login of theirs
+// worked.
+const refusedCards = (ctx, memory, { cards, refused, shown }) => {
+  for (const owner of refused) {
+    if (
+      shown.has(owner.toLowerCase()) ||
+      isHiddenAccount(ctx, memory, { cards, owner, shown })
+    )
+      continue;
+    shown.add(owner.toLowerCase());
+    cards.push(
+      ctx.unavailable(
+        { ...cardFor(owner), account: owner },
+        'Sign in to GitHub Copilot',
+      ),
+    );
+  }
+};
 
 // The card for one account copilot-usage.ps1 answered for, or null.
 const credentialManagerCard = (ctx, memory, entry) => {
@@ -339,6 +403,10 @@ const credentialManagerCard = (ctx, memory, entry) => {
     return signInAgain(ctx, login);
   }
   memory.incomplete = true;
+  // Its token was there, but GitHub wasn't reached or had a problem.
+  if (savedAt && status !== 429 && status !== 404) {
+    memory.unreached = { status };
+  }
   if (status !== 429) return null;
   ctx.cool(provider.id);
   return limited(ctx, login);
@@ -447,16 +515,42 @@ const cliCards = async (ctx, memory, { config, shown }) => {
   return cards;
 };
 
-// One card per GitHub account: every login found is asked, except a token
-// already known to belong to an account shown this refresh, or one refused
-// within the hour.
-const askLogins = async (ctx, logins) => {
-  const memory = memoryOf(ctx);
-  memory.incomplete = ctx.isStorePaused(GH);
-  const cards = [];
-  const shown = new Set();
+// Whether a token waits out its hour after a refusal; its account then counts
+// as refused.
+const waitsRefused = (ctx, memory, { hash, refused, token }) => {
+  if (ctx.now() >= (memory.refusedUntil.get(hash) ?? 0)) return false;
+  // Taken all the same, so a copy of it in WSL isn't asked instead.
+  const owner = ctx.claim(token) ? memory.owners.get(hash) : null;
+  if (owner) refused.add(owner);
+  return true;
+};
+
+// Whose a login is, in lower case, as far as is known; else null.
+const ownerOf = (memory, { name, token }) =>
+  (memory.owners.get(sha256Hex(token)) ?? name)?.toLowerCase() ?? null;
+
+// The accounts signed in to now, in lower case.
+const presentOwners = (memory, { config, logins, users }) =>
+  new Set(
+    [
+      ...users,
+      ...logins.map((login) => ownerOf(memory, login)),
+      ...cliUsers(config).map(({ login }) => login),
+    ]
+      .filter(Boolean)
+      .map((owner) => owner.toLowerCase()),
+  );
+
+// Asks for each login's usage: a card in `cards` for each account that answers,
+// and the names of those GitHub refused in `refused`. Returns the last error, or
+// null, and the logins not asked because of it.
+const askEach = async (ctx, memory, { cards, logins, refused, shown }) => {
+  const open = logins.filter(
+    ({ token }) =>
+      !waitsRefused(ctx, memory, { hash: sha256Hex(token), refused, token }),
+  );
   let last = null;
-  for (const { token } of logins) {
+  for (const [index, { name, token }] of open.entries()) {
     const hash = sha256Hex(token);
     const owner = memory.owners.get(hash);
     // A token already used elsewhere this refresh (a copy in WSL) is skipped.
@@ -468,25 +562,54 @@ const askLogins = async (ctx, logins) => {
       continue;
     }
     try {
-      const { account, parsed } = await askLogin(ctx, memory, { hash, token });
+      const login = { hash, name, token };
+      const { account, parsed } = await askLogin(ctx, memory, login);
       if (shown.has(account.toLowerCase())) continue;
       shown.add(account.toLowerCase());
       cards.push(ctx.report(cardFor(account), parsed));
     } catch (error) {
       last = error;
-      if (!isRetryableTokenError(error)) break;
+      if (!isRetryableTokenError(error)) {
+        return { last, unasked: open.slice(index + 1) };
+      }
+      const refusedOwner = isAuthError(error) && memory.owners.get(hash);
+      if (refusedOwner) refused.add(refusedOwner);
     }
   }
+  return { last, unasked: [] };
+};
 
-  const config = await cliConfig(ctx);
+// One card per GitHub account: every login found is asked, except a token
+// already known to belong to an account shown this refresh, or one refused
+// within the hour.
+const askLogins = async (ctx, { config, logins, users }) => {
+  const memory = memoryOf(ctx);
+  memory.incomplete = ctx.isStorePaused(GH);
+  memory.unreached = null;
+  const cards = [];
+  const shown = new Set();
+  const refused = new Set();
+  const asked = await askEach(ctx, memory, { cards, logins, refused, shown });
   cards.push(...(await cliCards(ctx, memory, { config, shown })));
   // A refused token waiting out its hour is an account not read either.
   memory.incomplete ||= memory.refusedUntil
     .values()
     .some((until) => ctx.now() < until);
+  // A login not asked may be a refused account's other one, which works.
+  const others = new Set(asked.unasked.map((login) => ownerOf(memory, login)));
+  const isSure = (owner) =>
+    !others.has(null) && !others.has(owner.toLowerCase());
+  refusedCards(ctx, memory, {
+    cards,
+    refused: [...refused].filter((owner) => isSure(owner)),
+    shown,
+  });
+  const present = presentOwners(memory, { config, logins, users });
+  const error = memory.unreached;
+  cards.push(...missedCards(ctx, memory, { error, present, shown }));
   if (cards.length > 0) return withIds(ctx, memory, cards);
   // Every token waits after a refusal: the card still says to sign in.
-  last ??= logins.length > 0 ? memory.refusal : null;
+  const last = asked.last ?? (logins.length > 0 ? memory.refusal : null);
   if (!last) return null;
   if (last.status === 404) {
     return ctx.noPlan(memory.main ?? provider, 'No Copilot plan found');
@@ -496,12 +619,25 @@ const askLogins = async (ctx, logins) => {
 };
 
 export const collect = async (ctx) => {
-  const logins = uniqueLogins([
+  const users = await ghUsers(ctx);
+  const logins = namedLogins([
     ...(await copilotFileLogins(ctx)),
-    ...(await ghLogins(ctx)),
+    ...(await ghLogins(ctx, users)),
   ]);
-  if (!ctx.isCooling(provider.id)) return askLogins(ctx, logins);
+  const config = await cliConfig(ctx);
+  const signedIn = { config, logins, users };
+  if (!ctx.isCooling(provider.id)) return askLogins(ctx, signedIn);
   // Taken all the same, so a copy of a login in WSL isn't asked instead.
   for (const { token } of logins) ctx.claim(token);
-  return ctx.rateLimited(memoryOf(ctx).main ?? provider);
+  const memory = memoryOf(ctx);
+  if (memory.known.size === 0) return ctx.rateLimited(memory.main ?? provider);
+  const known = missedCards(ctx, memory, {
+    error: null,
+    present: presentOwners(memory, signedIn),
+    shown: new Set(),
+  });
+  return known.map(({ owner, ...card }) => ({
+    ...card,
+    id: cardIdOf(memory, owner),
+  }));
 };

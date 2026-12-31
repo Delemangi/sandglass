@@ -2,7 +2,8 @@
 // panel can read the logins inside them. A stopped distribution is never
 // started: `wsl.exe --list --running` doesn't start one, and only the
 // running ones are looked into. Docker's and Podman's own distributions are
-// skipped. Prints { homes: [{ distro, home }], installed }, `installed`
+// skipped. Prints { homes: [{ distro, home, user }], installed }: `user` is
+// whose home it is (null when /etc/passwd doesn't say), and `installed` is
 // false when the PC has no distribution to read at all; never reads a login.
 // Usage: node find-wsl.js
 import { execFileSync } from 'node:child_process';
@@ -36,14 +37,34 @@ const listed = (flags) => {
 
 const running = () => listed(['--running']);
 
+// Each user's name by home folder, from the distribution's /etc/passwd.
+const usersOf = (distro) => {
+  try {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- A running distribution's list of users.
+    const text = fs.readFileSync(
+      `//wsl.localhost/${distro}/etc/passwd`,
+      'utf8',
+    );
+    const entries = text.split(LINES).map((line) => line.split(':'));
+    return new Map(entries.map((fields) => [fields[5], fields[0]]));
+  } catch {
+    return new Map();
+  }
+};
+
 const homesOf = (distro) => {
   const root = `//wsl.localhost/${distro}/home`;
+  const users = usersOf(distro);
   try {
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- The distribution's /home, listed only while it runs.
     return fs
       .readdirSync(root, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
-      .map((entry) => ({ distro, home: `${root}/${entry.name}` }));
+      .map((entry) => ({
+        distro,
+        home: `${root}/${entry.name}`,
+        user: users.get(`/home/${entry.name}`) ?? null,
+      }));
   } catch {
     return [];
   }

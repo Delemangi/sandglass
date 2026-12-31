@@ -76,10 +76,15 @@ const linuxArg = (arg, distro) => {
 
 // wsl.exe's arguments to run `argv` (a program and its arguments) in
 // `distro`, from `cwd` (a Windows or WSL path; the home folder when there is
-// none).
-export const wslArgs = (distro, [command, ...args], cwd = null) => [
+// none), as `user` or, without one, the distribution's default user.
+export const wslArgs = (
+  distro,
+  [command, ...args],
+  { cwd = null, user = null } = {},
+) => [
   '-d',
   distro,
+  ...(user ? ['-u', user] : []),
   '--cd',
   cwd ? toLinuxPath(cwd, distro) : '~',
   '--exec',
@@ -121,11 +126,13 @@ export const wslCardId = (id, key) => `${id}-wsl-${key}`;
 // A card read inside a distribution, renamed so it can sit beside the
 // Windows one: its id gets `-wsl-<key>`, its account row says where it is,
 // and a renewable login says where to renew it.
-export const wslCard = (card, { distro, key, where }) => ({
+export const wslCard = (card, { distro, key, user = null, where }) => ({
   ...card,
   account: card.account ? `${where} · ${card.account}` : where,
   id: wslCardId(card.id, key),
   wsl: distro,
+  // Whose home it is, so ctrl-click starts the agent as them.
+  wslUser: user,
   ...(card.renew && { renew: { ...card.renew, wsl: key } }),
 });
 

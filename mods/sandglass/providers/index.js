@@ -50,13 +50,16 @@ export const usageUrlOf = (id) =>
 // A WSL distribution as a machine of its own: its files through
 // `//wsl.localhost`, its programs through wsl.exe, as Linux. The tokens it
 // reads go only to the providers' usage endpoints, as on Windows.
-const wslHost = (host, { distro, home, key: place }) => ({
+const wslHost = (host, { distro, home, key: place, user = null }) => ({
   ...host,
   cardId: (id) => wslCardId(id, place),
   exec: async (command, args, options) => {
     const result = await host.exec(
       'wsl.exe',
-      wslArgs(distro, [command, ...(args ?? [])], options?.cwd),
+      wslArgs(distro, [command, ...(args ?? [])], {
+        cwd: options?.cwd,
+        user,
+      }),
       { timeout: options?.timeout },
     );
     if (result?.code === 127 && String(result.stderr).includes(NOT_FOUND)) {

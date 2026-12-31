@@ -294,7 +294,8 @@ Antigravity's login is found only when `agy` keeps it in a file there, as it
 does without a secret store. Cursor's and Copilot's are found in their
 files, or in the distribution's Secret Service (`secret-tool`) when it runs
 one. Only homes under `/home` are read; a distribution with several users
-gets cards ending in `-wsl-<distro>-<user>`. Listing the distributions needs
+gets cards ending in `-wsl-<distro>-<user>`, whose programs and ctrl-click run
+as that user. Listing the distributions needs
 Node.js on Windows.
 
 ## Where the numbers come from

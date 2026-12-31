@@ -48,7 +48,13 @@ const defaultArgv = (provider, { agents, cwd, envHelper, platform, table }) => {
   const assign = `${variable}=${folder}`;
   const env = folder ? ['/usr/bin/env', assign] : [];
   if (provider.wsl) {
-    return ['wsl.exe', ...wslArgs(provider.wsl, [...env, ...argv], cwd)];
+    return [
+      'wsl.exe',
+      ...wslArgs(provider.wsl, [...env, ...argv], {
+        cwd,
+        user: provider.wslUser,
+      }),
+    ];
   }
   // Windows has no `env`. The assignment stays an argument of its own, so
   // focus.js can read the folder from the command line there too.
