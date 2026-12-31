@@ -4,6 +4,7 @@ import { backAt } from './format.js';
 import { DESKTOP_ID } from './providers/claude.js';
 import {
   isOldReading,
+  isSpent,
   liveWindows,
   lowestWindow,
   sortProviders,
@@ -154,7 +155,7 @@ const chipValue = (left) => {
 // What a chip draws: the limit its number comes from, or the card's alert;
 // null when there is neither (every limit has reset). `stale` when the card
 // is marked stale or its reading is old; `back` says when a card that can't be
-// used until then is back, in place of "0%".
+// used until then is back, in place of "0%"; `spent` when it can't be used now.
 export const chipFor = (card, show, now) => {
   const w = chipWindow(card, show, now);
   if (w) {
@@ -163,12 +164,20 @@ export const chipFor = (card, show, now) => {
       alert: null,
       back: until === null ? null : backAt(until, now),
       shown: w.label,
+      spent: isSpent(card, now),
       stale: isOldReading(card, now),
       value: chipValue(w.remaining),
     };
   }
   return card.alert
-    ? { alert: card.alert, back: null, shown: null, stale: false, value: null }
+    ? {
+        alert: card.alert,
+        back: null,
+        shown: null,
+        spent: false,
+        stale: false,
+        value: null,
+      }
     : null;
 };
 
@@ -183,9 +192,6 @@ export const chipWidth = (value, label = null, warn = false) =>
 export const CHIP_GAP = 12;
 export const STRIP_PADDING = 20;
 
-// The chips that fit in `maxPx`, dropping the healthiest first and keeping
-// the panel's order; always at least the lowest one. An alert ("!") is
-// kept before any number.
 const stripWidth = (list) => {
   let sum = STRIP_PADDING + CHIP_GAP * Math.max(0, list.length - 1);
   for (const c of list)
@@ -195,12 +201,38 @@ const stripWidth = (list) => {
 
 const health = (c) => c.value ?? -1;
 
+const healthiest = (chips) => {
+  let best = chips[0];
+  for (const c of chips) if (health(c) > health(best)) best = c;
+  return best;
+};
+
+// The card to go on with where another of its provider is used up: the
+// healthiest of each such provider.
+const goOnWith = (chips) =>
+  Object.values(Object.groupBy(chips, (c) => String(c.program ?? c.id)))
+    .filter((group) => group.some((c) => c.spent))
+    .map((group) => group.filter((c) => !c.spent && health(c) > 0))
+    .filter((usable) => usable.length > 0)
+    .map((usable) => healthiest(usable));
+
+// The widest the strip makes its block in a window this wide, in px.
+const STRIP_MIN_MAX_PX = 560;
+const STRIP_SHARE = 0.4;
+export const stripMaxPx = (windowPx) =>
+  Math.max(STRIP_MIN_MAX_PX, Math.floor(windowPx * STRIP_SHARE));
+
+// The chips that fit in `maxPx`, dropping the healthiest first and keeping
+// the panel's order; always at least the lowest one. An alert ("!") is
+// kept before any number, and the card to go on with (goOnWith) as long as a
+// usable one can go instead.
 export const fitChips = (chips, maxPx) => {
   let kept = chips;
   while (kept.length > 1 && stripWidth(kept) > maxPx) {
-    let best = kept[0];
-    for (const c of kept) if (health(c) > health(best)) best = c;
-    kept = kept.filter((c) => c !== best);
+    const needed = new Set(goOnWith(kept));
+    const spare = kept.filter((c) => !needed.has(c) && health(c) > 0);
+    const dropped = healthiest(spare.length > 0 ? spare : kept);
+    kept = kept.filter((c) => c !== dropped);
   }
   return { chips: kept, width: stripWidth(kept) };
 };

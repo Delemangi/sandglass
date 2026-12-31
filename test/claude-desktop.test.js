@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
+import { DESKTOP_ID } from '../mods/sandglass/providers/claude.js';
 import { createCollectors } from '../mods/sandglass/providers/index.js';
-import { claudeLogin } from './claude-fixtures.js';
-import { fakeHost, RATE_LIMITED } from './fake-host.js';
+import { CLAUDE_URL, claudeLogin } from './claude-fixtures.js';
+import { fakeHost, json, RATE_LIMITED } from './fake-host.js';
 
 const KEYCHAIN = 'Allow Keychain access to "Claude Safe Storage"';
 const SIGN_IN = 'Open the Claude app to refresh its login';
@@ -36,7 +37,7 @@ const helperRuns = (host) =>
 
 const desktopCard = async (collectors) => {
   const cards = await collectors.collectClaude();
-  return cards.find((card) => card?.id === 'claude-desktop');
+  return cards.find((card) => card?.id === DESKTOP_ID);
 };
 
 const desktop = (host) => desktopCard(createCollectors(host));
@@ -91,7 +92,7 @@ describe('Claude desktop app', () => {
     const { providers } = await collectAll({ slow: false });
     assert.deepEqual(
       providers.filter((p) => p.program === 'claude').map((p) => p.id),
-      ['claude-desktop'],
+      [DESKTOP_ID],
     );
   });
 
@@ -202,4 +203,54 @@ describe('Claude desktop app', () => {
     const linux = fakeHost({ files: desktopConfig(), platform: 'linux' });
     assert.equal(await desktop(linux), undefined);
   });
+});
+
+test('an account shown from WSL gets no desktop card', async () => {
+  const home = '//wsl.localhost/Ubuntu/home/me';
+  const replies = {
+    'claude-desktop-usage.js': { status: 200, usage: claudeUsage },
+    'find-wsl.js': { homes: [{ distro: 'Ubuntu', home }], installed: true },
+  };
+  const read = async (accountUuid, hide = []) => {
+    const host = fakeHost({
+      commands: {
+        node: (args) => {
+          const script = Object.keys(replies).find((name) =>
+            args[0].endsWith(name),
+          );
+          return script && args.at(-1) !== 'profile'
+            ? { code: 0, stdout: JSON.stringify(replies[script]) }
+            : { code: 1 };
+        },
+      },
+      files: {
+        ...desktopConfig('U1'),
+        [`${home}/.claude.json`]: {
+          oauthAccount: { accountUuid, organizationUuid: 'O1' },
+        },
+        [`${home}/.claude/.credentials.json`]:
+          claudeLogin()['.claude/.credentials.json'],
+      },
+      replies: { [CLAUDE_URL]: json(200, claudeUsage) },
+    });
+    const { hidden, providers } = await createCollectors({
+      ...host,
+      settings: () => ({ hide }),
+    }).collectAll({
+      only: new Set(['claude']),
+    });
+    return { hidden, ids: providers.map((p) => p.id) };
+  };
+  // Hidden, so a desktop card from before WSL ran goes at once too.
+  assert.deepEqual(await read('U1'), {
+    hidden: [DESKTOP_ID],
+    ids: ['claude-wsl-ubuntu'],
+  });
+  assert.deepEqual(await read('U2'), {
+    hidden: [],
+    ids: [DESKTOP_ID, 'claude-wsl-ubuntu'],
+  });
+  // The WSL card hidden, the account still shows.
+  const { ids } = await read('U1', ['claude-wsl-ubuntu']);
+  assert.deepEqual(ids, [DESKTOP_ID]);
 });

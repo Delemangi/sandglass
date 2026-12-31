@@ -62,7 +62,13 @@ import {
   sortProviders,
   staleCount,
 } from './state.js';
-import { CHIP_GAP, chipFor, fitChips, stripCards } from './strip.js';
+import {
+  CHIP_GAP,
+  chipFor,
+  fitChips,
+  stripCards,
+  stripMaxPx,
+} from './strip.js';
 import { soonestRunOut, stripChip } from './widgets.js';
 
 const CACHE_KEY = 'sandglass.cache.v1';
@@ -79,12 +85,14 @@ const CLOSE_ICON = 'mods/workspace-chrome/x.svg';
 const BUTTON_ICON = 'mods/sandglass/sandglass.svg';
 // The cards' limits, published by the panel for the status-bar strip.
 const STRIP_KEY = 'sandglass.strip';
-// The widest the strip makes its block, in px.
-const STRIP_MAX_PX = 560;
 const STRIP_REDRAW_MS = 60 * 1_000;
 
 // The layout block's props (see readSettings in context.js).
 const block = { props: null };
+const zoomOf = () => Number(herdrSettings()?.zoom) || 1;
+// The window's width in layout px; Herdr only promises it while drawing.
+const windowPx = () =>
+  (globalThis.window?.viewport_size().width ?? 0) / zoomOf();
 // The props with the settings page's choices where the props are silent.
 const settingsNow = () => applyPrefs(block.props, prefs());
 const isShown = (provider) => !isCardHidden(provider, settingsNow().hide);
@@ -628,7 +636,7 @@ export default class AgentUsage extends View {
       },
       renewing: renewals.states(),
       t,
-      zoom: Number(herdrSettings()?.zoom) || 1,
+      zoom: zoomOf(),
     };
     const held = this.heldCard(view, narrow);
     // A release anywhere in the panel ends a drag; the order stays as shown.
@@ -642,8 +650,7 @@ export default class AgentUsage extends View {
       .on_window_mouse_move((event, cx) => this.drag.move(event, cx))
       .on_size_change((size, later) => {
         // Reported in window px; the layout is in px before the zoom.
-        const zoom = Number(herdrSettings()?.zoom) || 1;
-        const next = Math.round(size.width / zoom);
+        const next = Math.round(size.width / zoomOf());
         if (Math.abs(next - this.width) < 4) {
           return;
         }
@@ -698,10 +705,11 @@ export default class AgentUsage extends View {
         ...chip,
         entry,
         label: entry.label ?? null,
+        program: entry.program,
         warn: !chip.stale && !chip.alert && soonestRunOut(entry, now) !== null,
       });
     }
-    const { chips, width } = fitChips(all, STRIP_MAX_PX);
+    const { chips, width } = fitChips(all, stripMaxPx(windowPx()));
     this.fit(chips.length > 0 ? width : 40);
     const dropped = all.length - chips.length;
     return hFlex()

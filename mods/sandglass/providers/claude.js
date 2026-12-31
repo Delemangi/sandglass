@@ -1,4 +1,5 @@
 import { isAuthError, KEYCHAIN_NO_ITEM } from '../context.js';
+import { loginPlan } from '../desktop-login.js';
 import { epochMs, parseClaude, parseJsonReply } from '../parse.js';
 import { sha256Hex } from '../sha256.js';
 import { baseName, findProfiles } from './profiles.js';
@@ -271,7 +272,7 @@ const collectProfile = async (ctx, profile, { account, document, login }) => {
       : null;
   }
 
-  const plan = oauth.subscriptionType ?? null;
+  const plan = loginPlan(oauth);
   const expiresAt = epochMs(oauth.expiresAt);
   if (expiresAt !== null && expiresAt <= ctx.now() + 30_000) {
     const cached = claudeCache(ctx, renewable(card, profile), {

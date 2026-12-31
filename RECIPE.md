@@ -25,16 +25,17 @@ chip, pace-marked remaining bars and reset countdowns.
   what is wrong (an expired login) shows an amber "!" with its message on
   hover (one that can only be waited for, a rate limit, gets no chip), and a reading over 20 minutes old is dimmed (`chipFor`). It reads
   the cards the panel publishes with `setShared('sandglass.strip')` and polls nothing itself. It resizes its
-  block to fit (`layout.resize`, at most 560 px), dropping the healthiest
-  chips first. Clicking toggles the panel, or opens the dialog when the layout
+  block to fit (`layout.resize`, at most 40% of the window or 560 px,
+  `stripMaxPx`), dropping the healthiest chips first, but not the best usable
+  one of a provider with a used-up account while others can go. Clicking toggles the panel, or opens the dialog when the layout
   has none. "Add Sandglass status bar" in the palette
   (`sandglass.add-button`) adds it, as does **Add to layout**.
 - Under a card's limits, one muted-label line per thing the account can still
   use once a limit runs out, only when it has some (`extras`): Codex credits
   and usage resets, Claude extra usage, Cursor on-demand spending, Copilot
-  premium requests billed beyond the plan, Antigravity Google AI credits.
+  AI credits or premium requests billed beyond the plan, Antigravity Google AI credits.
   Cursor's included usage at API prices ("Spent $0.29") is one
-  too, first. Copilot's requests left sit under its bar.
+  too, first. Copilot's credits or requests left sit under its bar.
 - A scrollable stack of cards, sorted by provider name, then account:
   Antigravity, Claude, Codex, Copilot, Cursor, OpenCode Go. Cards with only a
   problem to report (a login to refresh) come last.

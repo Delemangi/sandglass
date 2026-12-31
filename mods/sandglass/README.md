@@ -88,8 +88,10 @@ limit, has no chip), and a chip whose reading is over 20 minutes
 old is dimmed. Hovering a chip shows the account, which limit its number
 comes from, and every limit with its reset (or the card's message). Clicking
 the strip shows or hides the panel; the strip stays when the panel is
-hidden. It sizes itself to its chips (at most 560 px), dropping the
-healthiest when there is no room.
+hidden. It sizes itself to its chips (at most 40% of the window, or 560 px in
+a narrower one), dropping the healthiest when there is no room. When one
+account of a provider is used up, its healthiest other one stays as long as
+another provider's usable chip can go instead.
 
 **Add to layout** places it too, and "Add Sandglass status bar" in the
 palette adds it while the panel (or its dialog) is shown; on Herdr's own
@@ -203,7 +205,8 @@ profile whose login expired more than a week ago, with nothing cached, is
 treated as unused and hidden.
 
 The Claude desktop app (Windows and macOS) adds one more card, "… · Desktop
-app", when it is signed in to an account no Claude Code profile shows. It
+app", when it is signed in to an account no Claude Code profile, on Windows or in
+WSL, shows. It
 doesn't need Claude Code installed. The app
 keeps its login encrypted; a bundled Node helper decrypts it, asks for the
 usage, and prints only the usage and the account's name. The token is only
@@ -382,16 +385,19 @@ of Herdr. You can hide the card in the settings; it is then not asked at all.
 - Under its limits, a card adds a line for each thing the account can still
   use once a limit runs out, and only when it has some: Codex's purchased
   credits and usage resets, Claude's extra usage, Cursor's on-demand
-  spending, Copilot's premium requests billed beyond the plan, or
+  spending, Copilot's AI credits or premium requests billed beyond the plan, or
   Antigravity's Google AI credits. Cursor's spend is one of these lines
   too. Grey text under a bar belongs to that limit; grey text at the bottom
   of a card is about the whole account.
 - Only github.com logins are read for Copilot, never a GitHub Enterprise
   server's. Copilot Free shows its monthly chat and completions limits.
-- Copilot reports `premium_interactions`, with the request count left
-  ("212 of 300 left") under its bar; unlimited chat/completion lanes are
-  hidden. A negative remaining count is shown there as "Over quota by N", unless
-  those requests are billed as extra usage. With no bar, the card says
+- Copilot's main limit is called "AI credits" when GitHub says the account is
+  billed by tokens (every plan since June 2026 but older annual ones), else
+  "Premium requests", with the count left ("212 of 300 left") under its bar;
+  unlimited chat/completion lanes and limits of 0 are hidden. A negative remaining count is shown there as "Over quota by N", unless
+  those requests are billed as extra usage. With no bar, the card says how many
+  AI credits were used when GitHub tells (a company seat without a limit of its
+  own),
   "Unlimited" only when every lane is unlimited, "Subscription ended" when
   GitHub reports the subscription ended, and "No usage data" otherwise.
 - Cursor shows the included-usage percentage over its real billing cycle,
