@@ -143,6 +143,14 @@ const person = (card) =>
     .trim()
     .toLowerCase() || null;
 
+// Whether a WSL card shows the account the Claude desktop app is signed in to,
+// as a Windows profile's card would (claude.js). Its own key has no team.
+export const showsAccount = (cards, accountUuid) =>
+  Boolean(accountUuid) &&
+  cards.some((card) =>
+    String(card.accountKey ?? '').startsWith(`${accountUuid}/`),
+  );
+
 // The same login read on Windows and in WSL shows once: a WSL card is
 // dropped when a Windows card of its program has the same readings and
 // names the same person (or either names none). A login whose token was

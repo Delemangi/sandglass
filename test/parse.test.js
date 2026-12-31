@@ -836,3 +836,56 @@ test('a monthly limit is as long as the month before its reset', () => {
   assert.equal(monthlyDays('2027-05-31T00:00:00.000Z'), 31);
   assert.equal(monthlyDays(), 30);
 });
+
+test('Copilot counts AI credits when billed by tokens', () => {
+  const parsed = parseCopilot({
+    copilot_plan: 'business',
+    quota_snapshots: {
+      premium_interactions: {
+        entitlement: 15_000,
+        overage_count: 7,
+        overage_permitted: true,
+        percent_remaining: 0,
+        remaining: 0,
+      },
+    },
+    token_based_billing: true,
+  });
+  assert.equal(parsed.windows[0].label, 'AI credits');
+  assert.equal(parsed.extras[0].value, '7 AI credits');
+});
+
+test("Copilot skips a limit of 0, which isn't used up", () => {
+  const none = { entitlement: 0, percent_remaining: 0, remaining: 0 };
+  const free = parseCopilot({
+    access_type_sku: 'free_limited_copilot',
+    copilot_plan: 'individual',
+    quota_snapshots: {
+      chat: { entitlement: 200, percent_remaining: 91, remaining: 182 },
+      premium_interactions: none,
+    },
+    token_based_billing: true,
+  });
+  assert.equal(free.plan, 'Free');
+  assert.deepEqual(
+    free.windows.map((w) => w.label),
+    ['Chat'],
+  );
+  assert.equal(isSpent(free, Date.now()), false);
+
+  const seat = (used) =>
+    parseCopilot({
+      copilot_plan: 'business',
+      quota_snapshots: {
+        premium_interactions: {
+          ...none,
+          credits_used: used,
+          percent_remaining: 100,
+        },
+      },
+      token_based_billing: true,
+    });
+  assert.deepEqual(seat(2_111).windows, []);
+  assert.equal(seat(2_111).note, '2111 AI credits used');
+  assert.equal(seat(0).note, 'No usage data');
+});

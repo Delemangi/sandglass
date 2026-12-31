@@ -183,9 +183,6 @@ export const chipWidth = (value, label = null, warn = false) =>
 export const CHIP_GAP = 12;
 export const STRIP_PADDING = 20;
 
-// The chips that fit in `maxPx`, dropping the healthiest first and keeping
-// the panel's order; always at least the lowest one. An alert ("!") is
-// kept before any number.
 const stripWidth = (list) => {
   let sum = STRIP_PADDING + CHIP_GAP * Math.max(0, list.length - 1);
   for (const c of list)
@@ -195,12 +192,37 @@ const stripWidth = (list) => {
 
 const health = (c) => c.value ?? -1;
 
+const healthiest = (chips) => {
+  let best = chips[0];
+  for (const c of chips) if (health(c) > health(best)) best = c;
+  return best;
+};
+
+// The card to go on with where another of its provider is used up: the
+// healthiest of each such provider.
+const goOnWith = (chips) =>
+  Object.values(Object.groupBy(chips, (c) => String(c.program ?? c.id)))
+    .filter((group) => group.some((c) => c.value === 0))
+    .map((group) => healthiest(group))
+    .filter((c) => health(c) > 0);
+
+// The widest the strip makes its block in a window this wide, in px.
+const STRIP_MIN_MAX_PX = 560;
+const STRIP_SHARE = 0.4;
+export const stripMaxPx = (windowPx) =>
+  Math.max(STRIP_MIN_MAX_PX, Math.floor(windowPx * STRIP_SHARE));
+
+// The chips that fit in `maxPx`, dropping the healthiest first and keeping
+// the panel's order; always at least the lowest one. An alert ("!") is
+// kept before any number, and the card to go on with (goOnWith) as long as a
+// usable one can go instead.
 export const fitChips = (chips, maxPx) => {
   let kept = chips;
   while (kept.length > 1 && stripWidth(kept) > maxPx) {
-    let best = kept[0];
-    for (const c of kept) if (health(c) > health(best)) best = c;
-    kept = kept.filter((c) => c !== best);
+    const needed = new Set(goOnWith(kept));
+    const spare = kept.filter((c) => !needed.has(c) && health(c) > 0);
+    const dropped = healthiest(spare.length > 0 ? spare : kept);
+    kept = kept.filter((c) => c !== dropped);
   }
   return { chips: kept, width: stripWidth(kept) };
 };

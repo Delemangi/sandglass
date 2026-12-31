@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { desktopPlan, pickLogin } from '../mods/sandglass/desktop-login.js';
+import { loginPlan, pickLogin } from '../mods/sandglass/desktop-login.js';
 
 const NOW = Date.parse('2026-12-03T12:00:00Z');
 const URL = 'https://api.anthropic.com';
@@ -46,13 +46,13 @@ test('pickLogin reports an expired login without its token', () => {
   assert.equal(pickLogin(null, NOW), null);
 });
 
-test('desktopPlan names Max 20x from the rate-limit tier', () => {
+test('loginPlan names Max 20x from the rate-limit tier', () => {
   assert.equal(
-    desktopPlan({ rateLimitTier: 'default_claude_max_20x' }),
+    loginPlan({ rateLimitTier: 'default_claude_max_20x' }),
     'max20x',
   );
-  assert.equal(desktopPlan({ subscriptionType: 'max' }), 'max');
-  assert.equal(desktopPlan({}), null);
+  assert.equal(loginPlan({ subscriptionType: 'max' }), 'max');
+  assert.equal(loginPlan({}), null);
 });
 
 test('pickLogin keeps to the signed-in account', () => {

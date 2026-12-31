@@ -5,6 +5,7 @@ import {
   isDuplicate,
   NOT_FOUND,
   parseWslHomes,
+  showsAccount,
   wslArgs,
   wslCard,
   wslCardId,
@@ -189,6 +190,9 @@ export const createCollectors = (host) => {
       const collectOnHost = (entry) =>
         onHost(entry) ? entry.collect(own) : entry.collectWithoutCli?.(own);
       onStart?.(asked.map(({ provider }) => provider.program));
+      // Cards of an account another card shows; a reading kept from before the
+      // other came goes at once.
+      const twice = [];
       const jobs = asked.map(async (entry) => {
         const hostCards = [await settle(() => collectOnHost(entry))]
           .flat()
@@ -198,8 +202,11 @@ export const createCollectors = (host) => {
           seen,
           windowsCards: hostCards,
         });
+        const isTwice = (p) =>
+          p.id === claude.DESKTOP_ID && showsAccount(wslCards, p.accountKey);
+        if (hostCards.some((p) => isTwice(p))) twice.push(claude.DESKTOP_ID);
         const cards = [...hostCards, ...wslCards].filter(
-          (p) => !isCardHidden(p, hide),
+          (p) => !isCardHidden(p, hide) && !isTwice(p),
         );
         onResult?.(entry.provider.program, cards);
         return cards;
@@ -211,6 +218,7 @@ export const createCollectors = (host) => {
             ({ provider }) => provider.program,
           ),
           ...hide,
+          ...twice,
         ],
         providers: results.flat(),
         removed: ALL.filter((entry) => !onHost(entry)).map(

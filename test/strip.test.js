@@ -9,6 +9,7 @@ import {
   chipWindow,
   fitChips,
   stripCards,
+  stripMaxPx,
 } from '../mods/sandglass/strip.js';
 
 const NOW = Date.parse('2026-11-29T20:00:00Z');
@@ -301,4 +302,24 @@ test('a card that can only be waited for has no chip', () => {
     cards.map((c) => [c.id, c.label]),
     [['a', 'Red']],
   );
+});
+
+test('fitChips keeps an account to go on with where another is used up', () => {
+  const chips = [
+    { id: 'claude-3', program: 'claude', value: 95 },
+    { back: 'Fri 23:00', id: 'claude-2', program: 'claude', value: 0 },
+    { id: 'codex', program: 'codex', value: 94 },
+    { id: 'opencode', program: 'opencode', value: 28 },
+  ];
+  const fitted = (px) => fitChips(chips, px).chips.map((c) => c.id);
+  const { width } = fitChips(chips, 1_000);
+  assert.deepEqual(fitted(width - 1), ['claude-3', 'claude-2', 'opencode']);
+  // With nothing else to drop, the used-up one says more.
+  assert.deepEqual(fitted(10), ['claude-2']);
+});
+
+test('stripMaxPx grows with the window', () => {
+  assert.equal(stripMaxPx(0), 560);
+  assert.equal(stripMaxPx(1_280), 560);
+  assert.equal(stripMaxPx(2_560), 1_024);
 });

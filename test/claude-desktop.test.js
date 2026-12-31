@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { createCollectors } from '../mods/sandglass/providers/index.js';
-import { claudeLogin } from './claude-fixtures.js';
-import { fakeHost, RATE_LIMITED } from './fake-host.js';
+import { CLAUDE_URL, claudeLogin } from './claude-fixtures.js';
+import { fakeHost, json, RATE_LIMITED } from './fake-host.js';
 
 const KEYCHAIN = 'Allow Keychain access to "Claude Safe Storage"';
 const SIGN_IN = 'Open the Claude app to refresh its login';
@@ -201,5 +201,49 @@ describe('Claude desktop app', () => {
     assert.equal(await desktop(none), undefined);
     const linux = fakeHost({ files: desktopConfig(), platform: 'linux' });
     assert.equal(await desktop(linux), undefined);
+  });
+});
+
+test('an account shown from WSL gets no desktop card', async () => {
+  const home = '//wsl.localhost/Ubuntu/home/me';
+  const replies = {
+    'claude-desktop-usage.js': { status: 200, usage: claudeUsage },
+    'find-wsl.js': { homes: [{ distro: 'Ubuntu', home }], installed: true },
+  };
+  const read = async (accountUuid) => {
+    const host = fakeHost({
+      commands: {
+        node: (args) => {
+          const script = Object.keys(replies).find((name) =>
+            args[0].endsWith(name),
+          );
+          return script && args.at(-1) !== 'profile'
+            ? { code: 0, stdout: JSON.stringify(replies[script]) }
+            : { code: 1 };
+        },
+      },
+      files: {
+        ...desktopConfig('U1'),
+        [`${home}/.claude.json`]: {
+          oauthAccount: { accountUuid, organizationUuid: 'O1' },
+        },
+        [`${home}/.claude/.credentials.json`]:
+          claudeLogin()['.claude/.credentials.json'],
+      },
+      replies: { [CLAUDE_URL]: json(200, claudeUsage) },
+    });
+    const { hidden, providers } = await createCollectors(host).collectAll({
+      only: new Set(['claude']),
+    });
+    return { hidden, ids: providers.map((p) => p.id) };
+  };
+  // Hidden, so a desktop card from before WSL ran goes at once too.
+  assert.deepEqual(await read('U1'), {
+    hidden: ['claude-desktop'],
+    ids: ['claude-wsl-ubuntu'],
+  });
+  assert.deepEqual(await read('U2'), {
+    hidden: [],
+    ids: ['claude-desktop', 'claude-wsl-ubuntu'],
   });
 });

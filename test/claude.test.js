@@ -468,3 +468,12 @@ describe('renewing a Claude login', () => {
     assert.equal(host.calls.exec.length, 4);
   });
 });
+
+test('a Max 20x login says so', async () => {
+  const host = fakeHost({
+    files: claudeLogin({ rateLimitTier: 'default_claude_max_20x' }),
+    replies: { [CLAUDE_URL]: json(200, claudeUsage) },
+  });
+  const [card] = await createCollectors(host).collectClaude();
+  assert.equal(card.plan, 'Max 20x');
+});
