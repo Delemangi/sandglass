@@ -149,8 +149,9 @@ const emptied = (endedDaysAgo) => ({
 const messages = async (options) => {
   const replies = { [CLAUDE_URL]: json(200, claudeUsage) };
   const host = fakeHost({ replies, ...options });
-  const cards = await createCollectors(host).collectClaude();
-  return cards.filter(Boolean).map((card) => `${card.id}: ${card.message}`);
+  const only = new Set(['claude']);
+  const { providers } = await createCollectors(host).collectAll({ only });
+  return providers.map((card) => `${card.id}: ${card.message}`);
 };
 const profileAccount = (organizationName, organizationType) => ({
   oauthAccount: { organizationName, organizationType },
@@ -325,6 +326,11 @@ describe('Claude profiles', () => {
     ]) {
       assert.deepEqual(await messages(options), [`claude: ${signIn}`]);
     }
+    // An old file beside it is no login.
+    const leftover = { [MAIN]: profileLogin('token', NOW - 1) };
+    assert.deepEqual(await messages({ ...inKeychain, files: leftover }), [
+      `claude: ${signIn}`,
+    ]);
     // Beside another login, only for a week.
     const works = profileLogin('token-2');
     const old = { [MAIN]: emptied(30), [SECOND]: works };

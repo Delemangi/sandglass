@@ -167,7 +167,31 @@ const wslHost = ({
   return host;
 };
 
+const claudeStates = async (files) => {
+  const agents = [{ installed: true, key: 'claude' }];
+  const { collectAll } = createCollectors(wslHost({ agents, files }));
+  const { providers } = await collectAll({ only: new Set(['claude']) });
+  return providers.map((p) => `${p.id}: ${p.status}`);
+};
+
 describe('WSL', () => {
+  test('a login emptied long ago shows only without another one', async () => {
+    const emptied = {
+      claudeAiOauth: { accessToken: '', refreshTokenExpiresAt: 1 },
+    };
+    const inWsl = `${UBUNTU}/.claude/.credentials.json`;
+    const onWindows = { '.claude/.credentials.json': emptied };
+    assert.deepEqual(await claudeStates({ ...onWindows, [inWsl]: LOGIN }), [
+      'claude-wsl-ubuntu: ok',
+    ]);
+    assert.deepEqual(await claudeStates({ [inWsl]: emptied }), [
+      'claude-wsl-ubuntu: unavailable',
+    ]);
+    assert.deepEqual(await claudeStates({ ...onWindows, [inWsl]: emptied }), [
+      'claude: unavailable',
+    ]);
+  });
+
   test('a login inside a running distribution gets its own card', async () => {
     const host = wslHost({
       files: { [`${UBUNTU}/.claude/.credentials.json`]: LOGIN },

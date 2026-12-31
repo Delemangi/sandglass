@@ -97,7 +97,9 @@ const claudeOauth = async (ctx, profile) => {
     ctx.platform() === 'macos'
       ? await keychainOauth(ctx, profile)
       : { oauth: null, unread: false };
-  const both = [stored, file];
+  // An old file is no login while the Keychain has the one in use, emptied.
+  const isLeftover = isEmptied(stored) && file && lastsUntil(file) <= ctx.now();
+  const both = isLeftover ? [stored] : [stored, file];
   const [oauth = null] = both
     .filter((one) => usable(one))
     .toSorted((a, b) => lastsUntil(b) - lastsUntil(a));
@@ -261,18 +263,19 @@ const profileCard = (profile, { account, document }) => ({
 
 // Cards for the logins Claude Code emptied, which only signing in brings back.
 // One that ended over a week ago is taken for unused, as an expired one is,
-// but the default one is shown when Claude has no card at all (`isOnly`).
-const emptiedCards = (ctx, entries, isOnly) =>
+// but the default one is shown when Claude has no card at all (`lastResort`,
+// see shownAmong in index.js).
+const emptiedCards = (ctx, entries) =>
   entries
-    .filter(({ login: { emptied }, profile }) => {
-      if (!emptied) return false;
-      const endedAt = epochMs(emptied.refreshTokenExpiresAt) ?? ctx.now();
-      const isRecent = ctx.now() - endedAt <= UNUSED_AFTER_MS;
-      return isRecent || (isOnly && profile.isDefault);
-    })
-    .map((entry) =>
-      ctx.unavailable(profileCard(entry.profile, entry), SIGN_IN),
-    );
+    .filter(({ login }) => login.emptied)
+    .flatMap((entry) => {
+      const { login, profile } = entry;
+      const endedAt = epochMs(login.emptied.refreshTokenExpiresAt) ?? ctx.now();
+      const lastResort = ctx.now() - endedAt > UNUSED_AFTER_MS;
+      if (lastResort && !profile.isDefault) return [];
+      const card = { ...profileCard(profile, entry), lastResort };
+      return [ctx.unavailable(card, SIGN_IN)];
+    });
 
 // The card of a login that isn't asked now, as it is hidden or was asked too
 // often; null for one to ask. An expired one isn't asked anyway, and may be
@@ -481,8 +484,6 @@ export const collect = async (ctx) => {
     documents.filter((_, i) => cards[i] || logins[i].unread),
   );
   const shown = desktop ? [...cards, desktop] : cards;
-  // An old login in WSL is no reason for a card of its own.
-  const isOnly = !ctx.wsl && !shown.some(Boolean);
   const cardless = entries.filter((_, i) => cards.at(i) === null);
-  return [...shown, ...emptiedCards(ctx, cardless, isOnly)];
+  return [...shown, ...emptiedCards(ctx, cardless)];
 };
