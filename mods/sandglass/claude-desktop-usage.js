@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { pickLogin } from './desktop-login.js';
+import { isLockedAway } from './keyring.js';
 
 const HOME = os.homedir();
 const ASK = process.argv[2] === 'profile' ? 'profile' : 'usage';
@@ -148,7 +149,10 @@ const linuxStores = () => {
     : [keyring, wallet];
 };
 
-// What a store holds: '' for nothing, null when its program isn't installed.
+// What a store holds: '' for nothing, null when its program isn't installed, and
+// LOCKED when it may hold the password but didn't hand it over. KDE's wallet
+// doesn't say which, so its no counts as locked.
+const LOCKED = Symbol('locked');
 const storedPassword = ([command, args]) => {
   const started = Date.now();
   try {
@@ -160,19 +164,20 @@ const storedPassword = ([command, args]) => {
   } catch (error) {
     if (error.code === 'ENOENT') return null;
     if (Date.now() - started >= PROMPT_MS) throw new StoreError('keychain');
-    return '';
+    return command !== 'secret-tool' || isLockedAway(args.slice(1))
+      ? LOCKED
+      : '';
   }
 };
 
 // The first password that opens the login: one desktop's store can still hold
-// an old one from before the person moved to the other. When none does, a prompt
-// may have been dismissed, so it counts as refused and isn't asked at once again.
+// an old one from before the person moved to the other.
 const linuxDecrypt = (blob) => {
-  let isAnswered = false;
+  const answers = [];
   for (const store of linuxStores()) {
     const password = storedPassword(store);
-    isAnswered ||= password !== null;
-    if (!password) continue;
+    answers.push(password);
+    if (!password || password === LOCKED) continue;
     try {
       const text = cbcDecrypt(blob, chromiumKey(password, 1));
       JSON.parse(text);
@@ -181,7 +186,11 @@ const linuxDecrypt = (blob) => {
       // Not this one.
     }
   }
-  throw new StoreError(isAnswered ? 'keychain' : 'no secret-tool');
+  if (answers.includes(LOCKED)) throw new StoreError('keychain');
+  if (answers.every((answer) => answer === null)) {
+    throw new StoreError('no secret-tool');
+  }
+  throw new Error('no key');
 };
 
 const decrypt = (blob, dir) => {

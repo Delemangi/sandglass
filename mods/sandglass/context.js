@@ -19,11 +19,12 @@ const KEEPS_REFUSING = 3;
 // How long a login in the OS store is left alone once its read was refused.
 // Long enough to answer the store's prompt.
 const STORE_TIMEOUT_MS = 25_000;
+const SEARCH_TIMEOUT_MS = 5_000;
 const STORE_PAUSE_MS = 60 * 60 * 1_000;
 // `security`'s exit code for an item that isn't there.
 export const KEYCHAIN_NO_ITEM = 44;
-// secret-tool says the same for a missing item and a dismissed prompt, but
-// only a prompt (or a locked keyring) takes this long.
+// secret-tool says the same for a missing item and a dismissed prompt, but only a
+// prompt (or a locked keyring) takes this long; a quicker answer is looked into.
 const PROMPT_MS = 2_000;
 
 const REPEATED_SLASHES = /\/{2,}/gu;
@@ -93,6 +94,14 @@ const createStore = ({ host, now, run }) => {
   const pauses = new Map();
   const isStorePaused = (key) => now() < (pauses.get(key) ?? 0);
   const pauseStore = (key) => pauses.set(key, now() + STORE_PAUSE_MS);
+  // Whether the keyring has an item it didn't hand over: `search` finds a locked
+  // one without asking the person (also in keyring.js, for the Node helpers).
+  const isLockedAway = async (command, [, ...attributes]) => {
+    const found = await run(command, ['search', ...attributes], {
+      timeout: SEARCH_TIMEOUT_MS,
+    });
+    return Boolean(String(found?.stdout ?? '').trim());
+  };
   return {
     isStorePaused,
     pauseStore,
@@ -109,7 +118,8 @@ const createStore = ({ host, now, run }) => {
       const refused =
         host.platform() === 'macos'
           ? result?.code !== KEYCHAIN_NO_ITEM
-          : now() - started >= PROMPT_MS;
+          : now() - started >= PROMPT_MS ||
+            (result !== null && (await isLockedAway(command, args)));
       if (refused) pauseStore(key);
       return { refused, text: result ? '' : null };
     },
@@ -306,6 +316,10 @@ export const createContext = (host) => {
     claim: () => true,
 
     cool,
+
+    // Tells that a card isn't wanted any more, so one kept from before goes at
+    // once; index.js gives each refresh its own.
+    drop: () => null,
 
     expand,
 

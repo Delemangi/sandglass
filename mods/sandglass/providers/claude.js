@@ -431,8 +431,11 @@ const collectDesktop = async (ctx, documents) => {
   const config = await ctx.readJson(ctx.inHome(file));
   const accountUuid = text(config?.lastKnownAccountUuid);
   const sealed = config?.['oauth:tokenCacheV2'] ?? config?.['oauth:tokenCache'];
-  if (!accountUuid || !sealed || usesDesktopAccount(documents, accountUuid))
+  if (!accountUuid || !sealed) return null;
+  if (usesDesktopAccount(documents, accountUuid)) {
+    ctx.drop(DESKTOP_ID);
     return null;
+  }
 
   // No terminal runs the desktop app, so focus dimming always dims it, and
   // ctrl-click has nothing to start.

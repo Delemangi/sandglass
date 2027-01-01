@@ -99,6 +99,9 @@ describe(
     test('says what is missing', () => {
       assert.equal(ask().error, 'no secret-tool');
       addSecretTool('old');
+      assert.equal(ask().error, 'login unreadable');
+      // Locked: found, but not handed over.
+      addProgram('secret-tool', 'search application Claude', '[/1]');
       assert.equal(ask().error, 'keychain');
     });
 

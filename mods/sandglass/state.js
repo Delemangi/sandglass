@@ -14,7 +14,7 @@ const STALE_AFTER_MS = 10 * 60 * 1_000;
 export const KEEP_MISSING_MS = 30 * 60 * 1_000;
 
 // Antigravity is only asked on slow refreshes; quick ones keep its reading.
-const SLOW_PROVIDERS = new Set(['antigravity']);
+export const SLOW_PROVIDERS = new Set(['antigravity']);
 
 const hasReadings = (provider) => provider?.windows?.length > 0;
 

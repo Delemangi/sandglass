@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { decodeKeychainLogin } from './go-keyring.js';
+import { isLockedAway } from './keyring.js';
 
 const NO_STORE = process.argv.includes('--no-store');
 const argv = process.argv.slice(2).filter((arg) => arg !== '--no-store');
@@ -79,7 +80,8 @@ const readSecretService = () => {
     } catch {
       // A locked keyring never answers, and a dismissed prompt would only come
       // back. Otherwise try the next attribute spelling.
-      store.refused = Date.now() - started >= PROMPT_MS;
+      store.refused =
+        Date.now() - started >= PROMPT_MS || isLockedAway(lookup.slice(1));
       if (store.refused) break;
     }
   }

@@ -522,3 +522,23 @@ describe('with Herdr itself in a distribution', () => {
     assert.ok(host.calls.exec.flat().every((part) => !WINDOWS_ONLY.test(part)));
   });
 });
+
+test('a copy that matches again goes at once', async () => {
+  const host = wslHost({
+    agents: [{ installed: true, key: 'claude' }],
+    files: {
+      '.claude/.credentials.json': { claudeAiOauth: { accessToken: 'one' } },
+      [`${UBUNTU}/.claude/.credentials.json`]: {
+        claudeAiOauth: { accessToken: 'two' },
+      },
+    },
+  });
+  const { hidden, providers } = await createCollectors(host).collectAll({
+    only: new Set(['claude']),
+  });
+  assert.deepEqual(
+    providers.map((p) => p.id),
+    ['claude'],
+  );
+  assert.deepEqual(hidden, ['claude-wsl-ubuntu']);
+});

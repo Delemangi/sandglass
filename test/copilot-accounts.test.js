@@ -162,6 +162,22 @@ describe('Copilot accounts', () => {
     }
   });
 
+  test('every account keeps its card after a restart while limited', async () => {
+    const kept = new Map();
+    const status = {};
+    await ids(github({ files, kept, status }));
+    status.alice = 429;
+    // Refused at the first read, then while that pause lasts.
+    for (const asked of [['alice'], []]) {
+      const restarted = github({ files, kept, status });
+      assert.deepEqual(await ids(restarted), [
+        'alice: copilot',
+        'bob: copilot-bob',
+      ]);
+      assert.deepEqual(restarted.asked, asked);
+    }
+  });
+
   test("another account's trouble doesn't hide a refusal", async () => {
     for (const order of [
       ['a', 'b'],

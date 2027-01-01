@@ -5,7 +5,12 @@
 // copy takes the read over and asks only the providers that hadn't answered.
 // Free of Herdr imports, so the Node tests can load it.
 import { isCardHidden } from './options.js';
-import { cachedProviders, isReadDue, mergeProgram } from './state.js';
+import {
+  cachedProviders,
+  isReadDue,
+  mergeProgram,
+  SLOW_PROVIDERS,
+} from './state.js';
 
 const SLOW_EVERY_MS = 10 * 60 * 1_000;
 const SLOW_SLACK_MS = 30 * 1_000;
@@ -84,7 +89,11 @@ export class Reader {
         slow,
       });
     };
-    const { hidden, removed } = await this.collectAll({
+    const {
+      hidden,
+      removed,
+      wsl = true,
+    } = await this.collectAll({
       onLate: (parts) => this.addLate(parts),
       only: read.only,
       onResult: (program, cards) => {
@@ -117,6 +126,7 @@ export class Reader {
     this.providers = this.providers.filter(
       (p) =>
         !isCardHidden(p, hidden) &&
+        (wsl || !p.wsl) &&
         (Boolean(p.wsl) || p.launch === false || !removed.includes(p.program)),
     );
     // Cards not read this time stay a while, marked stale.
@@ -142,7 +152,12 @@ export class Reader {
       this.polledAt = read.startedAt;
       if (read.slow) this.slowAt = read.startedAt;
     }
-    for (const { key } of this.resetsSince()) this.resetsAsked.add(key);
+    for (const { key, program } of this.resetsSince()) {
+      const isAsked = read.only?.has(program) ?? true;
+      if (isAsked && (read.slow || !SLOW_PROVIDERS.has(program))) {
+        this.resetsAsked.add(key);
+      }
+    }
   }
 
   // The programs to ask before the next poll: those not reached last time, and
