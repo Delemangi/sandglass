@@ -15,7 +15,7 @@ const MAX_20X = /max_20x/u;
 const scopesOf = (key) =>
   SCOPES.exec(String(key))?.groups.scopes.split(' ') ?? [];
 
-// The plan's key for parse.js, from an app's or Claude Code's login: Max 20x from the rate-limit tier, else the
+// The plan's key for parse/common.js, from an app's or Claude Code's login: Max 20x from the rate-limit tier, else the
 // subscription type ("pro", "max", ...).
 export const loginPlan = (entry) => {
   if (MAX_20X.test(String(entry?.rateLimitTier ?? ''))) return 'max20x';

@@ -1,4 +1,5 @@
-import { parseJsonReply, parseOpenCode } from '../parse.js';
+import { parseJsonReply } from '../parse/common.js';
+import { parseOpenCode } from '../parse/opencode.js';
 import { runHelper } from './shared.js';
 
 export const provider = {

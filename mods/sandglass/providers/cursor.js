@@ -1,5 +1,6 @@
 import { isAuthError } from '../context.js';
-import { parseCursor, parseJsonReply, prettyPlan } from '../parse.js';
+import { parseJsonReply, prettyPlan } from '../parse/common.js';
+import { parseCursor } from '../parse/cursor.js';
 import { POWERSHELL_ARGS, uniqueLogins, USER_AGENT } from './shared.js';
 
 export const provider = {

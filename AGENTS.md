@@ -7,7 +7,7 @@ behavior and `mods/sandglass/README.md` for provider details.
 
 - `main.js` and every module it imports (`actions.js`, `cards.js`,
   `widgets.js`, `state.js`, `strip.js`, `providers/`, `context.js`,
-  `parse.js`, `format.js`, `desktop-login.js`, `layout.js`, `wsl.js`, `launch.js`, `focus.js`,
+  `parse/`, `format.js`, `desktop-login.js`, `layout.js`, `wsl.js`, `launch.js`, `focus.js`,
   `options.js`, `outages.js`, `drag.js`, `prefs.js`, `reader.js`, `renewals.js`, `settings-page.js`, `sha256.js`) run
   in Herdr's QuickJS runtime,
   not Node. There is no `Temporal`, `Intl`,
@@ -37,7 +37,7 @@ behavior and `mods/sandglass/README.md` for provider details.
 - Do not poll Claude's usage endpoint harder; keep the 429 cooldown.
 - Never start a stopped WSL distribution: read only the ones `find-wsl.js`
   lists as running.
-- Keep `parse.js`, `state.js`, `strip.js`, `format.js`, `context.js`,
+- Keep `parse/`, `state.js`, `strip.js`, `format.js`, `context.js`,
   `providers/`, `layout.js`, `wsl.js`, `launch.js`, `focus.js`, `options.js`,
   `outages.js`, `drag.js`, `reader.js`, `renewals.js` and `sha256.js` free of Herdr imports so the Node tests in
   `test/` can load them. Machine access goes through the `host` object passed
@@ -60,7 +60,8 @@ view, so also verify UI changes in Herdr.
 Add `mods/sandglass/providers/<name>.js` exporting `provider` (id, name, icon,
 the Herdr `programs.json` key as `program`, and `usageUrl` if it has a usage
 page) and `collect(ctx)`, which returns a report, an `unavailable` notice, or
-null for no card (or an array of them, one per account). Set `tint: true`
+null for no card (or an array of them, one per account). Turn its reply into
+windows in `mods/sandglass/parse/<name>.js`. Set `tint: true`
 when its icon should take the theme's text color. Then list it in
 `providers/index.js` (in `SLOW`, and in `SLOW_PROVIDERS` in `state.js`, if
 it is asked only every 10 minutes), add its name to the palette words in

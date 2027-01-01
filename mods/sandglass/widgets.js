@@ -14,7 +14,7 @@ export const levelColor = (left, t) => {
   return t.ansi2;
 };
 
-export const providerIcon = (provider, size, t) => {
+const providerIcon = (provider, size, t) => {
   if (!provider.icon) {
     return div().size(size).flex_none().rounded(3).bg(t.raised);
   }
@@ -42,6 +42,22 @@ export const withDot = (icon, isOn, t) =>
             .bg(t.ansi3),
         )
     : icon;
+
+// An icon button in the panel's header.
+export const headerButton = (t, { id, onClick, picture, tooltip }) =>
+  div()
+    .id(id)
+    .size(22)
+    .flex_none()
+    .flex()
+    .items_center()
+    .justify_center()
+    .rounded(5)
+    .text_color(t.dim)
+    .hover((s) => s.bg(t.hover).text_color(t.foreground))
+    .tooltip(tooltip)
+    .on_click(onClick)
+    .child(picture);
 
 // A card's provider icon on a small raised tile.
 export const iconTile = (provider, t) =>

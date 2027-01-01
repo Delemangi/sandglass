@@ -6,7 +6,7 @@
 // its command line, as ctrl-click does; otherwise Herdr can't tell which
 // login the terminal uses, so every login of its program stays lit. Free of
 // Herdr imports, so the Node tests can load it.
-export const PROFILE_LABEL = 'sandglass.profile';
+const PROFILE_LABEL = 'sandglass.profile';
 // The variables that point a CLI at another login folder (launch.js sets
 // them when ctrl-click opens one).
 const FOLDER_VARIABLES = new Set(['CLAUDE_CONFIG_DIR', 'CODEX_HOME']);
