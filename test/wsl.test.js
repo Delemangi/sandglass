@@ -9,6 +9,7 @@ import {
   parseWslPath,
   toLinuxPath,
   toWindowsPath,
+  usersByHome,
   wslArgs,
   wslCard,
   wslPlaces,
@@ -111,6 +112,14 @@ test('distroSlug and wslPlaces name each home', () => {
 });
 
 const keys = (homes) => wslPlaces(homes).map((p) => p.key);
+
+test('a home two users share is the first one', () => {
+  const users = usersByHome(
+    'root:x:0:0:root:/root:/bin/bash\noperator:x:11:0:operator:/root:/sbin/nologin\nme:x:1000:1000::/home/me:/bin/bash\n',
+  );
+  assert.equal(users.get('/root'), 'root');
+  assert.equal(users.get('/home/me'), 'me');
+});
 
 test("root's home leaves the other cards' ids alone", () => {
   const root = { distro: 'Ubuntu', home: '//wsl.localhost/Ubuntu/root' };

@@ -112,6 +112,17 @@ export const wslArgs = (
   ...args.map((arg) => linuxArg(arg, distro)),
 ];
 
+// For find-wsl.js: each user's name by home folder, from an /etc/passwd. The
+// first one counts, as Fedora's "operator" also has /root.
+export const usersByHome = (passwd) =>
+  new Map(
+    passwd
+      .split('\n')
+      .map((line) => line.trim().split(':'))
+      .toReversed()
+      .map((fields) => [fields[5], fields[0]]),
+  );
+
 // What find-wsl.js printed: each running distribution's user homes.
 export const parseWslHomes = (reply) =>
   (Array.isArray(reply?.homes) ? reply.homes : []).filter(

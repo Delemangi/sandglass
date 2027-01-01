@@ -9,6 +9,8 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 
+import { usersByHome } from './wsl.js';
+
 const SKIPPED = /^(?:docker-desktop|podman-machine|podman-)/iu;
 const NUL = /\0/gu;
 const LINES = /\r?\n/u;
@@ -37,8 +39,7 @@ const listed = (flags) => {
 
 const running = () => listed(['--running']);
 
-// Each user's name by home folder, from the distribution's /etc/passwd: the
-// first one's, as Fedora's "operator" also has /root.
+// Each user's name by home folder, from the distribution's /etc/passwd.
 const usersOf = (distro) => {
   try {
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- A running distribution's list of users.
@@ -46,10 +47,7 @@ const usersOf = (distro) => {
       `//wsl.localhost/${distro}/etc/passwd`,
       'utf8',
     );
-    const entries = text.split(LINES).map((line) => line.split(':'));
-    return new Map(
-      entries.toReversed().map((fields) => [fields[5], fields[0]]),
-    );
+    return usersByHome(text);
   } catch {
     return new Map();
   }
