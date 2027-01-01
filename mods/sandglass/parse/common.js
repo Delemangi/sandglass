@@ -36,6 +36,22 @@ export const title = (text) =>
     .replaceAll(WORD_SEPARATORS, ' ')
     .replaceAll(WORD_STARTS, (c) => c.toUpperCase());
 
+const MODEL_WORDS = /[\s_-]+/gu;
+const GPT_VERSION = /^GPT (?<version>\d)/u;
+
+// "gpt-6-astra" as "GPT-6 Astra".
+export const modelName = (key) =>
+  asText(key)
+    .split(MODEL_WORDS)
+    .filter(Boolean)
+    .map((word) =>
+      word.toLowerCase() === 'gpt'
+        ? 'GPT'
+        : word.charAt(0).toUpperCase() + word.slice(1),
+    )
+    .join(' ')
+    .replace(GPT_VERSION, 'GPT-$<version>');
+
 const clampPercent = (value) => {
   const n = Number(value);
   return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : null;

@@ -1,7 +1,6 @@
 // Codex's usage reply as a card's windows, plan and extra lines.
-import { shortDate } from '../format.js';
+import { backAt, shortDate } from '../format.js';
 import {
-  asText,
   count,
   credit,
   DAY,
@@ -11,7 +10,9 @@ import {
   isText,
   lines,
   makeWindow,
+  modelName,
   MONTH,
+  monthLength,
   positive,
   prettyPlan,
   WEEK,
@@ -38,26 +39,25 @@ const codexLabel = (seconds, slot) => {
   return slot === 'primary' ? 'Primary' : 'Secondary';
 };
 
-const MODEL_WORDS = /[\s_-]+/gu;
-const GPT_VERSION = /^GPT (?<version>\d)/u;
-
-// "gpt-6-astra" as "GPT-6 Astra".
-const modelName = (key) =>
-  asText(key)
-    .split(MODEL_WORDS)
-    .filter(Boolean)
-    .map((word) =>
-      word.toLowerCase() === 'gpt'
-        ? 'GPT'
-        : word.charAt(0).toUpperCase() + word.slice(1),
-    )
-    .join(' ')
-    .replace(GPT_VERSION, 'GPT-$<version>');
-
-const unavailableModels = (body) =>
-  Object.entries(body?.model_usage ?? {})
+// "GPT-6 Astra unavailable until 14:30": the models the account can't use now,
+// those back at the same time together.
+const unavailableModels = (body, now) => {
+  const blocked = Object.entries(body?.model_usage ?? {})
     .filter(([, usage]) => usage?.available === false)
-    .map(([key]) => modelName(key));
+    .map(([key, usage]) => {
+      const at = epochMs(usage.available_at);
+      return {
+        name: modelName(key),
+        until: at !== null && at > now ? ` until ${backAt(at, now)}` : '',
+      };
+    });
+  return Object.entries(Object.groupBy(blocked, ({ until }) => until))
+    .map(
+      ([until, models]) =>
+        `${models.map(({ name }) => name).join(', ')} unavailable${until}`,
+    )
+    .join('; ');
+};
 
 export const codexResetCount = (body) =>
   Number(body?.rate_limit_reset_credits?.available_count) || 0;
@@ -106,13 +106,49 @@ const codexCredits = (body) => {
   return credit('Credits', `${count(balance)} left`, tip || null);
 };
 
-const codexNote = (body) => {
+const isSpendReached = (body) => body?.spend_control?.reached === true;
+
+const codexNote = (body, now) => {
+  if (isSpendReached(body)) return 'Spending limit reached';
   if (body?.rate_limit?.limit_reached) return 'Limit reached';
-  const blocked = unavailableModels(body);
-  return blocked.length > 0 ? `${blocked.join(', ')} unavailable` : null;
+  return unavailableModels(body, now) || null;
 };
 
-export const parseCodex = (body, { resets = null } = {}) => {
+const SPEND_UNITS = {
+  credit: (left, limit) => `${count(left)} of ${count(limit)} credits left`,
+  usd: (left, limit) => `$${left.toFixed(2)} of $${limit.toFixed(2)} left`,
+};
+
+// The person's own monthly spending limit, which a workspace can set. Once it
+// is reached Codex stops, whatever the other limits have left. Null when there
+// is none; one in a unit not known here shows only once it is reached.
+const spendWindow = (body) => {
+  const own = body?.spend_control?.individual_limit;
+  const describe = SPEND_UNITS[own?.unit ?? 'credit'];
+  const limit = Number(own?.limit);
+  const used = Number(own?.used);
+  const isReached = isSpendReached(body);
+  const isKnown = describe && positive(limit) && Number.isFinite(used);
+  if (!isKnown && !isReached) return null;
+  const left = Math.max(0, limit - used);
+  // Until Codex says it is reached, a last bit is left.
+  const share = Math.max((left / limit) * 100, 0.1);
+  return makeWindow({
+    durationSec: monthLength(own?.reset_at),
+    id: 'codex:spend',
+    label: 'Spending limit',
+    note: isKnown ? describe(left, limit) : null,
+    remaining: isReached ? 0 : share,
+    resetsAt: own?.reset_at,
+    short: 'Spend',
+  });
+};
+
+// Whether credits take over once the plan's limits are empty.
+const codexPaysOn = (body) =>
+  codexCredits(body) !== null && !isSpendReached(body);
+
+export const parseCodex = (body, { now = Date.now(), resets = null } = {}) => {
   const windows = [];
   const seen = new Set();
 
@@ -150,12 +186,13 @@ export const parseCodex = (body, { resets = null } = {}) => {
     add('primary', limit?.primary_window, name);
     add('secondary', limit?.secondary_window, name);
   }
+  windows.push(...lines(spendWindow(body)));
 
   return {
     account: isText(body?.email) ? body.email : null,
     extras: lines(codexCredits(body), codexResets(body, resets)),
-    note: codexNote(body),
-    paysOn: codexCredits(body) !== null,
+    note: codexNote(body, now),
+    paysOn: codexPaysOn(body),
     plan: prettyPlan(body?.plan_type),
     windows,
   };

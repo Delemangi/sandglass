@@ -37,6 +37,14 @@ const BUCKET_WINDOWS = {
   weekly: { durationSec: WEEK, label: 'Weekly', short: 'wk' },
 };
 
+// "Models within this group: Gemini Neon, Gemini Carbon" as a line for the
+// group's limits; none when it says something else.
+const GROUP_MODELS = /^models within this group:\s*(?<models>\S.*)$/iu;
+const groupModels = (group) => {
+  const models = GROUP_MODELS.exec(asText(group?.description).trim());
+  return models ? [`Covers ${models.groups.models}`] : [];
+};
+
 const isDeadReset = (value) => {
   if (!value) return true;
   const text = String(value);
@@ -53,6 +61,7 @@ const antigravityWindow = (group, bucket) => {
   const groupName = groupLabel(group?.name);
   const label = `${groupName} · ${windowName}`;
   return makeWindow({
+    details: groupModels(group),
     durationSec: known?.durationSec ?? null,
     id: `agy:${group?.name ?? 'group'}:${bucket?.id ?? label}`,
     label,
