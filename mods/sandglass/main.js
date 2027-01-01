@@ -17,16 +17,17 @@ import {
   shared,
   terminals,
   theme,
-  window,
 } from 'herdr';
 
 import {
   addToLayout,
   BUTTON_ID,
   dockedId,
+  guestDistro,
   isHidden,
   launchAgent,
   listenForCommands,
+  machinePlatform,
   nameBlock,
   openSettings,
   openUrl,
@@ -115,6 +116,7 @@ const collectors = createCollectors({
   appHome,
   exec,
   fetch: (url, options) => fetch(url, options),
+  guest: guestDistro,
   home,
   keep: (key, value) => {
     try {
@@ -125,7 +127,7 @@ const collectors = createCollectors({
   },
   knownAgents,
   now: () => Date.now(),
-  platform: () => window()?.platform,
+  platform: machinePlatform,
   readTextFile,
   recall: (key) => localStorage.getItem(key),
   settings: settingsNow,
@@ -628,7 +630,7 @@ export default class AgentUsage extends View {
           ...(Array.isArray(published) ? published : []),
         ],
         editor: this.editor,
-        isWindows: window()?.platform === 'windows',
+        isWindows: machinePlatform() === 'windows',
         kinds: providerKinds,
         named: sortedCards(),
         overlay: this.overlay,

@@ -12,6 +12,7 @@ import {
   nextCommand,
   openOverlay,
   run,
+  settings,
   shared,
   spaces,
   window,
@@ -36,6 +37,18 @@ export const BUTTON_ID = 'sandglass-button';
 // How long to wait for a cloned layout to become the shown one.
 const SWITCH_WAIT_MS = 3_000;
 const SWITCH_STEP_MS = 100;
+
+// The WSL distribution Herdr itself works in (its `wsl` setting on Windows),
+// or null. The home folder, the programs and the terminals are then the
+// distribution's; only the window and `appHome()` stay on Windows.
+export const guestDistro = () => {
+  const distro = settings()?.wsl;
+  return typeof distro === 'string' && distro !== '' ? distro : null;
+};
+
+// The system the logins, programs and terminals are on.
+export const machinePlatform = () =>
+  guestDistro() ? 'linux' : window()?.platform;
 
 export const isHidden = () => window()?.visible === false;
 
@@ -195,7 +208,11 @@ const OPENERS = {
 
 export const openUrl = async (url) => {
   try {
-    await exec(OPENERS[window()?.platform] ?? 'xdg-open', [url]);
+    // A distribution has no browser of its own, but can start Windows'.
+    const opener = guestDistro()
+      ? 'explorer.exe'
+      : (OPENERS[window()?.platform] ?? 'xdg-open');
+    await exec(opener, [url]);
   } catch {
     // No browser opener on this machine; the click does nothing.
   }
@@ -214,7 +231,7 @@ export const launchAgent = async (provider, props) => {
       agents: await knownAgents(),
       cwd: place.cwd,
       envHelper: `${appHome()}/mods/sandglass/with-env.ps1`,
-      platform: window()?.platform,
+      platform: machinePlatform(),
       props,
     });
     if (!next) return;

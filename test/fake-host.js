@@ -16,6 +16,7 @@ export const fakeHost = ({
   agents,
   commands = {},
   files = {},
+  guest = null,
   platform = 'windows',
   replies = {},
 } = {}) => {
@@ -41,6 +42,7 @@ export const fakeHost = ({
       if (!reply) return Promise.reject(new Error('offline'));
       return Promise.resolve(Array.isArray(reply) ? reply.shift() : reply);
     },
+    guest: () => guest,
     home: () => HOME,
     knownAgents: agents && (() => agents),
     now: () => clock,

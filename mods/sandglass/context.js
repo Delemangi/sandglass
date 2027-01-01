@@ -1,9 +1,12 @@
 import { backAt } from './format.js';
 import { isCardHidden } from './options.js';
 import { sha256Hex } from './sha256.js';
+import { toLinuxPath } from './wsl.js';
 
-// host = { appHome, cardId?, exec, fetch, home, keep?, knownAgents?, now,
-//   platform, readTextFile, recall?, settings? }
+// host = { appHome, cardId?, exec, fetch, guest?, home, keep?, knownAgents?,
+//   now, platform, readTextFile, recall?, settings? }
+// `guest()` is the WSL distribution Herdr itself works in, if any: `home`, `exec`
+// and `platform` are then the distribution's, and `appHome` is on Windows.
 const MOD_DIR = 'mods/sandglass';
 const MINUTE_MS = 60 * 1_000;
 // How long a provider that answers 429 is left alone, longer each time in a
@@ -268,11 +271,16 @@ export const createContext = (host) => {
   const isWindows = () => host.platform() === 'windows';
   const inHome = (...parts) =>
     joinPath(trimSlashes(String(host.home()).replaceAll('\\', '/')), ...parts);
+  const guest = () => host.guest?.() ?? null;
+  // This machine's own form of a path that may be Windows'.
+  const local = (path) => (guest() ? toLinuxPath(path, guest()) : path);
   // A folder from the settings: "~/..." is under the home folder.
   const expand = (dir) => {
     const path = dir.replaceAll('\\', '/');
     if (path === '~') return inHome();
-    return path.startsWith('~/') ? inHome(path.slice(2)) : trimSlashes(path);
+    return path.startsWith('~/')
+      ? inHome(path.slice(2))
+      : local(trimSlashes(path));
   };
 
   const readText = async (file) => {
@@ -329,7 +337,8 @@ export const createContext = (host) => {
       if (body === null) throw new Error('not JSON');
       return body;
     },
-    helper: (name) => joinPath(host.appHome(), MOD_DIR, name),
+    guest,
+    helper: (name) => local(joinPath(host.appHome(), MOD_DIR, name)),
     // In place of asking for a card the settings hide: a card to stand for it,
     // so its login still counts as seen (a copy in WSL, the desktop app's);
     // collectAll drops it. Null for a card that shows.
@@ -437,6 +446,8 @@ export const createContext = (host) => {
 
     unclear,
     waiting,
+    // A helper's path for a program of Windows'.
+    windowsHelper: (name) => joinPath(host.appHome(), MOD_DIR, name),
 
     worked: (id, source) => sources.set(id, source),
   };

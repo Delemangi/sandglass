@@ -361,3 +361,76 @@ test('isDuplicate knows a card without limits by its name and note', () => {
   assert.ok(!isDuplicate(card, [{ ...card, account: 'you' }]));
   assert.ok(!isDuplicate({ ...card, note: null }, [{ ...card, note: null }]));
 });
+
+const NODE_ANSWER = {
+  code: 0,
+  stdout: JSON.stringify({ profiles: ['.claude', '.claude-2'] }),
+};
+const guestHost = ({ commands, settings }) => ({
+  ...fakeHost({
+    agents: [{ installed: true, key: 'claude' }],
+    commands,
+    files: {
+      '/home/me/.claude-2/.credentials.json': LOGIN,
+      '/home/me/.claude/.credentials.json': LOGIN,
+    },
+    guest: UBUNTU.split('/', 4)[3],
+    platform: 'linux',
+    replies: { [CLAUDE_URL]: json(200, claudeUsage) },
+  }),
+  appHome: () => String.raw`C:\Users\me\.config\herdr-app`,
+  home: () => '/home/me',
+  settings: () => settings,
+});
+const HELPER = 'Users/me/.config/herdr-app/mods/sandglass/find-profiles.js';
+const helperCalls = (host) =>
+  host.calls.exec.filter((call) =>
+    call.some((part) => part.endsWith('find-profiles.js')),
+  );
+
+const WINDOWS_ONLY = /find-wsl\.js$|^powershell$/u;
+
+describe('with Herdr itself in a distribution', () => {
+  test('its own Node runs the helpers, by their path there', async () => {
+    const host = guestHost({ commands: { node: NODE_ANSWER } });
+    await createCollectors(host).collectClaude();
+    assert.deepEqual(
+      helperCalls(host).map((call) => call.slice(0, 3)),
+      [['node', `/mnt/c/${HELPER}`, '.claude']],
+    );
+  });
+
+  test("Windows' Node does when it has none, or one that fails", async () => {
+    for (const node of [undefined, { code: 1, stdout: '' }]) {
+      const host = guestHost({ commands: { node, 'node.exe': NODE_ANSWER } });
+      await createCollectors(host).collectClaude();
+      const call = helperCalls(host).at(-1).slice(0, 5);
+      assert.deepEqual(
+        call.map((part) => part.replaceAll('\\', '/')),
+        ['node.exe', `C:/${HELPER}`, '--home', UBUNTU, '.claude'],
+      );
+    }
+  });
+
+  test('reads no distribution as another machine, and folders of both', async () => {
+    const host = guestHost({
+      commands: { node: NODE_ANSWER },
+      settings: {
+        claude: [
+          { dir: 'C:/Users/me/.claude-win', label: 'Win' },
+          { dir: `${UBUNTU}/.claude-2`, label: 'Two' },
+        ],
+      },
+    });
+    const read = [];
+    const { readTextFile } = host;
+    host.readTextFile = (file) => {
+      read.push(file);
+      return readTextFile(file);
+    };
+    await createCollectors(host).collectAll();
+    assert.ok(read.includes('/mnt/c/Users/me/.claude-win/.credentials.json'));
+    assert.ok(read.every((file) => !file.startsWith('//wsl')));
+    assert.ok(host.calls.exec.flat().every((part) => !WINDOWS_ONLY.test(part)));
+  });
+});

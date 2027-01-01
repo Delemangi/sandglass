@@ -139,6 +139,27 @@ describe('the panel', () => {
     ]);
   });
 
+  test('with Herdr in a WSL distribution, it is Linux but for the browser', async () => {
+    const own = `${CARD}claude`;
+    herdr.platform = 'windows';
+    herdr.wsl = 'Ubuntu';
+    herdr.agents = [{ installed: true, key: CLAUDE, run: ['claude'] }];
+    const { open, panel } = await openPanel([
+      { ...card(CLAUDE, 60), configDir: '/home/me/.claude-2' },
+    ]);
+    click(panel.render(), own);
+    assert.deepEqual(herdr.execs, [['explorer.exe', CLAUDE_URL]]);
+    click(panel.render(), own, { modifiers: { control: true } });
+    await setImmediate();
+    assert.deepEqual(herdr.ran.at(-1)[1].argv, [
+      '/usr/bin/env',
+      'CLAUDE_CONFIG_DIR=/home/me/.claude-2',
+      'claude',
+    ]);
+    const texts = textOf(open({ overlay: 'o1', page: 'settings' }).render());
+    assert.equal(texts.includes('WSL'), false);
+  });
+
   test('a ctrl-click or cmd-click opens the agent in a new tab', async () => {
     herdr.agents = [{ installed: true, key: CLAUDE, run: ['claude'] }];
     const { panel } = await openPanel([card(CLAUDE, 60)]);

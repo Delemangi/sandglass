@@ -129,6 +129,12 @@ chip, pace-marked remaining bars and reset countdowns.
   homes), a "WSL" account prefix and `wsl`, and one whose
   account (or, without one, readings) matches a Windows card is dropped.
   Props folders inside a distribution are read only by its context.
+- Herdr's own WSL mode (`settings().wsl`, a distribution's name): `home()`,
+  `exec` and the terminals are the distribution's, while `window().platform`
+  and `appHome()` stay Windows'. Everything acts as on Linux
+  (`machinePlatform` in `actions.js`), with Windows paths (helpers, folders in
+  the props) turned into `/mnt/<drive>` ones and pages opened with
+  `explorer.exe`; a helper falls back to `node.exe` with `--home`.
 - A provider that fails or is missing from a refresh keeps its last reading,
   marked stale, for up to 30 minutes, also when a refresh reads nothing at
   all. One that says why it has none keeps each limit until it resets. An expired Claude login shows its Refresh link from the start, beside
