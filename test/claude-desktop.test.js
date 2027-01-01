@@ -274,3 +274,28 @@ test('an account shown from WSL gets no desktop card', async () => {
   const { ids } = await read('U1', ['claude-wsl-ubuntu']);
   assert.deepEqual(ids, [DESKTOP_ID]);
 });
+
+test("a distribution's desktop app is not read from Windows", async () => {
+  const home = '//wsl.localhost/Ubuntu/home/me';
+  const homes = { homes: [{ distro: 'Ubuntu', home }], installed: true };
+  const host = fakeHost({
+    commands: {
+      node: (args) =>
+        args[0].endsWith('find-wsl.js')
+          ? { code: 0, stdout: JSON.stringify(homes) }
+          : { code: 1 },
+      'wsl.exe': () => ({
+        code: 0,
+        stdout: JSON.stringify({ status: 200, usage: claudeUsage }),
+      }),
+    },
+    files: {
+      [`${home}/.config/Claude/config.json`]:
+        desktopConfig()['AppData/Roaming/Claude/config.json'],
+    },
+  });
+  const { providers } = await createCollectors(host).collectAll({
+    only: new Set(['claude']),
+  });
+  assert.deepEqual(providers, []);
+});
