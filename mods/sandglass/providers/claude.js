@@ -109,7 +109,12 @@ const claudeOauth = async (ctx, profile) => {
   const emptied = oauth || unread ? null : both.find((one) => isEmptied(one));
   // Surely signed out, rather than a login that couldn't be read this time.
   const isGone = !oauth && !emptied && !unread && !isFileUnread;
-  return { emptied: emptied ?? null, isGone, oauth, unread };
+  return {
+    emptied: emptied ?? null,
+    isGone,
+    oauth,
+    unread: unread || isFileUnread,
+  };
 };
 
 const text = (value) => (typeof value === 'string' ? value.trim() : '');

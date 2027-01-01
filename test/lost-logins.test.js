@@ -180,7 +180,18 @@ describe('a login that is gone', () => {
       'codex',
       'codex-work~',
     ]);
-    Object.assign(host, { exec, readTextFile });
+    // Nor does a card that only asks to sign in go meanwhile.
+    Object.assign(host, {
+      exec,
+      fetch: () => Promise.resolve(json(401, {})),
+      readTextFile,
+    });
+    host.advance(31 * MINUTE);
+    const notices = ['codex', 'codex-work'];
+    assert.deepEqual(await read({ retryRefused: true }), notices);
+    host.exec = () => Promise.resolve(null);
+    assert.deepEqual(await read({ retryRefused: true }), notices);
+    host.exec = exec;
     files['.codex-work/auth.json'] = undefined;
     assert.deepEqual(await read({ retryRefused: true }), ['codex']);
   });

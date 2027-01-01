@@ -73,7 +73,10 @@ const dropLost = async (ctx, { base, found, ids, markers }) => {
       const files = await Promise.all(
         markers.map((marker) => ctx.readLogin(ctx.inHome(name, marker))),
       );
-      if (files.some(({ gone }) => !gone)) return name;
+      if (files.some(({ gone }) => !gone)) {
+        ctx.unread(idFor(base, name));
+        return name;
+      }
       ctx.drop(idFor(base, name));
       return null;
     }),
