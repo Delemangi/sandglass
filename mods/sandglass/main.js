@@ -46,6 +46,7 @@ import { ago, stamp } from './format.js';
 import { wantsLaunch } from './launch.js';
 import { copyName, isShipped, stripShowProp } from './layout.js';
 import { applyPrefs, isCardHidden, stripShow } from './options.js';
+import { currentOutage, Outages, statusUrlOf, withOutages } from './outages.js';
 import { prefs, setPrefs } from './prefs.js';
 import {
   createCollectors,
@@ -125,6 +126,15 @@ const reader = new Reader({
   settingsKey: () => JSON.stringify(settingsNow()),
 });
 
+const outages = new Outages({
+  fetch: (url, options) => fetch(url, options),
+  now: () => Date.now(),
+});
+const outageOf = ({ program }) => outages.of(program);
+
+// Counts every change to what the panel draws (sync).
+const versionNow = () => reader.version + outages.version;
+
 const renewals = new Renewals({ now: () => Date.now() });
 
 // The cards the settings don't hide; a card hidden on the settings page goes
@@ -138,7 +148,10 @@ const sortedCards = () =>
 
 // Shares the cards with the status-bar strip when they changed.
 const publishStrip = () => {
-  const next = stripCards(visibleCards(), prefs().order, spentAt());
+  // On each card: which chip of a provider says it depends on those that fit.
+  const next = stripCards(visibleCards(), prefs().order, spentAt()).map(
+    (entry) => ({ ...entry, outage: outageOf(entry) }),
+  );
   const same =
     JSON.stringify(next) === JSON.stringify(shared(STRIP_KEY) ?? null);
   // Before the first read, a copy with nothing to show leaves the last cards.
@@ -579,7 +592,22 @@ export default class AgentUsage extends View {
     );
   }
 
+  // Asks the status pages of the providers shown, when due.
+  readOutages(cx, options) {
+    const due = outages.due(
+      visibleCards().map(({ program }) => program),
+      options,
+    );
+    if (due.length === 0) return;
+    cx.spawn(async (later) => {
+      await outages.read(due);
+      publishStrip();
+      if (this.sync()) later.notify();
+    });
+  }
+
   refresh(cx, options) {
+    if (options?.manual) this.readOutages(cx, { manual: true });
     void reader.read({ ...options, owner: this });
     this.follow(cx);
   }
@@ -629,6 +657,15 @@ export default class AgentUsage extends View {
         if (wantsLaunch(event)) void launchAgent(provider, block.props);
         else if (usageUrlOf(provider.id)) void openUrl(usageUrlOf(provider.id));
       },
+      openStatus({ program }) {
+        void openUrl(statusUrlOf(program));
+      },
+      outages: new Map(
+        withOutages(sortedCards(), outageOf).map(({ card: { id }, outage }) => [
+          id,
+          outage,
+        ]),
+      ),
       pending: reader.pending,
       press: (provider, event, cx) => this.drag.press(provider.id, event, cx),
       release: (cx) => this.drag.release(cx),
@@ -746,7 +783,13 @@ export default class AgentUsage extends View {
             .on_size_change((size) =>
               this.fit(size.width / zoomOf() + STRIP_PADDING),
             )
-            .children(chips.map((c) => stripChip(c, t, now))),
+            .children(
+              withOutages(chips, ({ entry }) =>
+                currentOutage(entry.outage, now),
+              ).map(({ card: chip, outage }) =>
+                stripChip({ ...chip, outage }, t, now),
+              ),
+            ),
         ),
       )
       .when(dropped > 0, (el) =>
@@ -756,14 +799,15 @@ export default class AgentUsage extends View {
 
   // Whether the cards changed since this copy last drew them.
   sync() {
-    if (this.version === reader.version) return false;
-    this.version = reader.version;
+    if (this.version === versionNow()) return false;
+    this.version = versionNow();
     return true;
   }
 
   // Reads when a poll is due, and shows what another copy read.
   tick(cx) {
+    if (!isHidden()) this.readOutages(cx);
     if (!isHidden() && !reader.isFresh()) this.refresh(cx);
-    else if (reader.loading || this.version !== reader.version) this.follow(cx);
+    else if (reader.loading || this.version !== versionNow()) this.follow(cx);
   }
 }

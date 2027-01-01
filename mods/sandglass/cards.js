@@ -4,6 +4,7 @@ import { h_flex as hFlex, v_flex as vFlex } from 'gpui-base';
 import { div, svg } from 'gpui-kit';
 
 import { ago, backAt, percent, resetIn, stamp } from './format.js';
+import { outageLines } from './outages.js';
 import { SIGN_IN as CODEX_SIGN_IN } from './providers/codex.js';
 import { usageUrlOf } from './providers/index.js';
 import {
@@ -24,6 +25,7 @@ import {
   limitMark,
   runOutText,
   spareText,
+  withDot,
 } from './widgets.js';
 
 // Herdr's built-in spinner, shared by its own mods.
@@ -338,12 +340,32 @@ const accountLine = (provider, t) => {
         .child(parts.join(' · '));
 };
 
+// What the provider's status page says is wrong; clicking opens the page.
+const outageLine = (provider, outage, { openStatus, t }) =>
+  div()
+    .id(`usage-outage-${provider.id}`)
+    .min_w(0)
+    .truncate()
+    .text_size(10.5)
+    .text_color(t.ansi3)
+    .cursor_pointer()
+    .hover((s) => s.underline())
+    .tooltip([...outageLines(outage), 'Click for the status page'].join('\n'))
+    // Not the start of dragging the card.
+    .on_mouse_down('left', (_event, cx) => cx.stop_propagation())
+    .on_click((_event, cx) => {
+      cx.stop_propagation();
+      openStatus(provider);
+    })
+    .child(outage.title);
+
 const cardHeader = (provider, view) => {
   const { pending, t } = view;
   const tight = chip(provider, view);
   const account = accountLine(provider, t);
   // A card can show its last values and still have a login to renew.
   const needsRenewal = Boolean(provider.renew && view.renew);
+  const outage = view.outages.get(provider.id) ?? null;
   return hFlex()
     .gap(8)
     .items_center()
@@ -375,6 +397,9 @@ const cardHeader = (provider, view) => {
         .when(account !== null, (el) => el.child(account))
         .when(provider.status === 'unavailable' || needsRenewal, (el) =>
           el.child(unavailableNotice(provider, view)),
+        )
+        .when(outage !== null, (el) =>
+          el.child(outageLine(provider, outage, view)),
         ),
     )
     .when(pending.has(provider.program), (el) => el.child(cardSpinner(t)))
@@ -495,6 +520,7 @@ const compactReading = (provider, view) => {
 export const compactRow = (provider, view) => {
   const { now, pending, t } = view;
   const reading = compactReading(provider, view);
+  const outage = view.outages.get(provider.id) ?? null;
   const tip = [
     provider.name,
     provider.account,
@@ -502,6 +528,7 @@ export const compactRow = (provider, view) => {
     ...(provider.extras ?? []).map((row) => `${row.label}: ${row.value}`),
     provider.message ?? noteText(provider, now),
     provider.stale ? `read ${ago(provider.updatedAt, now)}` : null,
+    ...outageLines(outage),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -526,7 +553,7 @@ export const compactRow = (provider, view) => {
     .on_click((event) => view.open(provider, event))
     .tooltip(tip)
     .when(isSpent(provider, now), (el) => el.child(spentWash(6, t)))
-    .child(iconTile(provider, t))
+    .child(withDot(iconTile(provider, t), outage !== null, t))
     .child(
       hFlex()
         .flex_1()
