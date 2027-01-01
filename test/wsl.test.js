@@ -157,6 +157,8 @@ test('isDuplicate needs the same readings and the same person', () => {
   assert.equal(isDuplicate({ ...opencode, windows: [] }, mine), false);
 });
 
+const FIND_WSL = 'find-wsl.js';
+
 // A Windows machine with Ubuntu running (or, with `running: false`, none;
 // with `installed: false`, no distribution at all).
 const wslHost = ({
@@ -169,7 +171,7 @@ const wslHost = ({
     agents: [{ installed: false, key: 'claude' }],
     commands: {
       node: (args) => {
-        if (args[0].endsWith('find-wsl.js')) {
+        if (args[0].endsWith(FIND_WSL)) {
           const homes = running ? [{ distro: 'Ubuntu', home: UBUNTU }] : [];
           return { code: 0, stdout: JSON.stringify({ homes, installed }) };
         }
@@ -196,6 +198,32 @@ const claudeStates = async (files) => {
   const { providers } = await collectAll({ only: new Set(['claude']) });
   return providers.map((p) => `${p.id}: ${p.status}`);
 };
+
+const ubuntuHome = (folder, user) => ({
+  distro: 'Ubuntu',
+  home: `//wsl.localhost/Ubuntu${folder}`,
+  user,
+});
+
+test('a user added beside root is not read as root', async () => {
+  const homes = [ubuntuHome('/root', 'root')];
+  const host = wslHost();
+  const { exec } = host;
+  const users = [];
+  host.exec = (command, args, options) => {
+    if (command === 'wsl.exe') users.push(args[args.indexOf('-u') + 1]);
+    return String(args[0]).endsWith(FIND_WSL)
+      ? { code: 0, stdout: JSON.stringify({ homes, installed: true }) }
+      : exec(command, args, options);
+  };
+  const { renewClaude } = createCollectors(host);
+  await renewClaude({ wsl: 'ubuntu' });
+  assert.deepEqual([...new Set(users)], ['root']);
+  homes.unshift(ubuntuHome('/home/me', 'me'));
+  users.length = 0;
+  await renewClaude({ wsl: 'ubuntu' });
+  assert.deepEqual([...new Set(users)], ['me']);
+});
 
 describe('WSL', () => {
   test('a login emptied long ago shows only without another one', async () => {
@@ -305,7 +333,7 @@ describe('WSL', () => {
     await collectors.collectAll({ slow: false });
     await collectors.collectAll({ slow: false });
     const lists = host.calls.exec.filter(([, script]) =>
-      String(script).endsWith('find-wsl.js'),
+      String(script).endsWith(FIND_WSL),
     );
     assert.equal(lists.length, 2);
   });
@@ -316,9 +344,8 @@ describe('WSL', () => {
     host.now = () => now;
     const collectors = createCollectors(host);
     const lists = () =>
-      host.calls.exec.filter(([, script]) =>
-        String(script).endsWith('find-wsl.js'),
-      ).length;
+      host.calls.exec.filter(([, script]) => String(script).endsWith(FIND_WSL))
+        .length;
     await collectors.collectAll({ slow: false });
     await collectors.collectAll({ slow: false });
     assert.equal(lists(), 1);
@@ -334,9 +361,7 @@ describe('WSL', () => {
     host.settings = () => ({ wsl: false });
     await createCollectors(host).collectAll({ slow: false });
     assert.equal(
-      host.calls.exec.some(([, script]) =>
-        String(script).endsWith('find-wsl.js'),
-      ),
+      host.calls.exec.some(([, script]) => String(script).endsWith(FIND_WSL)),
       false,
     );
   });

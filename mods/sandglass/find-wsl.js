@@ -37,7 +37,8 @@ const listed = (flags) => {
 
 const running = () => listed(['--running']);
 
-// Each user's name by home folder, from the distribution's /etc/passwd.
+// Each user's name by home folder, from the distribution's /etc/passwd: the
+// first one's, as Fedora's "operator" also has /root.
 const usersOf = (distro) => {
   try {
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- A running distribution's list of users.
@@ -46,7 +47,9 @@ const usersOf = (distro) => {
       'utf8',
     );
     const entries = text.split(LINES).map((line) => line.split(':'));
-    return new Map(entries.map((fields) => [fields[5], fields[0]]));
+    return new Map(
+      entries.toReversed().map((fields) => [fields[5], fields[0]]),
+    );
   } catch {
     return new Map();
   }

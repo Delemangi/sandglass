@@ -92,11 +92,13 @@ export const createCollectors = (host) => {
   // remembered answers.
   const wslContexts = new Map();
   const wslContext = (place) => {
-    const known = wslContexts.get(place.key);
+    // A new user can take over the key of the only home so far (wslPlaces).
+    const id = [place.key, place.home, place.user ?? ''].join('\n');
+    const known = wslContexts.get(id);
     if (known) return known;
     const made = createContext(wslHost(host, place));
     made.wsl = { distro: place.distro, home: place.home, host: ctx };
-    wslContexts.set(place.key, made);
+    wslContexts.set(id, made);
     return made;
   };
 
