@@ -44,6 +44,7 @@ const card = (id, remaining) => ({
   ],
 });
 
+const CACHE_KEY = 'sandglass.cache.v1';
 const SECOND_NAME = 'sandglass-name-claude-2';
 const OWN_NAME = 'Abroad and busy';
 const labels = () => herdr.shared['sandglass.strip'].map(({ label }) => label);
@@ -51,7 +52,7 @@ const labels = () => herdr.shared['sandglass.strip'].map(({ label }) => label);
 // The panel, docked, with these cards from the last read.
 const openPanel = async (cards) => {
   localStorage.setItem(
-    'sandglass.cache.v1',
+    herdr.wsl ? `${CACHE_KEY}:${herdr.wsl}` : CACHE_KEY,
     JSON.stringify({ at: Date.now(), providers: cards }),
   );
   herdr.layout = { children: [BLOCK], type: 'row' };
@@ -158,6 +159,13 @@ describe('the panel', () => {
     ]);
     const texts = textOf(open({ overlay: 'o1', page: 'settings' }).render());
     assert.equal(texts.includes('WSL'), false);
+  });
+
+  test("with Herdr in a WSL distribution, Windows' last read isn't shown", async () => {
+    await openPanel([card(CLAUDE, 60)]);
+    herdr.wsl = 'Ubuntu';
+    const open = await start();
+    assert.deepEqual(idsOf(open().render(), CARD), []);
   });
 
   test('a ctrl-click or cmd-click opens the agent in a new tab', async () => {

@@ -1,4 +1,5 @@
 import { isAuthError } from '../context.js';
+import { toWindowsPath } from '../wsl.js';
 
 export const USER_AGENT = 'herdr-sandglass/1';
 
@@ -30,22 +31,23 @@ export const nodeCommands = (ctx) =>
 
 // Windows' Node, as a distribution starts it.
 const WINDOWS_NODE = ['node.exe', '/mnt/c/Program Files/nodejs/node.exe'];
-// A helper that ran: 2 says there is no login (opencode-usage.js).
-const ANSWERED = new Set([0, 2]);
 
 // Herdr itself works in a distribution: its own Node runs the helper, and
-// Windows' one does, as for any distribution, when it has none or an old one.
+// Windows' one does, as for any distribution, when it has none or an old one
+// (which can't read OpenCode's database, and says there is no login).
 const runInGuest = async (ctx, [name, ...args], options) => {
   const own = await ctx.runFirst(
     nodeCommands(ctx),
     [ctx.helper(name), ...args],
     options,
   );
-  if (ANSWERED.has(own?.code)) return own;
-  const home = `//wsl.localhost/${ctx.guest()}${ctx.inHome()}`;
+  if (own?.code === 0) return own;
+  const [home, ...rest] = [ctx.inHome(), ...args].map((arg) =>
+    toWindowsPath(arg, ctx.guest()),
+  );
   const windows = await ctx.runFirst(
     WINDOWS_NODE,
-    [ctx.windowsHelper(name), '--home', home, ...args],
+    [ctx.windowsHelper(name), '--home', home, ...rest],
     options,
   );
   return windows ?? own;

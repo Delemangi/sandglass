@@ -83,6 +83,9 @@ import {
 import { headerButton, soonestRunOut, stripChip } from './widgets.js';
 
 const CACHE_KEY = 'sandglass.cache.v1';
+// What is stored about this machine's logins: Herdr can switch between Windows
+// and a distribution, whose cards have the same ids.
+const storedAs = (key) => [key, guestDistro()].filter(Boolean).join(':');
 // How often each copy of the panel checks whether a read is due, so one that
 // came due while the window was hidden starts soon after it is shown.
 const TICK_MS = 10 * 1_000;
@@ -120,7 +123,7 @@ const collectors = createCollectors({
   home,
   keep: (key, value) => {
     try {
-      localStorage.setItem(key, value);
+      localStorage.setItem(storedAs(key), value);
     } catch {
       // Storage is full: only kept until Herdr closes.
     }
@@ -129,7 +132,7 @@ const collectors = createCollectors({
   now: () => Date.now(),
   platform: machinePlatform,
   readTextFile,
-  recall: (key) => localStorage.getItem(key),
+  recall: (key) => localStorage.getItem(storedAs(key)),
   settings: settingsNow,
 });
 
@@ -181,7 +184,7 @@ const publishStrip = () => {
 const saveCache = () => {
   try {
     localStorage.setItem(
-      CACHE_KEY,
+      storedAs(CACHE_KEY),
       JSON.stringify({ at: reader.at, providers: reader.providers }),
     );
   } catch {
@@ -191,7 +194,7 @@ const saveCache = () => {
 
 const loadCache = () => {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
+    const raw = localStorage.getItem(storedAs(CACHE_KEY));
     if (raw) reader.load(JSON.parse(raw));
   } catch {
     // A malformed cache is simply ignored.
