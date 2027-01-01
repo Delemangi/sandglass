@@ -169,12 +169,18 @@ lit:
 
 The gear in the panel's header, or "Sandglass settings" in the palette,
 opens the settings page: focus dimming, weekly numbers on the status bar,
-reading WSL (on Windows), hiding providers or single cards, and resetting
-the card order. Its choices are kept for every copy of the panel. A setting
+reading WSL (on Windows), hiding providers or single cards, naming cards,
+and resetting the card order. Its choices are kept for every copy of the panel. A setting
 the layout's props fix shows as set there and can't be changed on the page;
-cards the props hide stay hidden. Login folders, card labels and ctrl-click
-commands are set only in the props (below). A status-bar block's own `show`
+cards the props hide stay hidden. Login folders and ctrl-click commands are
+set only in the props (below). A status-bar block's own `show`
 prop wins over the weekly switch, which then shows as set in the layout.
+
+Under "Names", click a card to type your own name for it (up to 40
+characters). It takes the account's place on the card, and is the card's label
+on the status bar (cut after 16 characters) when its provider has several
+cards; hovering still shows the account. It is saved as you type, and an empty name gives the account back. A name belongs to the card's id, so it stays
+when another account signs in there. A `label` in the props wins.
 
 ## Profiles and settings
 

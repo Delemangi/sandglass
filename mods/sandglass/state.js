@@ -269,8 +269,12 @@ export const pace = (w, now) => {
     : (1 - elapsed) * 100;
 };
 
-const sortKey = (provider) =>
-  `${String(provider.name ?? '')}\0${String(provider.account ?? '')}`.toLowerCase();
+// By the account also under the person's own name for it, so naming a card
+// doesn't move it.
+const sortKey = (provider) => {
+  const account = provider.ownName ? provider.realAccount : provider.account;
+  return `${String(provider.name ?? '')}\0${String(account ?? '')}`.toLowerCase();
+};
 
 // Cards that only say what is wrong (a login to refresh) go after the ones
 // with readings.

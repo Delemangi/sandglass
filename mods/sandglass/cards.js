@@ -332,6 +332,7 @@ const accountLine = (provider, t) => {
         .tooltip(
           [
             provider.account,
+            provider.realAccount,
             provider.stale ? (provider.message ?? 'Stale reading') : null,
           ]
             .filter(Boolean)
@@ -524,6 +525,7 @@ export const compactRow = (provider, view) => {
   const tip = [
     provider.name,
     provider.account,
+    provider.realAccount,
     provider.plan,
     ...(provider.extras ?? []).map((row) => `${row.label}: ${row.value}`),
     provider.message ?? noteText(provider, now),

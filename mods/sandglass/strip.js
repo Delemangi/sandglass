@@ -17,6 +17,8 @@ import {
 // account's first word. Names two cards would share fall back to the
 // account's first word, then to the card's id.
 const LABEL_MAX = 10;
+// A name the person chose is cut later.
+const OWN_MAX = 16;
 const WORD_END = /[\s.@+]/u;
 const LEADING_DOTS = /^\.+/u;
 const firstWord = (text) => {
@@ -34,6 +36,10 @@ const folderWord = (text, program) => {
     ? bare.slice(String(program).length + 1)
     : bare;
 };
+
+// The person's own name for a card, or null.
+const ownLabel = ({ ownName }) =>
+  ownName ? [...ownName].slice(0, OWN_MAX).join('').trim() : null;
 
 export const chipLabel = (card) => {
   const account = String(card.account ?? '');
@@ -56,11 +62,13 @@ const accountWord = (card) => {
   );
 };
 
-// "WSL" for a card read inside WSL, beside its Windows ones.
-const wslFirst = (card) => (card.wsl ? 'WSL' : chipLabel(card));
+// The person's own name; "WSL" for a card read inside WSL, beside its Windows
+// ones.
+const ownFirst = (card) =>
+  ownLabel(card) ?? (card.wsl ? 'WSL' : chipLabel(card));
 
 // Each card's name on the strip, by id; none for a provider with one card.
-const NAMERS = [wslFirst, chipLabel, accountWord, (p) => p.id];
+const NAMERS = [ownFirst, chipLabel, accountWord, (p) => p.id];
 
 const labelsFor = (providers) => {
   const labels = new Map();
@@ -110,6 +118,7 @@ export const stripCards = (providers, order = [], spentAt = null) => {
     openLane: Boolean(p.openLane),
     paysOn: Boolean(p.paysOn),
     program: p.program ?? null,
+    ...(p.ownName && { realAccount: p.realAccount }),
     stale: Boolean(p.stale),
     tint: Boolean(p.tint),
     updatedAt: p.updatedAt ?? null,

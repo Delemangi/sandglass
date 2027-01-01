@@ -23,7 +23,7 @@
     {
       "title": "Sandglass settings",
       "command": "sandglass.settings",
-      "words": "options preferences configure hide cards wsl weekly dimming"
+      "words": "options preferences configure hide rename name cards wsl weekly dimming"
     },
     {
       "title": "Toggle Sandglass focus dimming",

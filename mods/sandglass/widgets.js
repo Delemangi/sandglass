@@ -116,7 +116,7 @@ export const soonestRunOut = (entry, now) => {
 // pace.
 const chipTip = ({ alert, entry, outage, shown, stale }, now) => {
   const head = [
-    [entry.name, entry.account].filter(Boolean).join(' · '),
+    [entry.name, entry.account, entry.realAccount].filter(Boolean).join(' · '),
     ...outageLines(outage),
   ].join('\n');
   if (alert) return `${head}\n${alert}`;

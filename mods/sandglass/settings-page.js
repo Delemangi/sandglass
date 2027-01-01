@@ -135,12 +135,14 @@ const header = (t, overlay) =>
       ),
     );
 
-// `model`: { cards, isWindows, kinds, overlay, prefs, props, stripShow, t };
-// `stripShow` is the strip block's own `show` prop, or null.
+// `model`: { cards, editor, isWindows, kinds, named, overlay, prefs, props, stripShow, t };
+// `named` are the cards that can get a name (names.js); `stripShow` is the strip block's own `show` prop, or null.
 export const settingsPage = ({
   cards,
+  editor,
   isWindows,
   kinds,
+  named,
   overlay,
   prefs,
   props,
@@ -220,6 +222,19 @@ export const settingsPage = ({
         .gap(4)
         .children(choices.map((choice) => hideChip(t, prefs, choice))),
     )
+    .when(named.length > 0, (el) =>
+      el
+        .child(sectionTitle(t, 'NAMES'))
+        .child(
+          div()
+            .text_size(10.5)
+            .text_color(t.dim)
+            .child(
+              'Click a card to give it your own name. An empty name gives the account back.',
+            ),
+        )
+        .child(editor.list(t, named)),
+    )
     .child(
       hFlex()
         .pt(4)
@@ -251,7 +266,7 @@ export const settingsPage = ({
         .text_size(10.5)
         .text_color(t.dim)
         .child(
-          "Login folders, card labels and ctrl-click commands are set in the layout's props; see the README.",
+          "Login folders and ctrl-click commands are set in the layout's props; see the README.",
         ),
     );
 };

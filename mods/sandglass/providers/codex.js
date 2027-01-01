@@ -56,6 +56,8 @@ const collectProfile = async (ctx, profile, label) => {
     accountKey: String(tokens?.account_id ?? profile.id),
     configDir: profile.isDefault ? null : profile.dir,
     id: profile.id,
+    // Named in the props, so not on the settings page.
+    ...(label && profile.label && { labelled: true }),
     profile: baseName(profile.dir),
   };
   // A login already read elsewhere this refresh (a copy in WSL) is asked once.

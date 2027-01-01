@@ -45,3 +45,33 @@ const vFlex = () => element('v_flex');
 export { hFlex as h_flex, vFlex as v_flex };
 
 export class View {}
+
+export const Input = { new: (state) => element('input', state) };
+
+// What is typed: a test calls `type`, and `send` for the other events.
+export const InputState = {
+  new() {
+    const heard = new Map();
+    const state = {
+      blur() {
+        state.focused = false;
+      },
+      focus() {
+        state.focused = true;
+      },
+      focused: false,
+      on: (event, listener) => heard.set(event, listener),
+      send: (event, later) => heard.get(event)(null, later),
+      set_value(text) {
+        state.text = text;
+      },
+      text: '',
+      type(text, later) {
+        state.text = text;
+        state.send('change', later);
+      },
+      value: () => state.text,
+    };
+    return state;
+  },
+};

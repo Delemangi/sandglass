@@ -131,7 +131,7 @@ export const openSettings = (now = Date.now()) => {
   if (now - opened.at < OPEN_GAP_MS) return;
   opened.at = now;
   openOverlay({
-    height: 560,
+    height: 640,
     kind: 'dialog',
     mod: MOD,
     props: { page: 'settings' },
