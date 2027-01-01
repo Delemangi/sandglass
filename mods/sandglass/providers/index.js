@@ -125,7 +125,7 @@ export const createCollectors = (host) => {
   // logins Windows already showed.
   const collectWsl = async (
     { collect },
-    { drop, places, seen, windowsCards },
+    { drop, places, seen, unread, windowsCards },
   ) => {
     const lists = await Promise.all(
       places.map(async (place) => {
@@ -135,6 +135,7 @@ export const createCollectors = (host) => {
             ...forRefresh(wslContext(place), seen),
             drop: (id) => copies.add(id),
             dropCopy: (id) => copies.add(id),
+            unread: (id) => unread(wslCardId(id, place.key)),
           }),
         );
         // Another login of the same account may still give it a card.
@@ -156,7 +157,8 @@ export const createCollectors = (host) => {
     // is asked. `removed` names the programs whose Windows cards should go
     // at once, `hidden` the card ids and programs the settings hide.
     // `onStart` gets the programs about to be asked, and `onResult` each
-    // one's cards as soon as it answers; `onLate` gets the parts of a card
+    // one's cards as soon as it answers, with the ids of cards whose login
+    // couldn't be read so far; `onLate` gets the parts of a card
     // (with its id) that took longer than its usage. The programs in `skip`
     // are left out, and with `only` every other one. `retryRefused`: the person clicked refresh, so logins
     // whose read they refused are tried again, and new login folders and
@@ -184,8 +186,11 @@ export const createCollectors = (host) => {
         const isFirst = ALL.some(({ provider }) => provider.program === id);
         twice.push(isFirst ? onlyCard(id) : id);
       };
+      // Cards whose login couldn't be read.
+      const unreadIds = new Set();
+      const unread = (id) => unreadIds.add(id);
       const own = forRefresh(
-        { ...ctx, drop },
+        { ...ctx, drop, unread },
         seen,
         onLate
           ? (job) => {
@@ -235,6 +240,7 @@ export const createCollectors = (host) => {
           drop,
           places,
           seen,
+          unread,
           windowsCards: hostCards,
         });
         const isShown = shownAmong([...hostCards, ...wslCards], hide);
@@ -244,7 +250,7 @@ export const createCollectors = (host) => {
         if (hostCards.some((p) => isTwice(p))) drop(claude.DESKTOP_ID);
         const cards = hostCards.filter((p) => isShown(p) && !isTwice(p));
         cards.push(...shownWsl);
-        onResult?.(entry.provider.program, cards);
+        onResult?.(entry.provider.program, cards, [...unreadIds]);
         return cards;
       });
       const results = await Promise.all(jobs);

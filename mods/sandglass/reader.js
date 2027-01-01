@@ -87,6 +87,7 @@ export class Reader {
         now: this.now(),
         program,
         slow,
+        unread: read.unread,
       });
     };
     const {
@@ -96,8 +97,9 @@ export class Reader {
     } = await this.collectAll({
       onLate: (parts) => this.addLate(parts),
       only: read.only,
-      onResult: (program, cards) => {
+      onResult: (program, cards, unread = []) => {
         if (!isCurrent()) return;
+        for (const id of unread) read.unread.add(id);
         this.pending.delete(program);
         answered.set(program, cards.length);
         const isMissing =
@@ -232,6 +234,8 @@ export class Reader {
       slow: manual || only !== null || isSlowDue,
       startedAt: now,
       unclear: new Set(),
+      // The cards whose login couldn't be read.
+      unread: new Set(),
     };
   }
 

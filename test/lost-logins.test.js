@@ -142,6 +142,49 @@ describe('a login that is gone', () => {
     assert.deepEqual(await read({ retryRefused: true }), ['claude~', 'codex~']);
   });
 
+  test('a sign-in notice stays too while its file is being written', async () => {
+    const { files, host, read } = setUp({
+      [CLAUDE_MAIN]: claudeLogin('c'),
+      [MAIN]: codexLogin('a'),
+    });
+    host.fetch = () => Promise.resolve(json(401, {}));
+    assert.deepEqual(await read(), ['claude', 'codex']);
+    Object.assign(files, { [CLAUDE_MAIN]: '{"claude', [MAIN]: '{"tok' });
+    assert.deepEqual(await read(), ['claude', 'codex']);
+    // Not for ever.
+    host.advance(31 * MINUTE);
+    assert.deepEqual(await read(), []);
+    // And not once it is signed out.
+    files[MAIN] = codexLogin('a');
+    assert.deepEqual(await read(), ['codex']);
+    files[MAIN] = '{"tok';
+    assert.deepEqual(await read(), ['codex']);
+    delete files[MAIN];
+    assert.deepEqual(await read(), []);
+  });
+
+  test('a folder that could not be read is looked at again', async () => {
+    const { files, host, read } = setUp({
+      '.codex-work/auth.json': codexLogin('b'),
+      [MAIN]: codexLogin('a'),
+    });
+    assert.deepEqual(await read(), ['codex', 'codex-work']);
+    const { exec, readTextFile } = host;
+    // The folder search fails, and the file is locked.
+    host.exec = () => Promise.resolve(null);
+    host.readTextFile = (file) =>
+      file.includes('.codex-work/')
+        ? Promise.reject(new Error('locked'))
+        : readTextFile(file);
+    assert.deepEqual(await read({ retryRefused: true }), [
+      'codex',
+      'codex-work~',
+    ]);
+    Object.assign(host, { exec, readTextFile });
+    files['.codex-work/auth.json'] = undefined;
+    assert.deepEqual(await read({ retryRefused: true }), ['codex']);
+  });
+
   test('on a Mac, a Keychain that does not answer keeps the card', async () => {
     const answers = [
       { code: 0, stdout: JSON.stringify(claudeLogin('c')) },

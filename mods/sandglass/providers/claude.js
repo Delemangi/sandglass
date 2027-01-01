@@ -318,7 +318,10 @@ const collectProfile = async (ctx, profile, { account, document, login }) => {
   if (login.isGone) return withoutLogin(ctx, card, document);
   const unasked = notAsked(ctx, card, oauth);
   if (unasked) return unasked;
-  if (!oauth?.accessToken) return ownNumbers(ctx, card, document);
+  if (!oauth?.accessToken) {
+    if (!login.emptied) ctx.unread(card.id);
+    return ownNumbers(ctx, card, document);
+  }
 
   const plan = loginPlan(oauth);
   const expiresAt = epochMs(oauth.expiresAt);
