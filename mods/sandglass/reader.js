@@ -213,6 +213,7 @@ export class Reader {
       offline: new Set(),
       only,
       owner,
+      retryRefused: false,
       slow: manual || only !== null || isSlowDue,
       startedAt: now,
       unclear: new Set(),
@@ -240,14 +241,18 @@ export class Reader {
   // asks again for logins whose read the person refused. One read at a time.
   async read({ manual = false, owner = null, retryRefused = false } = {}) {
     if (this.loading && !this.isAbandoned()) {
-      // One that asks only some providers doesn't stand in for this.
-      if (manual && this.current.only) this.again = { retryRefused };
+      // One that asks only some providers, or that leaves out what the refresh
+      // button asks for, doesn't stand in for this.
+      const isLess =
+        this.current.only || (retryRefused && !this.current.retryRefused);
+      if (manual && isLess) this.again = { retryRefused };
       return;
     }
     const read = this.nextRead(manual, owner);
+    read.retryRefused ||= retryRefused;
     this.begin(read);
     try {
-      await this.ask(read, retryRefused);
+      await this.ask(read, read.retryRefused);
     } catch {
       // Keep the last reading; the next poll tries again.
     }

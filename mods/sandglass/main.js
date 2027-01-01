@@ -88,10 +88,14 @@ const CLOSE_ICON = 'mods/workspace-chrome/x.svg';
 const BUTTON_ICON = 'mods/sandglass/sandglass.svg';
 // The cards' limits, published by the panel for the status-bar strip.
 const STRIP_KEY = 'sandglass.strip';
-const STRIP_REDRAW_MS = 60 * 1_000;
+const REDRAW_MS = 60 * 1_000;
 
 // The layout block's props (see readSettings in context.js).
 const block = { props: null };
+
+// The agent the focused terminal ran last, for focus dimming while the focus is
+// on no terminal. Every copy's, so a dialog opened then knows it too.
+const lastFocus = { agent: null };
 const zoomOf = () => Number(herdrSettings()?.zoom) || 1;
 // The window's width in layout px; Herdr only promises it while drawing.
 const windowPx = () =>
@@ -260,6 +264,21 @@ const moveCard = (from, to, cx) => {
 
 const SETTINGS_ICON = 'mods/workspace-chrome/settings.svg';
 
+// Whether a card dims: focus dimming is on and the focused terminal runs
+// another agent (focus.js).
+const dimmer = () => {
+  if (!dimmingOn(block.props, prefs())) return null;
+  let agent;
+  try {
+    agent = focusedAgent(focused(), terminals());
+  } catch {
+    return null;
+  }
+  if (agent === NO_TERMINAL) agent = lastFocus.agent;
+  else lastFocus.agent = agent;
+  return (provider) => isDimmed(provider, agent);
+};
+
 export default class AgentUsage extends View {
   body(view) {
     return vFlex()
@@ -281,21 +300,6 @@ export default class AgentUsage extends View {
       .gap(3)
       .overflow_y_scrollbar()
       .children(this.listItems(view, compactRow));
-  }
-
-  // Whether a card dims: focus dimming is on and the focused terminal runs
-  // another agent (focus.js).
-  dimmer() {
-    if (!dimmingOn(block.props, prefs())) return null;
-    let agent;
-    try {
-      agent = focusedAgent(focused(), terminals());
-    } catch {
-      return null;
-    }
-    if (agent === NO_TERMINAL) agent = this.lastAgent;
-    else this.lastAgent = agent;
-    return (provider) => isDimmed(provider, agent);
   }
 
   // One add at a time; a failure replaces the notice's text.
@@ -518,7 +522,7 @@ export default class AgentUsage extends View {
       // the panel publishes nothing new.
       if (!checking()) {
         // eslint-disable-next-line unicorn/no-array-method-this-argument -- Herdr's timer, not Array#every.
-        cx.timer.every(STRIP_REDRAW_MS, (later) => later.notify());
+        cx.timer.every(REDRAW_MS, (later) => later.notify());
       }
       if (!checking()) listenForCommands(cx, null, this);
       return;
@@ -541,9 +545,6 @@ export default class AgentUsage extends View {
       ids: () => orderedIds(),
       reorder: (from, to, later) => moveCard(from, to, later),
     });
-    // The agent the focused terminal ran last, for focus dimming while the
-    // focus is on no terminal.
-    this.lastAgent = null;
     this.docking = false;
     this.dockError = null;
     // For the palette's "Reset Sandglass card order" (actions.js).
@@ -562,6 +563,11 @@ export default class AgentUsage extends View {
     this.tick(cx);
     // eslint-disable-next-line unicorn/no-array-method-this-argument -- Herdr's timer, not Array#every.
     cx.timer.every(TICK_MS, (later) => this.tick(later));
+    // So "2m ago" and the time left on a limit stay right between reads.
+    // eslint-disable-next-line unicorn/no-array-method-this-argument -- Herdr's timer, not Array#every.
+    cx.timer.every(REDRAW_MS, (later) => {
+      if (!isHidden()) later.notify();
+    });
     // eslint-disable-next-line unicorn/no-array-method-this-argument -- Herdr's timer, not Array#every.
     cx.timer.every(RENEW_MS, (later) => this.renewLogins(later));
   }
@@ -646,7 +652,7 @@ export default class AgentUsage extends View {
     const barWidth = Math.max(38, Math.min(220, width - 218));
     const view = {
       barWidth,
-      dim: this.dimmer(),
+      dim: dimmer(),
       dragging: this.drag.drag?.lifted ? this.drag.drag.id : null,
       note: (id, event) => this.drag.note(id, event),
       now,

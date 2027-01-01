@@ -268,6 +268,25 @@ describe('Reader between polls', () => {
     assert.equal(reader.isFresh(), false);
   });
 
+  test('the refresh button during a quick poll asks for the rest after it', async () => {
+    const { poll, reader, state } = setUp();
+    await poll([cardOf(50)]);
+    state.now += 300_000;
+    const quick = reader.read();
+    assert.equal(state.asked[1].slow, false);
+    await reader.read({ manual: true, retryRefused: true });
+    state.finish([cardOf(40)]);
+    for (let i = 0; i < 50; i += 1) await Promise.resolve();
+    assert.equal(state.asked.length, 3);
+    assert.equal(state.asked[2].slow, true);
+    assert.equal(state.asked[2].retryRefused, true);
+    // Pressed again during its own read, it asks nobody twice.
+    await reader.read({ manual: true, retryRefused: true });
+    state.finish([cardOf(30)]);
+    await quick;
+    assert.equal(state.asked.length, 3);
+  });
+
   test('the refresh button during such a read asks everybody after it', async () => {
     const { poll, reader, state } = setUp();
     await poll([{ ...cardOf(0), offline: true, windows: [] }]);

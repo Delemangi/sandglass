@@ -10,6 +10,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -28,24 +29,33 @@ const appHome =
   process.env.HERDR_APP_HOME || path.join(os.homedir(), '.config', 'herdr-app');
 const target = path.join(appHome, 'mods', NAME);
 
-const shipped = readdirSync(SOURCE).filter((entry) => !SKIPPED.has(entry));
+const copyMod = () => {
+  const shipped = readdirSync(SOURCE).filter((entry) => !SKIPPED.has(entry));
 
-mkdirSync(target, { recursive: true });
-// The installed copy mirrors the mod: files it no longer ships are removed.
-for (const entry of readdirSync(target)) {
-  if (!SKIPPED.has(entry) && !shipped.includes(entry)) {
-    rmSync(path.join(target, entry), { force: true, recursive: true });
+  mkdirSync(target, { recursive: true });
+  // The installed copy mirrors the mod: files it no longer ships are removed.
+  for (const entry of readdirSync(target)) {
+    if (!SKIPPED.has(entry) && !shipped.includes(entry)) {
+      rmSync(path.join(target, entry), { force: true, recursive: true });
+    }
   }
-}
-for (const entry of shipped) {
-  const to = path.join(target, entry);
-  rmSync(to, { force: true, recursive: true });
-  cpSync(path.join(SOURCE, entry), to, { recursive: true });
-}
+  for (const entry of shipped) {
+    const to = path.join(target, entry);
+    rmSync(to, { force: true, recursive: true });
+    cpSync(path.join(SOURCE, entry), to, { recursive: true });
+  }
 
-process.stdout.write(
-  `Installed to ${target}\nRun: herdr-app check "${target}"\n`,
-);
+  process.stdout.write(
+    `Installed to ${target}\nRun: herdr-app check "${target}"\n`,
+  );
+};
+
+// Replacing a linked folder's files would delete this repo's own.
+if (existsSync(target) && realpathSync(target) === realpathSync(SOURCE)) {
+  process.stdout.write(`${target} is a link to this repo: nothing to copy\n`);
+} else {
+  copyMod();
+}
 
 // The toggle key. Herdr stops adding its new default shortcuts to a keys.json
 // once it has been edited, so this asks first.

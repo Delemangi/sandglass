@@ -325,6 +325,8 @@ export const createContext = (host) => {
         error.status = response.status;
         throw error;
       }
+      // Not the provider's answer: a proxy's page, or a sign-in page's.
+      if (body === null) throw new Error('not JSON');
       return body;
     },
     helper: (name) => joinPath(host.appHome(), MOD_DIR, name),

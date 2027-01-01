@@ -99,6 +99,21 @@ describe('Codex', () => {
     const [result] = await createCollectors(host).collectCodex();
     assert.equal(result.message, 'Usage unavailable (network error)');
   });
+
+  test("a proxy's page in place of the usage is no reading", async () => {
+    const host = fakeHost({
+      files: { '.codex/auth.json': { tokens: { access_token: 't' } } },
+    });
+    host.fetch = () =>
+      Promise.resolve({
+        json: () => Promise.reject(new SyntaxError('<')),
+        ok: true,
+        status: 200,
+      });
+    const [result] = await createCollectors(host).collectCodex();
+    assert.equal(result.status, 'unavailable');
+    assert.equal(result.offline, true);
+  });
 });
 
 // The tokens a test's host sent, in order.

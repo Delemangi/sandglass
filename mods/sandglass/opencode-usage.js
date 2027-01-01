@@ -136,8 +136,9 @@ const fetchUsage = async () => {
     const result = await tryToken(token);
     if (result.body) return result;
     lastStatus = result.lastStatus;
-    // Rate limits and outages are not about the key; the next one would fail too.
-    if (lastStatus === 429 || lastStatus >= 500) break;
+    // Rate limits, outages and a network that is down are not about the key; the
+    // next one would fail too.
+    if (lastStatus === 0 || lastStatus === 429 || lastStatus >= 500) break;
   }
   return { lastStatus };
 };

@@ -88,10 +88,30 @@ const isHiddenAccount = (ctx, memory, { cards, owner, shown }) => {
   return true;
 };
 
+// An account signed in to while Herdr runs, in place of the main one, takes its
+// card. One shown before keeps its own id until a restart.
+const takePrimary = (ctx, memory, cards) => {
+  const { incomplete, known, primary } = memory;
+  if (
+    primary === null ||
+    incomplete ||
+    cards.some(({ owner }) => same(owner, primary))
+  )
+    return;
+  const next = cards.find(
+    ({ owner }) =>
+      !known.has(owner.toLowerCase()) && !owner.startsWith(TOKEN_NAME),
+  );
+  if (!next) return;
+  memory.primary = next.owner;
+  ctx.keep(PRIMARY, next.owner);
+};
+
 // "copilot" for one account, "copilot-<login>" for the others, so a card keeps
 // its id (and its place) across refreshes and restarts. The account that had
 // it last time keeps it, unless it is gone; then the first one shown gets it.
 const withIds = (ctx, memory, cards) => {
+  takePrimary(ctx, memory, cards);
   if (memory.primary === null) {
     const last = ctx.recall(PRIMARY);
     const stays =
