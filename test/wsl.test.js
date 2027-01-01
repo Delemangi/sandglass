@@ -110,6 +110,17 @@ test('distroSlug and wslPlaces name each home', () => {
   );
 });
 
+const keys = (homes) => wslPlaces(homes).map((p) => p.key);
+
+test("root's home leaves the other cards' ids alone", () => {
+  const root = { distro: 'Ubuntu', home: '//wsl.localhost/Ubuntu/root' };
+  assert.deepEqual(keys([root]), ['ubuntu']);
+  assert.deepEqual(keys([{ distro: 'Ubuntu', home: UBUNTU }, root]), [
+    'ubuntu',
+    'ubuntu-root',
+  ]);
+});
+
 test('wslCard renames a card and keeps where to renew it', () => {
   const card = wslCard(
     { account: 'Team', id: 'claude', renew: { dir: '' } },

@@ -15,18 +15,17 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 
+import { checkHint, findAppHome } from './app-home.js';
 import { toggleKey, withToggleKey } from './keys.js';
 
 const NAME = 'sandglass';
 const SOURCE = path.join(import.meta.dirname, '..', 'mods', NAME);
 const SKIPPED = new Set(['.error', 'gpui-kit.d.ts', 'jsconfig.json']);
 
-const appHome =
-  process.env.HERDR_APP_HOME || path.join(os.homedir(), '.config', 'herdr-app');
+const { appHome, platform } = findAppHome();
 const target = path.join(appHome, 'mods', NAME);
 
 const copyMod = () => {
@@ -46,7 +45,7 @@ const copyMod = () => {
   }
 
   process.stdout.write(
-    `Installed to ${target}\nRun: herdr-app check "${target}"\n`,
+    `Installed to ${target}\n${checkHint(target, platform)}\n`,
   );
 };
 
@@ -59,7 +58,7 @@ if (existsSync(target) && realpathSync(target) === realpathSync(SOURCE)) {
 
 // The toggle key. Herdr stops adding its new default shortcuts to a keys.json
 // once it has been edited, so this asks first.
-const KEY = toggleKey(process.platform);
+const KEY = toggleKey(platform);
 const YES = /^y(?:es)?$/iu;
 const keysFile = path.join(appHome, 'keys.json');
 

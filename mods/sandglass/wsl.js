@@ -123,14 +123,18 @@ export const parseWslHomes = (reply) =>
 
 // Where each home's cards come from, for its card ids and account row:
 // `key` is the distribution (plus the user when it has several homes), and
-// `where` says "WSL", or which distribution when several are read.
+// `where` says "WSL", or which distribution when several are read. Root's home
+// is no reason to rename the others' cards.
+const isRoot = (home) => parseWslPath(home)?.path === '/root';
 export const wslPlaces = (homes) => {
   const distros = new Set(homes.map((h) => h.distro.toLowerCase()));
   return homes.map((entry) => {
     const user = entry.home.split('/').findLast(Boolean) ?? '';
-    const shared =
-      homes.filter((h) => h.distro.toLowerCase() === entry.distro.toLowerCase())
-        .length > 1;
+    const others = homes.filter(
+      (h) =>
+        h !== entry && h.distro.toLowerCase() === entry.distro.toLowerCase(),
+    );
+    const shared = others.some((h) => !isRoot(h.home));
     const key = distroSlug(shared ? `${entry.distro}-${user}` : entry.distro);
     const where = distros.size > 1 ? `WSL ${entry.distro}` : 'WSL';
     return { ...entry, key, where };

@@ -42,7 +42,8 @@ To update, pull and run the script again; it replaces the installed files
 and removes ones the mod no longer ships. Herdr picks up the new files; if the
 panel still shows the old version, reopen it or restart Herdr.
 
-The script honors `$HERDR_APP_HOME`. To dock the panel as a right rail, see
+The script honors `$HERDR_APP_HOME`. Run in WSL while Herdr on Windows works
+there, it installs into Herdr's folder on Windows. To dock the panel as a right rail, see
 [the mod's README](mods/sandglass/README.md#install), which also covers where
 each number comes from, platform support and caveats.
 
