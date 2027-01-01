@@ -35,6 +35,9 @@ const ids = async (host) => {
 const saying = (cards) =>
   [cards].flat().map((card) => `${card.id}: ${card.message}`);
 
+// What two accounts show.
+const BOTH = ['alice: copilot', 'bob: copilot-bob'];
+
 describe('Copilot accounts', () => {
   const files = {
     [APPS]: { 'github.com:a': login('alice'), 'github.com:b': login('bob') },
@@ -42,11 +45,10 @@ describe('Copilot accounts', () => {
 
   test('the main card stays with its account across restarts', async () => {
     const kept = new Map();
-    const both = ['alice: copilot', 'bob: copilot-bob'];
-    assert.deepEqual(await ids(github({ files, kept })), both);
+    assert.deepEqual(await ids(github({ files, kept })), BOTH);
     const refused = github({ files, kept, status: { alice: 401 } });
     assert.deepEqual(await ids(refused), ['bob: copilot-bob']);
-    assert.deepEqual(await ids(github({ files, kept })), both);
+    assert.deepEqual(await ids(github({ files, kept })), BOTH);
   });
 
   test('another account takes the main card once the first is gone', async () => {
@@ -170,11 +172,56 @@ describe('Copilot accounts', () => {
     // Refused at the first read, then while that pause lasts.
     for (const asked of [['alice'], []]) {
       const restarted = github({ files, kept, status });
-      assert.deepEqual(await ids(restarted), [
-        'alice: copilot',
-        'bob: copilot-bob',
-      ]);
+      assert.deepEqual(await ids(restarted), BOTH);
       assert.deepEqual(restarted.asked, asked);
+    }
+  });
+
+  test('a restart keeps an account only the second answer limits', async () => {
+    const kept = new Map();
+    const status = {};
+    await ids(github({ files, kept, status }));
+    status.bob = 429;
+    // Twice: the first must not forget bob.
+    for (let i = 0; i < 2; i++) {
+      assert.deepEqual(await ids(github({ files, kept, status })), BOTH);
+    }
+  });
+
+  test('an account signed out of does not come back after a restart', async () => {
+    const kept = new Map();
+    const signedIn = { ...files };
+    const host = github({ files: signedIn, kept });
+    const { collectCopilot } = createCollectors(host);
+    await collectCopilot();
+    signedIn[APPS] = { 'github.com:a': login('alice') };
+    await collectCopilot();
+    const status = { alice: 429 };
+    assert.deepEqual(await ids(github({ files: signedIn, kept, status })), [
+      'alice: copilot',
+    ]);
+  });
+
+  test('a limit right after changing accounts still shows a card', async () => {
+    const kept = new Map();
+    await ids(
+      github({
+        files: {
+          [APPS]: { 'github.com:a': { ...login('alice'), user: 'alice' } },
+        },
+        kept,
+      }),
+    );
+    const changed = github({
+      files: { [APPS]: { 'github.com:b': { ...login('bob'), user: 'bob' } } },
+      kept,
+      status: { bob: 429 },
+    });
+    const { collectCopilot } = createCollectors(changed);
+    for (let i = 0; i < 2; i++) {
+      const [card] = [await collectCopilot()].flat();
+      assert.equal(card.id, 'copilot');
+      assert.match(card.message, RATE_LIMITED);
     }
   });
 

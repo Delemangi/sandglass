@@ -320,6 +320,8 @@ export const createContext = (host) => {
     // Tells that a card isn't wanted any more, so one kept from before goes at
     // once; index.js gives each refresh its own.
     drop: () => null,
+    // The same for a card in WSL whose login is a copy of one already read.
+    dropCopy: () => null,
 
     expand,
 

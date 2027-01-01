@@ -542,3 +542,26 @@ test('a copy that matches again goes at once', async () => {
   );
   assert.deepEqual(hidden, ['claude-wsl-ubuntu']);
 });
+
+test('a login copied from Windows takes its WSL card away at once', async () => {
+  const codex = { tokens: { access_token: 'same' } };
+  const host = wslHost({
+    agents: [
+      { installed: true, key: 'claude' },
+      { installed: true, key: 'codex' },
+    ],
+    files: {
+      ...claudeLogin(),
+      '.codex/auth.json': codex,
+      [`${UBUNTU}/.claude/.credentials.json`]: LOGIN,
+      [`${UBUNTU}/.codex/auth.json`]: codex,
+    },
+  });
+  const { hidden } = await createCollectors(host).collectAll({
+    only: new Set(['claude', 'codex']),
+  });
+  assert.deepEqual(hidden.toSorted(), [
+    'claude-wsl-ubuntu',
+    'codex-wsl-ubuntu',
+  ]);
+});

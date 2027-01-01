@@ -297,7 +297,10 @@ const notAsked = (ctx, card, oauth) => {
 const collectProfile = async (ctx, profile, { account, document, login }) => {
   const { oauth } = login;
   // A login already read elsewhere this refresh (a copy in WSL) is asked once.
-  if (oauth?.accessToken && !ctx.claim(oauth.accessToken)) return null;
+  if (oauth?.accessToken && !ctx.claim(oauth.accessToken)) {
+    ctx.dropCopy(profile.id);
+    return null;
+  }
   const card = profileCard(profile, { account, document });
   const unasked = notAsked(ctx, card, oauth);
   if (unasked) return unasked;

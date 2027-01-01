@@ -130,7 +130,10 @@ export const createCollectors = (host) => {
     const lists = await Promise.all(
       places.map(async (place) => {
         const cards = await settleCards(() =>
-          collect(forRefresh(wslContext(place), seen)),
+          collect({
+            ...forRefresh(wslContext(place), seen),
+            dropCopy: (id) => drop(wslCardId(id, place.key)),
+          }),
         );
         return cards.flatMap((card) => {
           if (!isDuplicate(card, windowsCards)) return [wslCard(card, place)];

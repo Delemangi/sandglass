@@ -61,7 +61,11 @@ const collectProfile = async (ctx, profile, label) => {
     profile: baseName(profile.dir),
   };
   // A login already read elsewhere this refresh (a copy in WSL) is asked once.
-  if (!tokens?.access_token || !ctx.claim(tokens.access_token)) return null;
+  if (!tokens?.access_token) return null;
+  if (!ctx.claim(tokens.access_token)) {
+    ctx.dropCopy(card.id);
+    return null;
+  }
   // After the claim, so a copy of the login in WSL isn't asked instead.
   const hidden = ctx.hiddenCard(card);
   if (hidden) return hidden;
