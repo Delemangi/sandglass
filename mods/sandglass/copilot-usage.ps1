@@ -90,6 +90,7 @@ try {
     try { [Console]::InputEncoding = $noBom } catch { }
 
     $accounts = @()
+    $offline = $false
     foreach ($entry in $args) {
         $hostName, $login, $refusedAt = ([string]$entry) -split "\|"
         if (-not $hostName -or -not $login) { continue }
@@ -102,6 +103,13 @@ try {
         $savedAt = $saved.SavedAt
         if ($refusedAt -and $refusedAt -eq $savedAt) {
             $accounts += [ordered]@{ login = $login; savedAt = $savedAt; skipped = $true; status = 401; usage = $null }
+            continue
+        }
+
+        # GitHub wasn't reached for the one before: waiting again would only run
+        # out the time the panel gives this helper.
+        if ($offline) {
+            $accounts += [ordered]@{ login = $login; savedAt = $savedAt; status = 0; usage = $null }
             continue
         }
 
@@ -119,6 +127,7 @@ try {
             # Not JSON (a proxy's page, say): the other accounts still count.
             try { $usage = ($lines[0..($lines.Count - 2)] -join "`n") | ConvertFrom-Json } catch { }
         }
+        $offline = $status -eq 0
         $accounts += [ordered]@{ login = $login; savedAt = $savedAt; status = $status; usage = $usage }
     }
     Write-Result @{ accounts = $accounts }

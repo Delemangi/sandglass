@@ -58,6 +58,22 @@ describe('Copilot accounts', () => {
     ]);
   });
 
+  test('an account signed in to in its place takes the main card', async () => {
+    const mine = { [APPS]: { 'github.com:a': login('alice') } };
+    const kept = new Map();
+    const host = github({ files: mine, kept });
+    const { collectCopilot } = createCollectors(host);
+    const idsNow = async () =>
+      [await collectCopilot()].flat().map((c) => `${c.account}: ${c.id}`);
+    assert.deepEqual(await idsNow(), ['alice: copilot']);
+    mine[APPS] = { 'github.com:b': login('bob') };
+    assert.deepEqual(await idsNow(), ['bob: copilot']);
+    assert.equal(kept.get('sandglass.copilot-account'), 'bob');
+    // A third one doesn't take it from an account still there.
+    mine[APPS] = { 'github.com:b': login('bob'), 'github.com:c': login('cat') };
+    assert.deepEqual(await idsNow(), ['bob: copilot', 'cat: copilot-cat']);
+  });
+
   test("a rate limit shows on the account's own card", async () => {
     const kept = new Map([['sandglass.copilot-account', 'alice']]);
     const status = { alice: 401 };
