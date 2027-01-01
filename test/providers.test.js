@@ -382,7 +382,7 @@ describe('Copilot CLI logins', () => {
     );
     assert.deepEqual(
       host.calls.exec
-        .filter(([command]) => command === 'secret-tool')
+        .filter(([, verb]) => verb === 'lookup')
         .map((call) => call.at(-1)),
       ['https://github.com:Work', 'https://github.com:Work:github'],
     );
@@ -487,6 +487,37 @@ describe('Copilot CLI logins', () => {
   });
 });
 
+const UNLOCK = 'Unlock the keyring, then refresh';
+
+test('a keyring prompt dismissed at once waits an hour too', async () => {
+  const host = fakeHost({
+    commands: {
+      // The item is there, but locked.
+      'secret-tool': ([verb]) =>
+        verb === 'search'
+          ? { code: 0, stdout: '[/1]\nlabel = \n' }
+          : { code: 1, stdout: '' },
+    },
+    files: {
+      '.config/cursor/auth.json': { storedIn: 'os-secret-store' },
+      '.copilot/config.json': cliConfig(['Work']),
+    },
+    platform: 'linux',
+  });
+  const { collectAll } = createCollectors(host);
+  const lookups = () =>
+    host.calls.exec.filter(([, verb]) => verb === 'lookup').length;
+  const { providers } = await collectAll({ slow: false });
+  assert.deepEqual(
+    providers.map((p) => p.message),
+    [UNLOCK, UNLOCK],
+  );
+  // One for Copilot, one for Cursor.
+  assert.equal(lookups(), 2);
+  await collectAll({ slow: false });
+  assert.equal(lookups(), 2);
+});
+
 describe('a refused Keychain or keyring', () => {
   const HOUR_MS = 60 * 60 * 1_000;
   const files = {
@@ -513,6 +544,7 @@ describe('a refused Keychain or keyring', () => {
     host.calls.exec.filter(
       ([name, ...args]) =>
         Object.values(stores).includes(name) &&
+        args[0] !== 'search' &&
         args.every((arg) => !arg.startsWith('Claude Code')),
     ).length;
 

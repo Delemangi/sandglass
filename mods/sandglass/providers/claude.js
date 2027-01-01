@@ -297,7 +297,10 @@ const notAsked = (ctx, card, oauth) => {
 const collectProfile = async (ctx, profile, { account, document, login }) => {
   const { oauth } = login;
   // A login already read elsewhere this refresh (a copy in WSL) is asked once.
-  if (oauth?.accessToken && !ctx.claim(oauth.accessToken)) return null;
+  if (oauth?.accessToken && !ctx.claim(oauth.accessToken)) {
+    ctx.dropCopy(profile.id);
+    return null;
+  }
   const card = profileCard(profile, { account, document });
   const unasked = notAsked(ctx, card, oauth);
   if (unasked) return unasked;
@@ -431,8 +434,11 @@ const collectDesktop = async (ctx, documents) => {
   const config = await ctx.readJson(ctx.inHome(file));
   const accountUuid = text(config?.lastKnownAccountUuid);
   const sealed = config?.['oauth:tokenCacheV2'] ?? config?.['oauth:tokenCache'];
-  if (!accountUuid || !sealed || usesDesktopAccount(documents, accountUuid))
+  if (!accountUuid || !sealed) return null;
+  if (usesDesktopAccount(documents, accountUuid)) {
+    ctx.drop(DESKTOP_ID);
     return null;
+  }
 
   // No terminal runs the desktop app, so focus dimming always dims it, and
   // ctrl-click has nothing to start.

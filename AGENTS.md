@@ -15,7 +15,7 @@ behavior and `mods/sandglass/README.md` for provider details.
   `replaceAll`, `Object.groupBy`, `fetch` and `localStorage` are available.
 - `herdr`, `gpui-kit` and `gpui-base` are provided by Herdr at runtime. The
   authoritative API is the `herdr.d.ts` shipped with the installed app.
-- `opencode-usage.js`, `antigravity-tier.js` (with `go-keyring.js`),
+- `opencode-usage.js`, `antigravity-tier.js` (with `go-keyring.js`), `keyring.js`,
   `claude-desktop-usage.js` (with `desktop-login.js`),
   `claude-document.js`, `find-profiles.js`,
   `find-wsl.js` and `run-hidden.js` run under Node 24+;

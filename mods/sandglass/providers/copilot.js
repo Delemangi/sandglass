@@ -29,6 +29,22 @@ export const provider = {
   usageUrl: 'https://github.com/settings/copilot',
 };
 
+// The account's name is kept across restarts.
+const PRIMARY = 'sandglass.copilot-account';
+// So are those of the accounts shown, for their cards while GitHub says to
+// wait after a restart.
+const SHOWN = 'sandglass.copilot-accounts';
+
+// The accounts shown before a restart, by name.
+const restoredAccounts = (ctx) => {
+  const shown = parseJsonReply(ctx.recall(SHOWN))?.shown;
+  return new Map(
+    (Array.isArray(shown) ? shown : [])
+      .filter((entry) => typeof entry?.owner === 'string')
+      .map((entry) => [entry.owner.toLowerCase(), entry]),
+  );
+};
+
 // Per collector, in memory only: which account each token belongs to and
 // when a refused token may be tried again (by the token's SHA-256), so a
 // second token of an account already shown is not asked again; the last
@@ -37,15 +53,18 @@ export const provider = {
 const memories = new WeakMap();
 const memoryOf = (ctx) => {
   if (!memories.has(ctx.memoryKey)) {
+    const known = restoredAccounts(ctx);
     memories.set(ctx.memoryKey, {
       // Whether an account couldn't be read this refresh.
       incomplete: false,
       // The accounts shown, by name: { account, owner }. One that can't be
       // read for now keeps its card.
-      known: new Map(),
+      known,
       // The card last shown for the main account, else the first one:
       // problems with no account of their own go on it.
       main: null,
+      // Tokens GitHub answered without saying whose they are.
+      nameless: new Set(),
       owners: new Map(),
       primary: null,
       refusal: null,
@@ -53,6 +72,8 @@ const memoryOf = (ctx) => {
       // login: when that token was saved, and until when it isn't asked again.
       refusedLogins: new Map(),
       refusedUntil: new Map(),
+      // Those known only from before a restart, until every login's account is.
+      restored: new Set(known.keys()),
       // Why an account wasn't reached this refresh, if one wasn't.
       unreached: null,
     });
@@ -63,8 +84,6 @@ const REFUSED_MS = 60 * 60 * 1_000;
 
 const NOT_ID_CHARACTERS = /[^\da-z]+/gu;
 
-// The account's name is kept across restarts.
-const PRIMARY = 'sandglass.copilot-account';
 const TOKEN_NAME = 'token ';
 
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -111,7 +130,7 @@ const takePrimary = (ctx, memory, cards) => {
 // "copilot" for one account, "copilot-<login>" for the others, so a card keeps
 // its id (and its place) across refreshes and restarts. The account that had
 // it last time keeps it, unless it is gone; then the first one shown gets it.
-const withIds = (ctx, memory, cards) => {
+const withIds = (ctx, memory, { cards, present }) => {
   takePrimary(ctx, memory, cards);
   if (memory.primary === null) {
     const last = ctx.recall(PRIMARY);
@@ -133,6 +152,20 @@ const withIds = (ctx, memory, cards) => {
   for (const { account: label, owner } of cards) {
     memory.known.set(owner.toLowerCase(), { account: label, owner });
   }
+  // Not those signed out of.
+  const current = new Set([
+    ...present,
+    ...cards.map(({ owner }) => owner.toLowerCase()),
+  ]);
+  const shown = memory.known
+    .values()
+    .filter(
+      ({ owner }) =>
+        current.has(owner.toLowerCase()) && !owner.startsWith(TOKEN_NAME),
+    )
+    .toArray();
+  const text = JSON.stringify({ shown });
+  if (ctx.recall(SHOWN) !== text) ctx.keep(SHOWN, text);
   return named;
 };
 
@@ -166,6 +199,7 @@ const askLogin = async (ctx, memory, { hash, name = null, token }) => {
     memory.incomplete = true;
     if (!isRetryableTokenError(error)) memory.unreached = error;
     if (error?.status === 429) ctx.cool(provider.id);
+    if (isRetryableTokenError(error)) memory.nameless.add(hash);
     if (isAuthError(error)) {
       memory.refusedUntil.set(hash, ctx.now() + REFUSED_MS);
       memory.refusal = error;
@@ -363,17 +397,34 @@ const waitsRefused = (ctx, memory, { hash, refused, token }) => {
 const ownerOf = (memory, { name, token }) =>
   (memory.owners.get(sha256Hex(token)) ?? name)?.toLowerCase() ?? null;
 
-// The accounts signed in to now, in lower case.
-const presentOwners = (memory, { config, logins, users }) =>
-  new Set(
+// The accounts signed in to now, in lower case. After a restart, a login saved
+// without a name could be that of any account shown before.
+const presentOwners = (memory, { config, logins, users }) => {
+  const owners = logins.map((login) => ownerOf(memory, login));
+  const isUnsure = logins.some(
+    (login, at) =>
+      owners[at] === null && !memory.nameless.has(sha256Hex(login.token)),
+  );
+  if (!isUnsure) memory.restored.clear();
+  return new Set(
     [
       ...users,
-      ...logins.map((login) => ownerOf(memory, login)),
+      ...owners,
       ...cliUsers(config).map(({ login }) => login),
+      ...memory.restored,
     ]
       .filter(Boolean)
       .map((owner) => owner.toLowerCase()),
   );
+};
+
+// Whether a token was already used elsewhere this refresh (this is a copy in
+// WSL), so it isn't asked again and its account's card here goes.
+const isCopy = (ctx, memory, { owner, token }) => {
+  if (ctx.claim(token)) return false;
+  if (owner && memory.primary) ctx.dropCopy(cardIdOf(memory, owner));
+  return true;
+};
 
 // Asks for each login's usage: a card in `cards` for each account that answers,
 // and the names of those GitHub refused in `refused`. Returns the last error, or
@@ -387,10 +438,9 @@ const askEach = async (ctx, memory, { cards, logins, refused, shown }) => {
   for (const [index, { name, token }] of open.entries()) {
     const hash = sha256Hex(token);
     const owner = memory.owners.get(hash);
-    // A token already used elsewhere this refresh (a copy in WSL) is skipped.
     if (
       isSkipped(ctx, memory, { hash, shown }) ||
-      !ctx.claim(token) ||
+      isCopy(ctx, memory, { owner, token }) ||
       isHiddenAccount(ctx, memory, { cards, owner, shown })
     ) {
       continue;
@@ -411,6 +461,31 @@ const askEach = async (ctx, memory, { cards, logins, refused, shown }) => {
     }
   }
   return { last, unasked: [] };
+};
+
+// Cards with the ids their accounts have, also before the first answer.
+const namedCards = (ctx, memory, cards) => {
+  const primary = memory.primary ?? ctx.recall(PRIMARY) ?? cards[0].owner;
+  return cards.map(({ owner, ...card }) => ({
+    ...card,
+    id: cardIdOf({ primary }, owner),
+  }));
+};
+
+// The cards while GitHub says to wait: one per account shown before, or one for
+// all when none of those is signed in to any more.
+const limitedCards = (ctx, signedIn) => {
+  const memory = memoryOf(ctx);
+  const present = presentOwners(memory, signedIn);
+  const cards = missedCards(ctx, memory, {
+    error: null,
+    present,
+    shown: new Set(),
+  });
+  if (cards.length > 0) return namedCards(ctx, memory, cards);
+  const isSignedOut =
+    memory.known.size > 0 && present.size + signedIn.logins.length === 0;
+  return isSignedOut ? null : ctx.rateLimited(provider);
 };
 
 // One card per GitHub account: every login found is asked, except a token
@@ -441,14 +516,14 @@ const askLogins = async (ctx, { config, logins, users }) => {
   const present = presentOwners(memory, { config, logins, users });
   const error = memory.unreached;
   cards.push(...missedCards(ctx, memory, { error, present, shown }));
-  if (cards.length > 0) return withIds(ctx, memory, cards);
+  if (cards.length > 0) return withIds(ctx, memory, { cards, present });
   // Every token waits after a refusal: the card still says to sign in.
   const last = asked.last ?? (logins.length > 0 ? memory.refusal : null);
   if (!last) return null;
   if (last.status === 404) {
     return ctx.noPlan(memory.main ?? provider, 'No Copilot plan found');
   }
-  if (last.status === 429) return ctx.rateLimited(memory.main ?? provider);
+  if (last.status === 429) return limitedCards(ctx, { config, logins, users });
   return ctx.failed(memory.main ?? provider, last, 'Sign in to GitHub Copilot');
 };
 
@@ -463,15 +538,5 @@ export const collect = async (ctx) => {
   if (!ctx.isCooling(provider.id)) return askLogins(ctx, signedIn);
   // Taken all the same, so a copy of a login in WSL isn't asked instead.
   for (const { token } of logins) ctx.claim(token);
-  const memory = memoryOf(ctx);
-  if (memory.known.size === 0) return ctx.rateLimited(memory.main ?? provider);
-  const known = missedCards(ctx, memory, {
-    error: null,
-    present: presentOwners(memory, signedIn),
-    shown: new Set(),
-  });
-  return known.map(({ owner, ...card }) => ({
-    ...card,
-    id: cardIdOf(memory, owner),
-  }));
+  return limitedCards(ctx, signedIn);
 };

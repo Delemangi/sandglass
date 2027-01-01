@@ -250,6 +250,57 @@ describe('Reader between polls', () => {
     assert.equal(asked.length, 2);
   });
 
+  test('a reset of a provider not asked is still due', async () => {
+    const asked = [];
+    const clock = { now: NOW };
+    const at = { claude: NOW + 60_000, codex: NOW + 90_000 };
+    const reader = new Reader({
+      collectAll: ({ only, onResult }) => {
+        asked.push(only && [...only]);
+        const programs = only ?? Object.keys(at);
+        for (const program of programs) {
+          const card = {
+            ...cardOf(50),
+            id: program,
+            program,
+            updatedAt: clock.now,
+          };
+          card.windows[0].resetsAt = at[program];
+          onResult(program, [card]);
+        }
+        return Promise.resolve({ hidden: [], removed: [] });
+      },
+      now: () => clock.now,
+      settingsKey: () => '{}',
+    });
+    for (let i = 0; i < 14; i += 1) {
+      if (!reader.isFresh()) await reader.read();
+      clock.now += 10_000;
+    }
+    assert.deepEqual(asked, [null, ['claude'], ['codex']]);
+  });
+
+  test('cards from WSL go at once when it is no longer read', async () => {
+    let wsl = true;
+    const inWsl = { ...cardOf(50), id: 'codex-wsl-ubuntu', wsl: 'Ubuntu' };
+    const reader = new Reader({
+      collectAll: ({ onResult }) => {
+        onResult('codex', wsl ? [cardOf(40), inWsl] : [cardOf(40)]);
+        return Promise.resolve({ hidden: [], removed: [], wsl });
+      },
+      now: () => NOW,
+      settingsKey: () => '{}',
+    });
+    await reader.read();
+    assert.equal(reader.providers.length, 2);
+    wsl = false;
+    await reader.read({ manual: true });
+    assert.deepEqual(
+      reader.providers.map((p) => p.id),
+      ['codex'],
+    );
+  });
+
   test('a provider is asked once after one of its limits reset', async () => {
     const { poll, reader, state } = setUp();
     const resetting = cardOf(0);

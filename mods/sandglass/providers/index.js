@@ -123,15 +123,27 @@ export const createCollectors = (host) => {
 
   // A provider's cards inside each running distribution, without the
   // logins Windows already showed.
-  const collectWsl = async ({ collect }, { places, seen, windowsCards }) => {
+  const collectWsl = async (
+    { collect },
+    { drop, places, seen, windowsCards },
+  ) => {
     const lists = await Promise.all(
       places.map(async (place) => {
+        const copies = new Set();
         const cards = await settleCards(() =>
-          collect(forRefresh(wslContext(place), seen)),
+          collect({
+            ...forRefresh(wslContext(place), seen),
+            dropCopy: (id) => copies.add(id),
+          }),
         );
-        return cards
-          .filter((card) => !isDuplicate(card, windowsCards))
-          .map((card) => wslCard(card, place));
+        // Another login of the same account may still give it a card.
+        for (const { id } of cards) copies.delete(id);
+        for (const id of copies) drop(wslCardId(id, place.key));
+        return cards.flatMap((card) => {
+          if (!isDuplicate(card, windowsCards)) return [wslCard(card, place)];
+          drop(wslCardId(card.id, place.key));
+          return [];
+        });
       }),
     );
     return lists.flat();
@@ -162,8 +174,14 @@ export const createCollectors = (host) => {
         const parts = await settle(job);
         if (parts) onLate(parts);
       };
+      // Cards of an account another card shows; a reading kept from before the
+      // other came goes at once.
+      const twice = [];
+      const drop = (id) => {
+        twice.push(id);
+      };
       const own = forRefresh(
-        ctx,
+        { ...ctx, drop },
         seen,
         onLate
           ? (job) => {
@@ -207,12 +225,10 @@ export const createCollectors = (host) => {
       const collectOnHost = (entry) =>
         onHost(entry) ? entry.collect(own) : entry.collectWithoutCli?.(own);
       onStart?.(asked.map(({ provider }) => provider.program));
-      // Cards of an account another card shows; a reading kept from before the
-      // other came goes at once.
-      const twice = [];
       const jobs = asked.map(async (entry) => {
         const hostCards = await settleCards(() => collectOnHost(entry));
         const wslCards = await collectWsl(entry, {
+          drop,
           places,
           seen,
           windowsCards: hostCards,
@@ -221,7 +237,7 @@ export const createCollectors = (host) => {
         const shownWsl = wslCards.filter((p) => isShown(p));
         const isTwice = (p) =>
           p.id === claude.DESKTOP_ID && showsAccount(shownWsl, p.accountKey);
-        if (hostCards.some((p) => isTwice(p))) twice.push(claude.DESKTOP_ID);
+        if (hostCards.some((p) => isTwice(p))) drop(claude.DESKTOP_ID);
         const cards = hostCards.filter((p) => isShown(p) && !isTwice(p));
         cards.push(...shownWsl);
         onResult?.(entry.provider.program, cards);
@@ -240,6 +256,8 @@ export const createCollectors = (host) => {
         removed: ALL.filter((entry) => !onHost(entry)).map(
           ({ provider }) => provider.program,
         ),
+        // Whether distributions are read at all; their cards go when not.
+        wsl: withWsl,
       };
     },
     collectAntigravity: () => antigravity.collect(ctx),

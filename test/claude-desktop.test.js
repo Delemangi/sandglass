@@ -225,6 +225,22 @@ describe('Claude desktop app', () => {
   });
 });
 
+test("the app's card goes once Claude Code uses its account", async () => {
+  const host = fakeHost({
+    commands: helper({ profile, usage: { status: 200, usage: claudeUsage } }),
+    files: {
+      ...desktopConfig('same'),
+      ...claudeLogin(),
+      '.claude.json': { oauthAccount: { accountUuid: 'same' } },
+    },
+    replies: { [CLAUDE_URL]: json(200, claudeUsage) },
+  });
+  const { hidden } = await createCollectors(host).collectAll({
+    only: new Set(['claude']),
+  });
+  assert.deepEqual(hidden, [DESKTOP_ID]);
+});
+
 test('an account shown from WSL gets no desktop card', async () => {
   const home = '//wsl.localhost/Ubuntu/home/me';
   const replies = {

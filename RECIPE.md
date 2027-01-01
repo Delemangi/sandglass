@@ -166,7 +166,8 @@ chip, pace-marked remaining bars and reset countdowns.
   `cursor-usage.ps1` (Windows: the Cursor CLI's encrypted login, its usage
   and plan name), `copilot-usage.ps1` (Windows: the Copilot CLI's logins in
   Credential Manager and their usage), `antigravity-tier.js` (macOS Keychain/Linux Secret Service
-  and Code Assist tier, with `go-keyring.js` decoding the Keychain value),
+  and Code Assist tier, with `go-keyring.js` decoding the Keychain value), `keyring.js` (whether the
+  Linux keyring holds a login it didn't hand over),
   `run-hidden.js` (Windows: runs `agy` with its auto-updater off and a time
   limit), `widgets.js` (level colors, provider icons and the strip's
   chips), `claude-desktop-usage.js` (the Claude desktop app's encrypted
