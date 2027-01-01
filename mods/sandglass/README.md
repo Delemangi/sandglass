@@ -224,8 +224,8 @@ once whether to allow that (choose Always Allow); after a refusal, or a
 prompt left unanswered for 25 seconds, the card waits an hour (or for the
 panel's refresh button) before asking again. On Linux the key is in the keyring,
 which `secret-tool` reads (`sudo apt install libsecret-tools`; the card says so
-when it is missing), or in KDE's wallet, read with `kwallet-query`; a locked
-keyring waits the same hour. Hide it with `"hide": ["claude-desktop"]`.
+when it is missing), or in KDE's wallet, read with `kwallet-query`; a keyring
+that is locked or doesn't open the login waits the same hour. Hide it with `"hide": ["claude-desktop"]`.
 
 Codex works the same way: `~/.codex` and any `~/.codex-<name>` folder with an
 `auth.json` (the usual `CODEX_HOME` setup) get a card each. The second row

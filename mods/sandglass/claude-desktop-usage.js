@@ -22,6 +22,7 @@ const STORE_TIMEOUT_MS = 25_000;
 // secret-tool says the same for a missing item and a dismissed prompt, but
 // only a prompt (or a locked keyring) takes this long.
 const PROMPT_MS = 2_000;
+const KDE = /\bkde\b/iu;
 
 const print = (reply) => {
   process.stdout.write(`${JSON.stringify(reply)}\n`);
@@ -120,15 +121,32 @@ const cbcDecrypt = (blob, key) => {
   ]).toString('utf8');
 };
 
-// Linux: the same password in the keyring, or in KDE's wallet. Electron names it
-// after Chromium in the wallet, and in the keyring only its label.
-const LINUX_STORES = [
-  ['secret-tool', ['lookup', 'application', 'Claude']],
-  [
+// KDE's wallet for such passwords: "Default Wallet" in kwalletrc's [Wallet].
+const WALLET = /^\[Wallet\]\n(?:(?!\[).*\n)*?Default Wallet=(?<name>.+)$/mu;
+const walletName = () => {
+  const file = path.join(HOME, '.config', 'kwalletrc');
+  try {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- A fixed file in the home folder.
+    const text = fs.readFileSync(file, 'utf8');
+    return WALLET.exec(text)?.groups.name.trim() || 'kdewallet';
+  } catch {
+    return 'kdewallet';
+  }
+};
+
+// Linux: the same password in the keyring, or in KDE's wallet, the desktop's own
+// one first. Electron names it after Chromium in the wallet, and in the keyring
+// only its label.
+const linuxStores = () => {
+  const keyring = ['secret-tool', ['lookup', 'application', 'Claude']];
+  const wallet = [
     'kwallet-query',
-    ['-f', 'Chromium Keys', '-r', 'Chromium Safe Storage', 'kdewallet'],
-  ],
-];
+    ['-f', 'Chromium Keys', '-r', 'Chromium Safe Storage', walletName()],
+  ];
+  return KDE.test(process.env.XDG_CURRENT_DESKTOP ?? '')
+    ? [wallet, keyring]
+    : [keyring, wallet];
+};
 
 // What a store holds: '' for nothing, null when its program isn't installed.
 const storedPassword = ([command, args]) => {
@@ -147,10 +165,11 @@ const storedPassword = ([command, args]) => {
 };
 
 // The first password that opens the login: one desktop's store can still hold
-// an old one from before the person moved to the other.
+// an old one from before the person moved to the other. When none does, a prompt
+// may have been dismissed, so it counts as refused and isn't asked at once again.
 const linuxDecrypt = (blob) => {
   let isAnswered = false;
-  for (const store of LINUX_STORES) {
+  for (const store of linuxStores()) {
     const password = storedPassword(store);
     isAnswered ||= password !== null;
     if (!password) continue;
@@ -162,7 +181,7 @@ const linuxDecrypt = (blob) => {
       // Not this one.
     }
   }
-  throw isAnswered ? new Error('no key') : new StoreError('no secret-tool');
+  throw new StoreError(isAnswered ? 'keychain' : 'no secret-tool');
 };
 
 const decrypt = (blob, dir) => {

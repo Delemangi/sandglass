@@ -9,6 +9,8 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 
+import { usersByHome } from './wsl.js';
+
 const SKIPPED = /^(?:docker-desktop|podman-machine|podman-)/iu;
 const NUL = /\0/gu;
 const LINES = /\r?\n/u;
@@ -45,8 +47,7 @@ const usersOf = (distro) => {
       `//wsl.localhost/${distro}/etc/passwd`,
       'utf8',
     );
-    const entries = text.split(LINES).map((line) => line.split(':'));
-    return new Map(entries.map((fields) => [fields[5], fields[0]]));
+    return usersByHome(text);
   } catch {
     return new Map();
   }

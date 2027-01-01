@@ -11,6 +11,7 @@ const WSL = '6.6.87.2-microsoft-standard-WSL2';
 // `used`: the folders Herdr has written its files to.
 const find = ({
   env = {},
+  guest = null,
   platform = 'linux',
   release = WSL,
   used = [],
@@ -19,7 +20,9 @@ const find = ({
   findAppHome({
     env,
     exists: (file) => used.includes(path.dirname(file)),
+    guestOf: (folder) => (folder === WINDOWS ? guest : null),
     home: '/home/me',
+    isOnWindows: (folder) => folder.startsWith('/mnt/c/'),
     platform,
     release,
     windowsHome,
@@ -42,6 +45,15 @@ describe("Herdr's folder", () => {
     assert.deepEqual(find({ windowsHome: () => null }), here);
   });
 
+  test("is Windows' when Herdr there is set to this distribution", () => {
+    const used = [LINUX, WINDOWS];
+    const env = { WSL_DISTRO_NAME: 'Ubuntu' };
+    const there = { appHome: WINDOWS, platform: 'win32' };
+    const here = { appHome: LINUX, platform: 'linux' };
+    assert.deepEqual(find({ env, guest: 'Ubuntu', used }), there);
+    assert.deepEqual(find({ env, guest: 'Debian', used }), here);
+  });
+
   test('does not ask Windows outside WSL', () => {
     for (const platform of ['linux', 'darwin', 'win32']) {
       const release = platform === 'linux' ? '6.12.0-amd64' : WSL;
@@ -61,5 +73,7 @@ describe("Herdr's folder", () => {
       appHome: '/elsewhere',
       platform: 'linux',
     });
+    const windows = { HERDR_APP_HOME: '/mnt/c/herdr' };
+    assert.equal(find({ env: windows }).platform, 'win32');
   });
 });

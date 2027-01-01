@@ -42,17 +42,21 @@ const addProgram = (name, wanted, answer) => {
 };
 const addSecretTool = (answer) =>
   addProgram('secret-tool', 'lookup application Claude', answer);
-const addWallet = (answer) =>
+const addWallet = (name = 'kdewallet') =>
   addProgram(
     'kwallet-query',
-    '-f Chromium Keys -r Chromium Safe Storage kdewallet',
-    answer,
+    `-f Chromium Keys -r Chromium Safe Storage ${name}`,
+    STORED,
   );
 
-const ask = () => {
+const ask = (desktop = 'GNOME') => {
   const { stdout } = spawnSync(process.execPath, [HELPER, 'usage'], {
     encoding: 'utf8',
-    env: { HOME: place.home, PATH: place.bin },
+    env: {
+      HOME: place.home,
+      PATH: place.bin,
+      XDG_CURRENT_DESKTOP: desktop,
+    },
     timeout: 30_000,
   });
   return JSON.parse(stdout);
@@ -86,7 +90,7 @@ describe(
     });
 
     test("opens with KDE's wallet when the keyring has none or an old one", () => {
-      addWallet(STORED);
+      addWallet();
       assert.equal(ask().error, 'expired');
       addSecretTool('old');
       assert.equal(ask().error, 'expired');
@@ -95,7 +99,23 @@ describe(
     test('says what is missing', () => {
       assert.equal(ask().error, 'no secret-tool');
       addSecretTool('old');
-      assert.equal(ask().error, 'login unreadable');
+      assert.equal(ask().error, 'keychain');
+    });
+
+    test("KDE's own wallet comes first, by the name it has there", () => {
+      const folder = path.join(place.home, '.config');
+      writeFileSync(
+        path.join(folder, 'kwalletrc'),
+        '[Other]\nDefault Wallet=no\n\n[Wallet]\nEnabled=true\nDefault Wallet=mine\n',
+      );
+      addWallet('mine');
+      // A keyring that never answers in time.
+      const script = '#!/bin/sh\n/bin/sleep 3\nexit 1\n';
+      writeFileSync(path.join(place.bin, 'secret-tool'), script, {
+        mode: 0o755,
+      });
+      assert.equal(ask('KDE').error, 'expired');
+      assert.equal(ask().error, 'keychain');
     });
   },
 );
