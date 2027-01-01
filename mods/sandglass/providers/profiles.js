@@ -63,11 +63,10 @@ const machineOf = (dir) => parseWslPath(dir)?.distro.toLowerCase() ?? null;
 
 // Folders found before that have lost their login, or are gone: their cards go
 // at once. Each is looked at again, as a failed search finds nothing either.
-const dropLost = async (ctx, { base, found, markers, profiles }) => {
+const dropLost = async (ctx, { base, found, ids, markers }) => {
+  // A folder renamed or moved may have kept its card's id.
   const lost = (ctx.folders.get(base) ?? []).filter(
-    (name) =>
-      !found.includes(name) &&
-      profiles.every((p) => p.dir !== ctx.inHome(name)),
+    (name) => !found.includes(name) && !ids.has(idFor(base, name)),
   );
   ctx.folders.set(base, found);
   await Promise.all(
@@ -105,13 +104,13 @@ export const findProfiles = async (ctx, { base, extra, folder, markers }) => {
     else profiles.push({ dir: path, label });
   }
 
-  await dropLost(ctx, { base, found, markers, profiles });
-
   const used = new Set();
-  return profiles.map((profile) => {
+  const named = profiles.map((profile) => {
     let id = profile.isDefault ? base : idFor(base, baseName(profile.dir));
     while (used.has(id)) id = `${id}-x`;
     used.add(id);
     return { ...profile, id };
   });
+  await dropLost(ctx, { base, found, ids: used, markers });
+  return named;
 };

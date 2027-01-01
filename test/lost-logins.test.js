@@ -102,6 +102,29 @@ describe('a login that is gone', () => {
     }
   });
 
+  test('a renamed folder whose card keeps its id stays', async () => {
+    const { files, read } = setUp({
+      '.codex-my_x/auth.json': codexLogin('b'),
+      [MAIN]: codexLogin('a'),
+    });
+    assert.deepEqual(await read(), ['codex', 'codex-my-x']);
+    files['.codex-my.x/auth.json'] = files['.codex-my_x/auth.json'];
+    files['.codex-my_x/auth.json'] = undefined;
+    assert.deepEqual(await read({ retryRefused: true }), [
+      'codex',
+      'codex-my-x',
+    ]);
+  });
+
+  test('signed out while rate limited, its card goes too', async () => {
+    const { files, host, read } = setUp({ [CLAUDE_MAIN]: claudeLogin('c') });
+    await read();
+    host.fetch = () => Promise.resolve(json(429, {}));
+    assert.deepEqual(await read(), ['claude~']);
+    delete files[CLAUDE_MAIN];
+    assert.deepEqual(await read(), []);
+  });
+
   test('a file that could not be read keeps its card', async () => {
     const { files, host, read } = setUp({
       [CLAUDE_MAIN]: claudeLogin('c'),
@@ -123,6 +146,7 @@ describe('a login that is gone', () => {
     const answers = [
       { code: 0, stdout: JSON.stringify(claudeLogin('c')) },
       { code: 36, stdout: '' },
+      { code: 0, stdout: 'not JSON' },
       // No such item: signed out.
       { code: 44, stdout: '' },
     ];
@@ -139,6 +163,7 @@ describe('a login that is gone', () => {
       },
     );
     assert.deepEqual(await read(), ['claude']);
+    assert.deepEqual(await read(), ['claude~']);
     assert.deepEqual(await read(), ['claude~']);
     assert.deepEqual(await read(), []);
   });

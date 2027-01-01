@@ -82,11 +82,10 @@ const keychainOauth = async (ctx, profile) => {
     ['find-generic-password', '-s', keychainService(profile), '-w'],
     { timeout: 10_000 },
   );
-  const oauth =
-    result?.code === 0 ? parseJsonReply(result.stdout)?.claudeAiOauth : null;
+  const reply = result?.code === 0 ? parseJsonReply(result.stdout) : null;
   return {
-    oauth: oauth ?? null,
-    unread: result?.code !== 0 && result?.code !== KEYCHAIN_NO_ITEM,
+    oauth: reply?.claudeAiOauth ?? null,
+    unread: reply === null && result?.code !== KEYCHAIN_NO_ITEM,
   };
 };
 
@@ -298,11 +297,12 @@ const notAsked = (ctx, card, oauth) => {
 };
 
 // Without a login the default profile may still have Claude Code's own numbers.
-const withoutLogin = (ctx, card, { document, login }) => {
-  const cached = card.configDir
-    ? null
-    : claudeCache(ctx, card, { document, plan: null });
-  if (!cached && login.isGone) ctx.drop(card.id);
+const ownNumbers = (ctx, card, document) =>
+  card.configDir ? null : claudeCache(ctx, card, { document, plan: null });
+
+const withoutLogin = (ctx, card, document) => {
+  const cached = ownNumbers(ctx, card, document);
+  if (!cached) ctx.drop(card.id);
   return cached;
 };
 
@@ -315,9 +315,10 @@ const collectProfile = async (ctx, profile, { account, document, login }) => {
     return null;
   }
   const card = profileCard(profile, { account, document });
+  if (login.isGone) return withoutLogin(ctx, card, document);
   const unasked = notAsked(ctx, card, oauth);
   if (unasked) return unasked;
-  if (!oauth?.accessToken) return withoutLogin(ctx, card, { document, login });
+  if (!oauth?.accessToken) return ownNumbers(ctx, card, document);
 
   const plan = loginPlan(oauth);
   const expiresAt = epochMs(oauth.expiresAt);
