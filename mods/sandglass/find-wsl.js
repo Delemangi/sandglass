@@ -52,22 +52,30 @@ const usersOf = (distro) => {
   }
 };
 
-const homesOf = (distro) => {
-  const root = `//wsl.localhost/${distro}/home`;
-  const users = usersOf(distro);
+// A folder's entries, or none when it isn't there or can't be read.
+const entriesOf = (folder) => {
   try {
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- The distribution's /home, listed only while it runs.
-    return fs
-      .readdirSync(root, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => ({
-        distro,
-        home: `${root}/${entry.name}`,
-        user: users.get(`/home/${entry.name}`) ?? null,
-      }));
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- A running distribution's folder.
+    return fs.readdirSync(folder, { withFileTypes: true });
   } catch {
     return [];
   }
+};
+
+// The folders in /home, and /root, which Windows can read only where root is
+// the default user.
+const homesOf = (distro) => {
+  const machine = `//wsl.localhost/${distro}`;
+  const users = usersOf(distro);
+  const folders = entriesOf(`${machine}/home`)
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => `/home/${entry.name}`);
+  if (entriesOf(`${machine}/root`).length > 0) folders.push('/root');
+  return folders.map((folder) => ({
+    distro,
+    home: `${machine}${folder}`,
+    user: users.get(folder) ?? null,
+  }));
 };
 
 const onWindows = process.platform === 'win32';

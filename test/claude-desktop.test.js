@@ -194,14 +194,34 @@ describe('Claude desktop app', () => {
     assert.ok(helperRuns(host) > later);
   });
 
-  test('no app login, or Linux, means no card', async () => {
+  test('no app login means no card', async () => {
     const none = fakeHost({
       commands: helper({ profile, usage: { error: 'no login' } }),
       files: desktopConfig(),
     });
     assert.equal(await desktop(none), undefined);
-    const linux = fakeHost({ files: desktopConfig(), platform: 'linux' });
-    assert.equal(await desktop(linux), undefined);
+  });
+
+  test('on Linux it is read from ~/.config and the keyring', async () => {
+    const files = {
+      '.config/Claude/config.json':
+        desktopConfig()['AppData/Roaming/Claude/config.json'],
+    };
+    const read = (usage) =>
+      desktop(
+        fakeHost({
+          commands: helper({ profile, usage }),
+          files,
+          platform: 'linux',
+        }),
+      );
+    const card = await read({ plan: 'pro', status: 200, usage: claudeUsage });
+    assert.equal(card.account, 'me@example.com · Desktop app');
+    assert.equal(card.windows[0].remaining, 75);
+    const locked = await read({ error: 'keychain' });
+    assert.equal(locked.message, 'Unlock the keyring, then refresh');
+    const bare = await read({ error: 'no secret-tool' });
+    assert.equal(bare.message, 'Install libsecret-tools to show its usage');
   });
 });
 

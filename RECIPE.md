@@ -120,7 +120,8 @@ chip, pace-marked remaining bars and reset countdowns.
 - WSL (`wsl.js`, Windows only, unless `props.wsl` is false): `find-wsl.js`
   lists the homes of running distributions (`wsl.exe --list --running`, never
   starting one; Docker's and Podman's skipped), asked fresh every refresh; a
-  PC with no distribution is believed for an hour. Each `/home/<user>` gets
+  PC with no distribution is believed for an hour. Each `/home/<user>`, and
+  `/root` when Windows can read it (root is the default user), gets
   its own provider context: files through `//wsl.localhost`, programs
   through `wsl.exe -d <distro> --cd <dir> --exec bash -lc` with the Windows
   folders taken off `PATH`, platform Linux, and Node helpers run on Windows
@@ -200,7 +201,9 @@ chip, pace-marked remaining bars and reset countdowns.
   `config.json` names an account no profile's card shows, also without Claude
   Code installed. The helper decrypts its
   Electron safeStorage token cache (Windows: the DPAPI-sealed key in
-  `Local State`; macOS: the "Claude Safe Storage" Keychain item) and asks
+  `Local State`; macOS: the "Claude Safe Storage" Keychain item; Linux: the same password in
+  the keyring, `application=Claude`, or in KDE's wallet under "Chromium Keys")
+  and asks
   `/api/oauth/usage`, and `/api/oauth/profile` for the account's name.
 - Settings: the layout block's `props` (`claude`, `codex`, `hide`, `wsl`,
   `focus`, `launch`), and the strip block's (`button`, `show`); see the mod
@@ -253,7 +256,8 @@ chip, pace-marked remaining bars and reset countdowns.
   `Claude Code-credentials-<first 8 hex of SHA-256 of the folder>` for others.
   Those profiles are found by their `.claude.json`.
 - The desktop app's token is only read, never refreshed: when it expires the
-  card asks to open the app. On macOS a refused or locked Keychain pauses the
+  card asks to open the app. On macOS a refused or locked Keychain, and on Linux a
+  locked keyring, pauses the
   desktop card for an hour so the prompt doesn't return every refresh. The
   Copilot, Cursor and Antigravity CLIs' logins in the Keychain or the Linux
   keyring wait the same hour (`readStore` and `pauseStore` in `context.js`).

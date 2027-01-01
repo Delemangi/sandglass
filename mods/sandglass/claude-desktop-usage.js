@@ -14,21 +14,31 @@ import { pickLogin } from './desktop-login.js';
 const HOME = os.homedir();
 const ASK = process.argv[2] === 'profile' ? 'profile' : 'usage';
 const API = 'https://api.anthropic.com/api/oauth';
-const PREFIX = 'v10';
+// What a sealed login starts with: on Linux "v10" would mean a fixed key, which
+// the app doesn't use.
+const PREFIX = process.platform === 'linux' ? 'v11' : 'v10';
+// Long enough to answer the Keychain's or keyring's prompt.
+const STORE_TIMEOUT_MS = 25_000;
+// secret-tool says the same for a missing item and a dismissed prompt, but
+// only a prompt (or a locked keyring) takes this long.
+const PROMPT_MS = 2_000;
 
 const print = (reply) => {
   process.stdout.write(`${JSON.stringify(reply)}\n`);
 };
 
 // The app's folder: %APPDATA%\Claude on Windows (the Store build writes
-// there too), Application Support on macOS.
-const appDir = () =>
-  process.platform === 'darwin'
-    ? path.join(HOME, 'Library', 'Application Support', 'Claude')
-    : path.join(
-        process.env.APPDATA ?? path.join(HOME, 'AppData', 'Roaming'),
-        'Claude',
-      );
+// there too), Application Support on macOS, ~/.config on Linux.
+const appDir = () => {
+  if (process.platform === 'darwin') {
+    return path.join(HOME, 'Library', 'Application Support', 'Claude');
+  }
+  if (process.platform === 'linux') return path.join(HOME, '.config', 'Claude');
+  return path.join(
+    process.env.APPDATA ?? path.join(HOME, 'AppData', 'Roaming'),
+    'Claude',
+  );
+};
 
 const readJson = (file) => {
   try {
@@ -78,10 +88,14 @@ const windowsDecrypt = (blob, key) => {
 
 // macOS: the password in the "Claude Safe Storage" Keychain item, stretched
 // the way Chromium does it. macOS may ask once whether to allow this.
-// A refused or locked Keychain is reported apart, so the card can say so.
-class KeychainError extends Error {
-  name = 'KeychainError';
+// A refused or locked Keychain (or Linux keyring) is reported apart, so the card
+// can say so, as is a missing program to read the keyring with.
+class StoreError extends Error {
+  name = 'StoreError';
 }
+
+const chromiumKey = (password, rounds) =>
+  pbkdf2Sync(password, 'saltysalt', rounds, 16, 'sha1');
 
 const macKey = () => {
   let password;
@@ -89,21 +103,72 @@ const macKey = () => {
     password = execFileSync(
       '/usr/bin/security',
       ['find-generic-password', '-s', 'Claude Safe Storage', '-w'],
-      // Long enough to answer macOS's prompt.
-      { encoding: 'utf8', timeout: 25_000 },
+      { encoding: 'utf8', timeout: STORE_TIMEOUT_MS },
     ).trim();
   } catch {
-    throw new KeychainError('keychain');
+    throw new StoreError('keychain');
   }
-  return pbkdf2Sync(password, 'saltysalt', 1_003, 16, 'sha1');
+  return chromiumKey(password, 1_003);
 };
 
-const macDecrypt = (blob, key) => {
+// macOS and Linux.
+const cbcDecrypt = (blob, key) => {
   const decipher = createDecipheriv('aes-128-cbc', key, Buffer.alloc(16, 0x20));
   return Buffer.concat([
     decipher.update(blob.subarray(3)),
     decipher.final(),
   ]).toString('utf8');
+};
+
+// Linux: the same password in the keyring, or in KDE's wallet. Electron names it
+// after Chromium in the wallet, and in the keyring only its label.
+const LINUX_STORES = [
+  ['secret-tool', ['lookup', 'application', 'Claude']],
+  [
+    'kwallet-query',
+    ['-f', 'Chromium Keys', '-r', 'Chromium Safe Storage', 'kdewallet'],
+  ],
+];
+
+// What a store holds: '' for nothing, null when its program isn't installed.
+const storedPassword = ([command, args]) => {
+  const started = Date.now();
+  try {
+    return execFileSync(command, args, {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: STORE_TIMEOUT_MS,
+    }).trim();
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    if (Date.now() - started >= PROMPT_MS) throw new StoreError('keychain');
+    return '';
+  }
+};
+
+// The first password that opens the login: one desktop's store can still hold
+// an old one from before the person moved to the other.
+const linuxDecrypt = (blob) => {
+  let isAnswered = false;
+  for (const store of LINUX_STORES) {
+    const password = storedPassword(store);
+    isAnswered ||= password !== null;
+    if (!password) continue;
+    try {
+      const text = cbcDecrypt(blob, chromiumKey(password, 1));
+      JSON.parse(text);
+      return text;
+    } catch {
+      // Not this one.
+    }
+  }
+  throw isAnswered ? new Error('no key') : new StoreError('no secret-tool');
+};
+
+const decrypt = (blob, dir) => {
+  if (process.platform === 'darwin') return cbcDecrypt(blob, macKey());
+  if (process.platform === 'linux') return linuxDecrypt(blob);
+  return windowsDecrypt(blob, windowsKey(dir));
 };
 
 const readCache = () => {
@@ -114,10 +179,7 @@ const readCache = () => {
   // eslint-disable-next-line unicorn/prefer-uint8array-base64 -- Uint8Array.fromBase64 needs a newer Node than 24.
   const blob = Buffer.from(sealed, 'base64');
   if (blob.subarray(0, 3).toString('latin1') !== PREFIX) return {};
-  const text =
-    process.platform === 'darwin'
-      ? macDecrypt(blob, macKey())
-      : windowsDecrypt(blob, windowsKey(dir));
+  const text = decrypt(blob, dir);
   const account = config?.lastKnownAccountUuid;
   return {
     account: typeof account === 'string' ? account : '',
@@ -155,7 +217,7 @@ const profileOf = (body) => ({
 });
 
 const main = async () => {
-  if (process.platform !== 'win32' && process.platform !== 'darwin') {
+  if (!['darwin', 'linux', 'win32'].includes(process.platform)) {
     return { error: 'unsupported platform' };
   }
   let read;
@@ -163,7 +225,7 @@ const main = async () => {
     read = readCache();
   } catch (error) {
     return {
-      error: error instanceof KeychainError ? 'keychain' : 'login unreadable',
+      error: error instanceof StoreError ? error.message : 'login unreadable',
     };
   }
   const login = pickLogin(read.cache, Date.now(), read.account);
