@@ -212,7 +212,7 @@ treated as unused and hidden. One that Claude Code itself emptied, as it could n
 longer renew it, says to sign in until a week after the date that login was to
 end (the default profile's for as long as Claude has no other card).
 
-The Claude desktop app (Windows and macOS) adds one more card, "… · Desktop
+The Claude desktop app (Windows, macOS and its Linux beta) adds one more card, "… · Desktop
 app", when it is signed in to an account no Claude Code profile, on Windows or in
 WSL, shows. It
 doesn't need Claude Code installed. The app
@@ -222,7 +222,10 @@ read: when it expires the card says to open the Claude app, which renews it.
 On macOS the key is in the "Claude Safe Storage" Keychain item, and macOS asks
 once whether to allow that (choose Always Allow); after a refusal, or a
 prompt left unanswered for 25 seconds, the card waits an hour (or for the
-panel's refresh button) before asking again. Hide it with `"hide": ["claude-desktop"]`.
+panel's refresh button) before asking again. On Linux the key is in the keyring,
+which `secret-tool` reads (`sudo apt install libsecret-tools`; the card says so
+when it is missing), or in KDE's wallet, read with `kwallet-query`; a locked
+keyring waits the same hour. Hide it with `"hide": ["claude-desktop"]`.
 
 Codex works the same way: `~/.codex` and any `~/.codex-<name>` folder with an
 `auth.json` (the usual `CODEX_HOME` setup) get a card each. The second row
@@ -283,7 +286,7 @@ opened as a dialog has no props of its own; it uses the docked panel's.
 On Windows, Sandglass also reads the logins inside each running WSL
 distribution (not Docker's or Podman's own): Claude Code and Codex profiles,
 OpenCode Go, Copilot, Cursor and Antigravity, each as on Linux. Their files
-are read through `//wsl.localhost/<distro>/home/<user>`, their programs run
+are read through `//wsl.localhost/<distro>`, their programs run
 through `wsl.exe` (never a Windows copy on the distribution's `PATH`), and
 the Node helpers run on Windows, so the distribution needs no Node. A PC
 with no distribution at all is checked again only once an hour. A WSL
@@ -304,8 +307,8 @@ while their distribution runs. `"wsl": false` in the props turns WSL off.
 Antigravity's login is found only when `agy` keeps it in a file there, as it
 does without a secret store. Cursor's and Copilot's are found in their
 files, or in the distribution's Secret Service (`secret-tool`) when it runs
-one. Only homes under `/home` are read; a distribution with several users
-gets cards ending in `-wsl-<distro>-<user>`, whose programs and ctrl-click run
+one. The homes under `/home` are read, and `/root` where root is the default
+user (Windows can't read it otherwise); a distribution with several users gets cards ending in `-wsl-<distro>-<user>`, whose programs and ctrl-click run
 as that user. Listing the distributions needs
 Node.js on Windows.
 
@@ -343,7 +346,7 @@ keeps its last word for 15 minutes.
 | Provider | Login read | Usage request |
 |---|---|---|
 | Claude Code | `.credentials.json` in `~/.claude`, each `~/.claude-*` profile and folders from the settings; on macOS the Keychain (`Claude Code-credentials`, or with `-<first 8 hex of the folder's SHA-256>` for other profiles) when it holds a longer-lasting login than the file; cached `.claude.json` | `GET https://api.anthropic.com/api/oauth/usage` |
-| Claude desktop app | `config.json` in `%APPDATA%\Claude` or `~/Library/Application Support/Claude`, decrypted with the key in `Local State` (DPAPI) or the "Claude Safe Storage" Keychain item | `GET https://api.anthropic.com/api/oauth/usage`, and `/api/oauth/profile` for the account's name |
+| Claude desktop app | `config.json` in `%APPDATA%\Claude`, `~/Library/Application Support/Claude` or `~/.config/Claude`, decrypted with the key in `Local State` (DPAPI), the "Claude Safe Storage" Keychain item, or the Linux keyring or KDE wallet | `GET https://api.anthropic.com/api/oauth/usage`, and `/api/oauth/profile` for the account's name |
 | Codex | `auth.json` in `~/.codex`, each `~/.codex-*` profile and folders from the settings | `GET https://chatgpt.com/backend-api/wham/usage` |
 | GitHub Copilot | the Copilot CLI's logins (`~/.copilot/config.json` + the OS credential store, `copilot-cli`), `github-copilot/apps.json` (`%LOCALAPPDATA%`, `~/Library/Application Support`, `~/.config`), `gh` hosts, and `gh auth token` for each gh account | `GET https://api.github.com/copilot_internal/user` |
 | Cursor | `Cursor/auth.json` (`%APPDATA%`, `~/Library/Application Support`, `~/.config`) or `~/.cursor/auth.json`; otherwise the Cursor CLI's own login: `%APPDATA%\Cursor\auth.dpapi` (Windows, via a PowerShell helper), the Keychain (macOS), or the Secret Service (Linux, when `auth.json` says the login moved there) | `POST https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage`, and `GetPlanInfo` for the plan |
@@ -364,7 +367,8 @@ keeps its last word for 15 minutes.
   file) and the bundled Node helper; Copilot its Application Support files, `gh` and the Copilot
   CLI's Keychain items; Cursor its Application Support file or the Cursor
   CLI's Keychain item.
-- **Linux**: Claude from its credentials file; Antigravity tier via Secret
+- **Linux**: Claude from its credentials file, and the desktop app's login with
+  the key in the keyring or KDE's wallet; Antigravity tier via Secret
   Service or its token file and the Node helper; Copilot from its files,
   `gh` and the Copilot CLI's Secret Service items; Cursor from its file or,
   when the Cursor CLI moved its login there, the Secret Service

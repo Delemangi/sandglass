@@ -194,14 +194,34 @@ describe('Claude desktop app', () => {
     assert.ok(helperRuns(host) > later);
   });
 
-  test('no app login, or Linux, means no card', async () => {
+  test('no app login means no card', async () => {
     const none = fakeHost({
       commands: helper({ profile, usage: { error: 'no login' } }),
       files: desktopConfig(),
     });
     assert.equal(await desktop(none), undefined);
-    const linux = fakeHost({ files: desktopConfig(), platform: 'linux' });
-    assert.equal(await desktop(linux), undefined);
+  });
+
+  test('on Linux it is read from ~/.config and the keyring', async () => {
+    const files = {
+      '.config/Claude/config.json':
+        desktopConfig()['AppData/Roaming/Claude/config.json'],
+    };
+    const read = (usage) =>
+      desktop(
+        fakeHost({
+          commands: helper({ profile, usage }),
+          files,
+          platform: 'linux',
+        }),
+      );
+    const card = await read({ plan: 'pro', status: 200, usage: claudeUsage });
+    assert.equal(card.account, 'me@example.com · Desktop app');
+    assert.equal(card.windows[0].remaining, 75);
+    const locked = await read({ error: 'keychain' });
+    assert.equal(locked.message, 'Unlock the keyring, then refresh');
+    const bare = await read({ error: 'no secret-tool' });
+    assert.equal(bare.message, 'Install libsecret-tools to show its usage');
   });
 });
 
@@ -253,4 +273,29 @@ test('an account shown from WSL gets no desktop card', async () => {
   // The WSL card hidden, the account still shows.
   const { ids } = await read('U1', ['claude-wsl-ubuntu']);
   assert.deepEqual(ids, [DESKTOP_ID]);
+});
+
+test("a distribution's desktop app is not read from Windows", async () => {
+  const home = '//wsl.localhost/Ubuntu/home/me';
+  const homes = { homes: [{ distro: 'Ubuntu', home }], installed: true };
+  const host = fakeHost({
+    commands: {
+      node: (args) =>
+        args[0].endsWith('find-wsl.js')
+          ? { code: 0, stdout: JSON.stringify(homes) }
+          : { code: 1 },
+      'wsl.exe': () => ({
+        code: 0,
+        stdout: JSON.stringify({ status: 200, usage: claudeUsage }),
+      }),
+    },
+    files: {
+      [`${home}/.config/Claude/config.json`]:
+        desktopConfig()['AppData/Roaming/Claude/config.json'],
+    },
+  });
+  const { providers } = await createCollectors(host).collectAll({
+    only: new Set(['claude']),
+  });
+  assert.deepEqual(providers, []);
 });

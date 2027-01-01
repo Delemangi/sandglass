@@ -341,6 +341,7 @@ const collectProfile = async (ctx, profile, { account, document, login }) => {
 // the usage itself, so the token stays in that process.
 export const DESKTOP_ID = 'claude-desktop';
 const DESKTOP_CONFIG = {
+  linux: '.config/Claude/config.json',
   macos: 'Library/Application Support/Claude/config.json',
   windows: 'AppData/Roaming/Claude/config.json',
 };
@@ -351,10 +352,16 @@ const NOT_SHARED = "Anthropic isn't sharing this login's usage";
 // The account's names rarely change; a failed lookup is retried sooner.
 const PROFILE_TTL_MS = 6 * 60 * 60 * 1_000;
 const PROFILE_RETRY_MS = 30 * 60 * 1_000;
-// macOS asks before handing over the app's key. After a refusal, a locked
-// Keychain or a prompt left unanswered it is left alone for a while
-// (ctx.pauseStore), so a denied prompt doesn't come back every refresh.
-const KEYCHAIN_MESSAGE = 'Allow Keychain access to "Claude Safe Storage"';
+// macOS asks before handing over the app's key, and Linux when its keyring is
+// locked. After a refusal, a locked Keychain or a prompt left unanswered it is
+// left alone for a while (ctx.pauseStore), so a denied prompt doesn't come back
+// every refresh.
+const storeMessage = (ctx) =>
+  ctx.platform() === 'macos'
+    ? 'Allow Keychain access to "Claude Safe Storage"'
+    : 'Unlock the keyring, then refresh';
+// Ubuntu and Debian don't install secret-tool by themselves.
+const NO_SECRET_TOOL = 'Install libsecret-tools to show its usage';
 
 const runDesktop = async (ctx, ask) => {
   const result = await ctx.runFirst(
@@ -396,12 +403,31 @@ const desktopLimited = (ctx, card) =>
     ? ctx.waiting(card, NOT_SHARED)
     : ctx.rateLimited(card);
 
+// The card for a login the helper couldn't read or use.
+const desktopProblem = (ctx, card, error) => {
+  switch (error) {
+    case 'expired':
+      return ctx.unavailable(card, DESKTOP_SIGN_IN);
+    case 'keychain':
+      ctx.pauseStore(DESKTOP_ID);
+      return ctx.unavailable(card, storeMessage(ctx));
+    case 'no login':
+      return null;
+    case 'no secret-tool':
+      return ctx.unavailable(card, NO_SECRET_TOOL);
+    default:
+      return ctx.unclear(card, `Usage unavailable (${error})`);
+  }
+};
+
 const usesDesktopAccount = (documents, accountUuid) =>
   documents.some((d) => d?.oauthAccount?.accountUuid === accountUuid);
 
 const collectDesktop = async (ctx, documents) => {
   const file = DESKTOP_CONFIG[ctx.platform()];
-  if (!file) return null;
+  // A distribution's keyring can't be reached from Windows, which has its own
+  // app for it.
+  if (!file || ctx.wsl) return null;
   const config = await ctx.readJson(ctx.inHome(file));
   const accountUuid = text(config?.lastKnownAccountUuid);
   const sealed = config?.['oauth:tokenCacheV2'] ?? config?.['oauth:tokenCache'];
@@ -421,19 +447,12 @@ const collectDesktop = async (ctx, documents) => {
   // Before macOS is asked for the app's key.
   if (ctx.hiddenCard(card)) return null;
   if (ctx.isStorePaused(DESKTOP_ID)) {
-    return ctx.unavailable(card, KEYCHAIN_MESSAGE);
+    return ctx.unavailable(card, storeMessage(ctx));
   }
   if (ctx.isCooling(card.id)) return desktopLimited(ctx, card);
   const reply = await runDesktop(ctx, 'usage');
-  if (!reply || reply.error === 'no login') return null;
-  if (reply.error === 'keychain') {
-    ctx.pauseStore(DESKTOP_ID);
-    return ctx.unavailable(card, KEYCHAIN_MESSAGE);
-  }
-  if (reply.error === 'expired') return ctx.unavailable(card, DESKTOP_SIGN_IN);
-  if (reply.error) {
-    return ctx.unclear(card, `Usage unavailable (${reply.error})`);
-  }
+  if (!reply) return null;
+  if (reply.error) return desktopProblem(ctx, card, reply.error);
   if (reply.status === 429) {
     ctx.cool(card.id);
     return desktopLimited(ctx, card);
