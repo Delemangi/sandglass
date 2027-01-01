@@ -3,8 +3,10 @@ import {
   credit,
   epochMs,
   isMissing,
+  isText,
   lines,
   makeWindow,
+  modelName,
   monthLength,
   prettyPlan,
 } from './common.js';
@@ -80,16 +82,47 @@ const cursorCredits = (body) => {
     : null;
 };
 
+// Cursor lists each model once per effort and speed ("grok-4.7-high-fast"), and
+// some also under its own name ("cursor-grok-4.7").
+const NOT_THE_MODEL = new Set([
+  'cursor',
+  'fast',
+  'high',
+  'low',
+  'max',
+  'medium',
+  'xhigh',
+]);
+const withoutVariant = (model) =>
+  model
+    .split('-')
+    .filter((word) => !NOT_THE_MODEL.has(word))
+    .join('-');
+
+// The models that count as Auto, with its bigger allowance.
+const autoModels = (body) => {
+  const list = Array.isArray(body?.autoBucketModels)
+    ? body.autoBucketModels
+    : [];
+  const names = list
+    .filter((model) => isText(model))
+    .map((model) => modelName(withoutVariant(model)))
+    .map((name) => (name === 'Default' ? 'Auto' : name))
+    .filter(Boolean);
+  return names.length > 0 ? [`Covers ${[...new Set(names)].join(', ')}`] : [];
+};
+
 export const parseCursor = (body) => {
   const usage =
     body?.planUsage ?? body?.plan_usage ?? body?.usage ?? body ?? {};
   const windows = [];
   const durationSec = cursorCycle(body);
   const resetsAt = body?.billingCycleEnd ?? body?.billing_cycle_end;
-  const add = ({ id, label, lane = null, used }) => {
+  const add = ({ details = [], id, label, lane = null, used }) => {
     const n = Number(used);
     if (!Number.isFinite(n)) return;
     const window = makeWindow({
+      details,
       durationSec,
       id: `cursor:${id}`,
       label,
@@ -109,7 +142,13 @@ export const parseCursor = (body) => {
   const auto = Number(usage.autoPercentUsed ?? usage.auto_percent_used);
   const api = Number(usage.apiPercentUsed ?? usage.api_percent_used);
   if (auto > 0 || windows.length === 0) {
-    add({ id: 'auto', label: 'Auto', lane: 'auto', used: auto });
+    add({
+      details: autoModels(body),
+      id: 'auto',
+      label: 'Auto',
+      lane: 'auto',
+      used: auto,
+    });
   }
   if (api > 0 || windows.length === 0) {
     add({ id: 'api', label: 'API', lane: 'api', used: api });

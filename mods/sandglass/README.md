@@ -451,7 +451,7 @@ of Herdr. You can hide the card in the settings; it is then not asked at all.
   plus the Auto and API windows when they have been used. Its included usage
   at API prices is a line of its own ("Spent $0.29"), without the plan's
   $20: Cursor's own models (Auto) have a bigger allowance, so the bars tell
-  what is left. Its
+  what is left. Hovering Auto lists the models that count as it. Its
   plan badge comes from `GetPlanInfo` on the same API with the same login,
   only after the usage answered. Only the plan's name is kept, per login and account, for 6 hours
   (30 minutes when Cursor gave none). If its local token has expired, sign in
@@ -465,12 +465,15 @@ of Herdr. You can hide the card in the settings; it is then not asked at all.
 - Codex shows the 5-hour/weekly windows (and any additional rate limits) plus
   purchased credits (hover for the messages they buy) and usage resets (hover
   for when the next one expires), and names any model the account cannot use
-  now. The resets' expiry dates come from `/wham/rate-limit-reset-credits`,
+  now, with when it is back if Codex says. A monthly spending limit that a
+  workspace set for the person is a bar of its own ("Spend"); once it is reached
+  Codex stops, whatever the other limits have left. The resets' expiry dates come from `/wham/rate-limit-reset-credits`,
   asked only while the account holds some, at most hourly.
 - Claude's own limit resets are not shown: the usage endpoint serves them only
   to Claude's own apps.
 - OpenCode Go shows its rolling 5-hour, weekly and monthly meters.
-- Antigravity shows the Gemini and Claude/GPT groups separately. Its plan tier
+- Antigravity shows the Gemini and Claude/GPT groups separately; hovering a
+  limit lists the models it covers. Its plan tier
   (Free, Standard, Pro or Ultra) comes from the Antigravity login in Windows
   Credential Manager, the macOS Keychain or the Linux Secret Service, or its
   token file (`~/.gemini/antigravity-cli/antigravity-oauth-token`); the

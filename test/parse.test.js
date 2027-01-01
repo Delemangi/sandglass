@@ -630,6 +630,113 @@ const limitUsd = (minor) => ({
   currency: 'USD',
   exponent: 2,
 });
+test('Codex says when a model is back', () => {
+  const now = new Date(2_026, 10, 29, 12, 0).getTime();
+  const noteOf = (usage) => parseCodex({ model_usage: usage }, { now }).note;
+  const back = new Date(2_026, 10, 29, 14, 30).getTime();
+  assert.equal(
+    noteOf({
+      'gpt-6-astra': { available: false, available_at: back / 1_000 },
+      'gpt-6-luna': { available: true, available_at: null },
+      'gpt-6-sol': {
+        available: false,
+        available_at: new Date(back).toISOString(),
+      },
+    }),
+    'GPT-6 Astra, GPT-6 Sol unavailable until 14:30',
+  );
+  assert.equal(
+    noteOf({
+      'gpt-6-astra': { available: false, available_at: back / 1_000 },
+      'gpt-6-sol': { available: false, available_at: null },
+    }),
+    'GPT-6 Astra unavailable until 14:30; GPT-6 Sol unavailable',
+  );
+  // A time already past says nothing.
+  assert.equal(
+    noteOf({
+      'gpt-6-astra': { available: false, available_at: (now - 1_000) / 1_000 },
+    }),
+    'GPT-6 Astra unavailable',
+  );
+});
+
+test("Codex shows the spending limit a workspace set, and that it's reached", () => {
+  const resetAt = Date.parse('2026-12-01T00:00:00Z') / 1_000;
+  const cardOf = (limit, { reached = false, ...body } = {}) =>
+    parseCodex({
+      credits: { balance: '50', has_credits: true },
+      spend_control: {
+        individual_limit: limit && { reset_at: resetAt, ...limit },
+        reached,
+      },
+      ...body,
+    });
+  const [own] = cardOf({ limit: '100', unit: 'usd', used: '32' }).windows;
+  assert.equal(own.short, 'Spend');
+  assert.equal(own.remaining, 68);
+  assert.equal(own.resetsAt, resetAt * 1_000);
+  assert.equal(own.durationSec, 30 * 86_400);
+  assert.equal(own.note, '$68.00 of $100.00 left');
+  const [inCredits] = cardOf({ limit: '25000', used: '8000' }).windows;
+  assert.equal(inCredits.note, '17000 of 25000 credits left');
+
+  // Credits don't help once it is reached.
+  const full = { limit: '100', unit: 'usd', used: '100' };
+  const spent = cardOf(full, { reached: true });
+  assert.equal(spent.windows[0].remaining, 0);
+  assert.equal(spent.note, 'Spending limit reached');
+  assert.equal(spent.paysOn, false);
+  assert.ok(cardOf(full).windows[0].remaining > 0);
+
+  for (const none of [
+    null,
+    { limit: 'unlimited', unit: 'usd', used: '5' },
+    { limit: '100', unit: 'eur', used: '5' },
+  ]) {
+    assert.deepEqual(cardOf(none).windows, []);
+  }
+  assert.equal(cardOf(null, { reached: true }).note, 'Spending limit reached');
+});
+
+const groupOf = (description) =>
+  parseAntigravity(
+    JSON.stringify({
+      command: {
+        data: {
+          groups: [
+            {
+              buckets: [{ id: 'w', remaining_fraction: 1, window: 'weekly' }],
+              description,
+              name: 'Gemini Models',
+            },
+          ],
+        },
+      },
+    }),
+  ).windows[0].details;
+
+test('hovering a limit says which models it covers', () => {
+  const [, auto] = parseCursor({
+    autoBucketModels: [
+      'default',
+      'composer-2.5',
+      'composer-2.5-fast',
+      'grok-4.7-xhigh-fast',
+      'cursor-grok-4.7-low',
+    ],
+    planUsage: { autoPercentUsed: 5, totalPercentUsed: 4 },
+  }).windows;
+  assert.deepEqual(auto.details, ['Covers Auto, Composer 2.5, Grok 4.7']);
+
+  assert.deepEqual(
+    groupOf('Models within this group: Gemini Neon, Gemini Carbon'),
+    ['Covers Gemini Neon, Gemini Carbon'],
+  );
+  assert.deepEqual(groupOf('Shared by everyone'), []);
+  assert.deepEqual(groupOf(), []);
+});
+
 const codexPaysOn = (credits) => parseCodex({ credits }).paysOn;
 const copilotPaysOn = (allowed) =>
   parseCopilot({

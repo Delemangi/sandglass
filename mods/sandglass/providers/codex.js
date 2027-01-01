@@ -92,7 +92,7 @@ const collectProfile = async (ctx, profile, label) => {
       headers,
       id: card.id,
     });
-    const parsed = parseCodex(body, { resets });
+    const parsed = parseCodex(body, { now: ctx.now(), resets });
     const account =
       label && parsed.account ? `${label} · ${parsed.account}` : null;
     return ctx.report(card, {
