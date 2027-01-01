@@ -6,11 +6,21 @@
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 const textList = (value) => (Array.isArray(value) ? value.filter(isText) : []);
 
+// The longest name a card can be given.
+const NAME_MAX = 40;
+const cutName = (name) => [...name.trim()].slice(0, NAME_MAX).join('').trim();
+
 export const normalizePrefs = (value) => ({
   focus: value?.focus === true,
   // The cards hidden here, by card id or program, with their names so a
   // hidden card can still be shown by name.
   hide: [...new Set(textList(value?.hide))],
+  // The person's own names for cards, by card id.
+  labels: Object.fromEntries(
+    Object.entries(value?.labels ?? {})
+      .filter(([, name]) => isText(name))
+      .map(([id, name]) => [id, cutName(name)]),
+  ),
   names: Object.fromEntries(
     Object.entries(value?.names ?? {}).filter(([, name]) => isText(name)),
   ),
@@ -37,6 +47,20 @@ export const isFixed = (props, key) => typeof props?.[key] === 'boolean';
 // The status-bar strip's numbers: its own `show` prop, else the page's.
 export const stripShow = (shown, prefs) =>
   shown === 'weekly' || shown === 'lowest' ? shown : prefs.show;
+
+// A card under the person's own name for it, which takes the account's place
+// (`realAccount` keeps that); one named in the props keeps that name.
+export const withOwnName = (card, { labels }) => {
+  const ownName = card.labelled ? null : labels[card.id];
+  return ownName
+    ? { ...card, account: ownName, ownName, realAccount: card.account ?? null }
+    : card;
+};
+
+// The prefs after naming a card; an empty name gives it its own one back.
+export const renameCard = (prefs, id, name) => ({
+  labels: { ...prefs.labels, [id]: name },
+});
 
 const cardName = (card) =>
   card.account ? `${card.name} · ${card.account}` : card.name;

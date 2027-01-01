@@ -45,7 +45,14 @@ import { dimmingOn, focusedAgent, isDimmed, NO_TERMINAL } from './focus.js';
 import { ago, stamp } from './format.js';
 import { wantsLaunch } from './launch.js';
 import { copyName, isShipped, stripShowProp } from './layout.js';
-import { applyPrefs, isCardHidden, stripShow } from './options.js';
+import { NameEditor } from './names.js';
+import {
+  applyPrefs,
+  isCardHidden,
+  renameCard,
+  stripShow,
+  withOwnName,
+} from './options.js';
 import { currentOutage, Outages, statusUrlOf, withOutages } from './outages.js';
 import { prefs, setPrefs } from './prefs.js';
 import {
@@ -143,7 +150,12 @@ const renewals = new Renewals({ now: () => Date.now() });
 
 // The cards the settings don't hide; a card hidden on the settings page goes
 // at once, before the next read drops it.
-const visibleCards = () => reader.providers.filter((p) => isShown(p));
+const visibleCards = () => {
+  const chosen = prefs();
+  return reader.providers
+    .filter((p) => isShown(p))
+    .map((p) => withOwnName(p, chosen));
+};
 
 // The cards in the order they are drawn.
 const spentAt = () => (prefs().sinkSpent ? Date.now() : null);
@@ -448,7 +460,7 @@ export default class AgentUsage extends View {
   // The card being dragged, drawn above everything else, or null.
   heldCard(view, narrow) {
     const id = this.drag.held();
-    const provider = reader.providers.find((p) => p.id === id);
+    const provider = visibleCards().find((p) => p.id === id);
     const top = this.drag.top();
     const { root, size } = this.drag;
     if (!provider || top === null) return null;
@@ -507,6 +519,10 @@ export default class AgentUsage extends View {
     this.page = given?.page === 'settings';
     if (this.page) {
       loadCache();
+      this.editor = new NameEditor((id, name) => {
+        setPrefs(renameCard(prefs(), id, name));
+        publishStrip();
+      });
       return;
     }
     // Copies share this module, so only the docked panel's props are settings.
@@ -607,11 +623,14 @@ export default class AgentUsage extends View {
       const published = shared(STRIP_KEY);
       return settingsPage({
         cards: [
+          ...visibleCards(),
           ...reader.providers,
           ...(Array.isArray(published) ? published : []),
         ],
+        editor: this.editor,
         isWindows: window()?.platform === 'windows',
         kinds: providerKinds,
+        named: sortedCards(),
         overlay: this.overlay,
         prefs: prefs(),
         props: block.props,

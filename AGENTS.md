@@ -8,7 +8,7 @@ behavior and `mods/sandglass/README.md` for provider details.
 - `main.js` and every module it imports (`actions.js`, `cards.js`,
   `widgets.js`, `state.js`, `strip.js`, `providers/`, `context.js`,
   `parse/`, `format.js`, `desktop-login.js`, `layout.js`, `wsl.js`, `launch.js`, `focus.js`,
-  `options.js`, `outages.js`, `drag.js`, `prefs.js`, `reader.js`, `renewals.js`, `settings-page.js`, `sha256.js`) run
+  `names.js`, `options.js`, `outages.js`, `drag.js`, `prefs.js`, `reader.js`, `renewals.js`, `settings-page.js`, `sha256.js`) run
   in Herdr's QuickJS runtime,
   not Node. There is no `Temporal`, `Intl`,
   `AbortSignal`, `structuredClone` or `node:*` module there. `toSorted`,

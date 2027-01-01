@@ -11,6 +11,7 @@ import {
   find,
   fire,
   idsOf,
+  later,
   start,
   textOf,
 } from './screen/load.js';
@@ -42,6 +43,10 @@ const card = (id, remaining) => ({
     },
   ],
 });
+
+const SECOND_NAME = 'sandglass-name-claude-2';
+const OWN_NAME = 'Abroad and busy';
+const labels = () => herdr.shared['sandglass.strip'].map(({ label }) => label);
 
 // The panel, docked, with these cards from the last read.
 const openPanel = async (cards) => {
@@ -156,6 +161,52 @@ describe('the panel', () => {
     const page = open({ overlay: 'o1', page: 'settings' });
     click(page.render(), 'sandglass-hide-codex');
     assert.deepEqual(idsOf(panel.render(), CARD), [`${CARD}claude`]);
+  });
+
+  test('a card named on the settings page shows that name at once', async () => {
+    const second = { ...card('claude-2', 20), name: CLAUDE, program: CLAUDE };
+    const { open, panel } = await openPanel([
+      { ...card(CLAUDE, 60), account: 'Acme · Ana' },
+      { ...second, account: 'Acme · Bob' },
+    ]);
+    const page = open({ overlay: 'o1', page: 'settings' });
+    const names = () =>
+      ['usage-account-claude', 'usage-account-claude-2'].map((id) =>
+        textOf(find(panel.render(), id)),
+      );
+    assert.deepEqual(labels(), ['Ana', 'Bob']);
+    click(page.render(), SECOND_NAME);
+    const { input } = page.editor;
+    assert.equal(input.focused, true);
+    input.type(` ${OWN_NAME} `, later);
+    assert.deepEqual(names(), ['Acme · Ana', OWN_NAME]);
+    assert.deepEqual(labels(), ['Ana', OWN_NAME]);
+    input.send('submit', later);
+    assert.equal(find(page.render(), 'sandglass-name-box'), null);
+
+    // Another card's label gives way to a name.
+    click(page.render(), SECOND_NAME);
+    input.type('Ana', later);
+    assert.deepEqual(labels(), [CLAUDE, 'Ana']);
+    input.type(OWN_NAME, later);
+    input.send('submit', later);
+
+    // An empty name gives the account back.
+    click(page.render(), SECOND_NAME);
+    assert.equal(input.value(), OWN_NAME);
+    input.type('', later);
+    assert.deepEqual(names(), ['Acme · Ana', 'Acme · Bob']);
+  });
+
+  test('a card named in the props keeps that name', async () => {
+    herdr.shared['sandglass.prefs'] = { labels: { claude: 'Mine' } };
+    const { open, panel } = await openPanel([
+      { ...card(CLAUDE, 60), account: 'Work', labelled: true },
+    ]);
+    assert.equal(textOf(find(panel.render(), 'usage-account-claude')), 'Work');
+    const page = open({ overlay: 'o1', page: 'settings' });
+    const row = find(page.render(), 'sandglass-name-claude');
+    assert.equal(row.calls.has('on_click'), false);
   });
 
   test('dragging a card past the next one swaps them', async () => {

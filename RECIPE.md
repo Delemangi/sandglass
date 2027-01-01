@@ -171,7 +171,8 @@ chip, pace-marked remaining bars and reset countdowns.
   dimming), `drag.js` (card dragging), `reader.js` (the one reading all copies of the
   panel share), `prefs.js` (the settings page's
   choices and the card order, in a shared value), `options.js` (how those
-  choices meet the props), `settings-page.js` (the settings dialog),
+  choices meet the props), `settings-page.js` (the settings dialog), `names.js` (its box for naming a
+  card),
   `mod.json`, `package.json` (marks the Node helpers as ES modules),
   `refresh.svg`, `sandglass.svg` (the empty strip's icon),
   `codex.svg` (Herdr's Codex icon without its white tile).
@@ -199,7 +200,8 @@ chip, pace-marked remaining bars and reset countdowns.
   `focus`, `launch`), and the strip block's (`button`, `show`); see the mod
   README. The settings page (gear in the
   header, palette "Sandglass settings", `sandglass.settings`) sets focus
-  dimming, the strip's weekly numbers, WSL and hidden cards where the props
+  dimming, the strip's weekly numbers, WSL, hidden cards and card names (by card
+  id, in place of the account) where the props
   are silent; props win, and hidden cards add up. A hidden card's usage
   isn't asked for. A change that needs new
   readings runs `sandglass.refresh`, which only the docked panel (or, with

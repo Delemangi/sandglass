@@ -257,6 +257,8 @@ const profileCard = (profile, { account, document }) => ({
   // Another login folder, for ctrl-click to start Claude Code with it.
   configDir: profile.isDefault ? null : profile.dir,
   id: profile.id,
+  // Named in the props, so not on the settings page.
+  ...(profile.label && { labelled: true }),
   // The folder's name, matched against the focused terminal's
   // `sandglass.profile` label (focus.js).
   profile: baseName(profile.dir),

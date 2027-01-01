@@ -7,8 +7,10 @@ import {
   isCardHidden,
   isFixed,
   normalizePrefs,
+  renameCard,
   stripShow,
   toggleHidden,
+  withOwnName,
 } from '../mods/sandglass/options.js';
 
 const kinds = [
@@ -30,6 +32,23 @@ test('normalizePrefs: dimming off, WSL on and the lowest numbers by default', ()
   });
   assert.deepEqual(odd.hide, ['a']);
   assert.deepEqual(odd.names, { a: 'A' });
+});
+
+test('a name of your own: trimmed, cut, and gone when empty', () => {
+  const prefs = normalizePrefs({ labels: { a: ' A ', b: 3, c: '' } });
+  const named = (name) => normalizePrefs(renameCard(prefs, 'codex', name));
+  assert.deepEqual(prefs.labels, { a: 'A' });
+  assert.deepEqual(named('Work').labels, { a: 'A', codex: 'Work' });
+  assert.equal([...named('😀'.repeat(50)).labels.codex].length, 40);
+  assert.deepEqual(named(' ').labels, { a: 'A' });
+  const card = { account: 'a@x.com', id: 'codex' };
+  assert.deepEqual(withOwnName(card, named('Work')), {
+    account: 'Work',
+    id: 'codex',
+    ownName: 'Work',
+    realAccount: 'a@x.com',
+  });
+  assert.equal(withOwnName(card, prefs), card);
 });
 
 test('applyPrefs: the props win, hidden cards add up', () => {
