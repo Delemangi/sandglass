@@ -3,6 +3,8 @@
 import { registerHooks } from 'node:module';
 import { setImmediate } from 'node:timers/promises';
 
+import { herdr } from './herdr.js';
+
 const FAKES = {
   'gpui-base': './gpui.js',
   'gpui-kit': './gpui.js',
@@ -33,8 +35,14 @@ globalThis.localStorage = {
   removeItem: (key) => stored.delete(key),
   setItem: (key, value) => stored.set(key, String(value)),
 };
-// No test may ask a provider.
-globalThis.fetch = () => Promise.reject(new Error('offline'));
+// No test may ask a provider: only what `herdr.pages` holds, by URL, answers.
+globalThis.fetch = (url) =>
+  Object.hasOwn(herdr.pages, url)
+    ? Promise.resolve({
+        json: () => Promise.resolve(herdr.pages[url]),
+        ok: true,
+      })
+    : Promise.reject(new Error('offline'));
 /* eslint-enable unicorn/no-top-level-side-effects, unicorn/no-global-object-property-assignment -- As before. */
 export const clearStorage = () => stored.clear();
 

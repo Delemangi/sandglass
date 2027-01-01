@@ -56,6 +56,10 @@ chip, pace-marked remaining bars and reset countdowns.
 - Each limit row: short label, 5 px bar, pace tick, `N% left`, and a reset
   countdown. Hovering the bar or percentage shows the absolute reset time and
   how much of the window has elapsed.
+- While a provider's public status page reports a problem with what its agent
+  uses (`outages.js`), one amber line on its first card, which opens the page,
+  and an amber dot in the corner of its first chip's icon (and of its icon in the
+  compact list). Read every 5 minutes, without a login.
 - A pinned 26 px footer: status dot and “Local logins · refresh 5m”.
 - Below 260 px the cards collapse to one row each: icon tile, provider name,
   the dim account and the tightest percentage chip.
@@ -141,7 +145,7 @@ chip, pace-marked remaining bars and reset countdowns.
 - `mods/sandglass/`: `main.js` (view and polling), `cards.js` (the
   panel's cards and compact list), `actions.js` (layout changes, palette
   commands, opening usage pages), `state.js` (merging, staleness,
-  ordering, run-out estimate), `strip.js` (the status-bar chips' cards,
+  ordering, run-out estimate), `outages.js` (the providers' status pages), `strip.js` (the status-bar chips' cards,
   values, names and fit), `providers/` (one file per CLI; `index.js` runs them, `profiles.js` finds
   Claude and Codex profile folders, `copilot-logins.js` finds Copilot's
   logins, `shared.js` holds what they share),

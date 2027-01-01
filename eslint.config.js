@@ -17,6 +17,7 @@ const QUICKJS_FILES = [
   'mods/sandglass/layout.js',
   'mods/sandglass/main.js',
   'mods/sandglass/options.js',
+  'mods/sandglass/outages.js',
   'mods/sandglass/parse.js',
   'mods/sandglass/prefs.js',
   'mods/sandglass/providers/**/*.js',

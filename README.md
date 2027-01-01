@@ -53,6 +53,8 @@ each number comes from, platform support and caveats.
   login, Linux Secret Service).
 - **Calls** each provider's own usage endpoint with that login, and for
   Antigravity and Cursor the same provider's plan lookup.
+- **Reads** the public status pages of Anthropic, OpenAI, GitHub and Cursor,
+  each only while its provider has a card, without a login.
 - **Runs** `agy`, `gh`, `node`, and when needed PowerShell and `wsl.exe`
   (Windows), `security` (macOS) or `secret-tool` (Linux). `claude` runs only
   when you click a card's **Refresh** link, a card's agent only when you

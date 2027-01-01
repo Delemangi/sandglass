@@ -8,7 +8,7 @@ behavior and `mods/sandglass/README.md` for provider details.
 - `main.js` and every module it imports (`actions.js`, `cards.js`,
   `widgets.js`, `state.js`, `strip.js`, `providers/`, `context.js`,
   `parse.js`, `format.js`, `desktop-login.js`, `layout.js`, `wsl.js`, `launch.js`, `focus.js`,
-  `options.js`, `drag.js`, `prefs.js`, `reader.js`, `renewals.js`, `settings-page.js`, `sha256.js`) run
+  `options.js`, `outages.js`, `drag.js`, `prefs.js`, `reader.js`, `renewals.js`, `settings-page.js`, `sha256.js`) run
   in Herdr's QuickJS runtime,
   not Node. There is no `Temporal`, `Intl`,
   `AbortSignal`, `structuredClone` or `node:*` module there. `toSorted`,
@@ -39,7 +39,7 @@ behavior and `mods/sandglass/README.md` for provider details.
   lists as running.
 - Keep `parse.js`, `state.js`, `strip.js`, `format.js`, `context.js`,
   `providers/`, `layout.js`, `wsl.js`, `launch.js`, `focus.js`, `options.js`,
-  `drag.js`, `reader.js`, `renewals.js` and `sha256.js` free of Herdr imports so the Node tests in
+  `outages.js`, `drag.js`, `reader.js`, `renewals.js` and `sha256.js` free of Herdr imports so the Node tests in
   `test/` can load them. Machine access goes through the `host` object passed
   to `createCollectors`.
 

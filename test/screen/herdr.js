@@ -13,6 +13,7 @@ export const reset = () => {
     focused: null,
     layout: { children: [], type: 'row' },
     opened: [],
+    pages: {},
     platform: 'linux',
     ran: [],
     shared: {},

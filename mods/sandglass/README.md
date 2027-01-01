@@ -300,6 +300,26 @@ gets cards ending in `-wsl-<distro>-<user>`, whose programs and ctrl-click run
 as that user. Listing the distributions needs
 Node.js on Windows.
 
+### Outages
+
+While a provider's public status page reports a problem with what its agent
+uses, its first card says so in amber ("Elevated errors for multiple models"),
+and its first chip on the strip gets an amber dot. Hovering shows since when;
+clicking the line opens the page. Problems with other things, such as a phone
+app or GitHub Actions, aren't shown. The pages are read every 5 minutes without
+a login:
+
+| Provider | Status page            | What counts                                            |
+| -------- | ---------------------- | ------------------------------------------------------ |
+| Claude   | `status.claude.com`    | Claude Code, the Claude API                            |
+| Codex    | `status.openai.com`    | the Codex CLI and API, or an incident that names Codex |
+| Copilot  | `www.githubstatus.com` | Copilot and its models                                 |
+| Cursor   | `status.cursor.com`    | the editor, its CLI, other providers' models           |
+
+OpenCode Go and Antigravity have no such page. The providers update these pages
+themselves, so a problem can show late or not at all. One that can't be reached
+keeps its last word for 15 minutes.
+
 ## Where the numbers come from
 
 <!-- prettier-ignore -->

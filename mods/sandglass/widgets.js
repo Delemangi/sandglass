@@ -3,6 +3,7 @@ import { h_flex as hFlex } from 'gpui-base';
 import { div, image, svg } from 'gpui-kit';
 
 import { ago, backAt, percent, resetIn } from './format.js';
+import { outageLines } from './outages.js';
 import { levelOf, liveWindows, runsOutIn, unusedAtReset } from './state.js';
 import { LABEL_TEXT } from './strip.js';
 
@@ -21,6 +22,26 @@ export const providerIcon = (provider, size, t) => {
   const color = provider.program === 'copilot' ? t.ansi5 : t.foreground;
   return svg(provider.icon).size(size).flex_none().text_color(color);
 };
+
+// An icon with an amber dot in its corner while its provider has an outage.
+export const withDot = (icon, isOn, t) =>
+  isOn
+    ? div()
+        .relative()
+        .flex_none()
+        .child(icon)
+        .child(
+          div()
+            .absolute()
+            .top(-2)
+            .right(-2)
+            .size(6)
+            .rounded(3)
+            .border(1)
+            .border_color(t.chrome)
+            .bg(t.ansi3),
+        )
+    : icon;
 
 // A card's provider icon on a small raised tile.
 export const iconTile = (provider, t) =>
@@ -77,8 +98,11 @@ export const soonestRunOut = (entry, now) => {
 // A chip's hover: the entry's account and its alert, or the limit its number
 // comes from and every limit with its reset and when one runs out at its
 // pace.
-const chipTip = ({ alert, entry, shown, stale }, now) => {
-  const head = [entry.name, entry.account].filter(Boolean).join(' · ');
+const chipTip = ({ alert, entry, outage, shown, stale }, now) => {
+  const head = [
+    [entry.name, entry.account].filter(Boolean).join(' · '),
+    ...(outage ? outageLines(outage) : []),
+  ].join('\n');
   if (alert) return `${head}\n${alert}`;
   const read = entry.updatedAt ? `, read ${ago(entry.updatedAt, now)}` : '';
   const lines = liveWindows(entry, now).map((w) => {
@@ -100,7 +124,7 @@ const chipTip = ({ alert, entry, shown, stale }, now) => {
 // cards, the percentage (dimmed when stale), when a used-up card is back, or an
 // amber "!" for a card that only says what is wrong, and an amber dot when a limit runs out early.
 export const stripChip = (chip, t, now) => {
-  const { alert, back, entry, label, stale, value, warn } = chip;
+  const { alert, back, entry, label, outage, stale, value, warn } = chip;
   const reading = back ?? percent(value);
   let color = t.ansi3;
   if (!alert) color = stale ? t.muted : levelColor(value, t);
@@ -110,7 +134,7 @@ export const stripChip = (chip, t, now) => {
     .items_center()
     .flex_none()
     .tooltip(chipTip(chip, now))
-    .child(providerIcon(entry, 13, t))
+    .child(withDot(providerIcon(entry, 13, t), Boolean(outage), t))
     .when(Boolean(label), (el) =>
       el.child(div().text_size(LABEL_TEXT).text_color(t.muted).child(label)),
     )

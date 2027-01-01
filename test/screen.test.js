@@ -184,6 +184,60 @@ describe('the panel', () => {
   });
 });
 
+describe('an outage', () => {
+  const TITLE = 'Elevated errors for multiple models';
+  const openWithOutage = async () => {
+    herdr.checking = false;
+    herdr.shared['sandglass.prefs'] = { order: [CLAUDE, 'claude-2', 'codex'] };
+    herdr.pages['https://status.claude.com/api/v2/summary.json'] = {
+      components: [{ name: 'Claude Code', status: 'major_outage' }],
+      incidents: [
+        {
+          components: [{ name: 'Claude Code' }],
+          impact: 'major',
+          name: TITLE,
+          started_at: '2026-12-18T15:27:00Z',
+          status: 'investigating',
+        },
+      ],
+    };
+    const opened = await openPanel([
+      card(CLAUDE, 60),
+      { ...card('claude-2', 40), program: CLAUDE },
+      card('codex', 20),
+    ]);
+    while (opened.panel.following) await setImmediate();
+    await setImmediate();
+    return opened;
+  };
+
+  test("shows on its provider's first card, and opens the page", async () => {
+    const { panel } = await openWithOutage();
+    const drawn = panel.render();
+    assert.deepEqual(idsOf(drawn, 'usage-outage-'), ['usage-outage-claude']);
+    assert.equal(textOf(find(drawn, 'usage-outage-claude')), TITLE);
+    herdr.execs = [];
+    click(drawn, 'usage-outage-claude');
+    assert.deepEqual(herdr.execs, [['xdg-open', 'https://status.claude.com']]);
+  });
+
+  test("shows on its provider's first chip", async () => {
+    const { open } = await openWithOutage();
+    const drawn = open({ button: true }).render();
+    const told = idsOf(drawn, CHIP).filter((id) =>
+      find(drawn, id).calls.get('tooltip').includes(TITLE),
+    );
+    assert.deepEqual(told, [`${CHIP}claude`]);
+  });
+
+  test('is in the tooltip of a narrow panel', async () => {
+    const { panel } = await openWithOutage();
+    panel.width = 200;
+    const row = find(panel.render(), 'usage-claude');
+    assert.ok(row.calls.get('tooltip').includes(TITLE));
+  });
+});
+
 describe('the strip', () => {
   test('draws the cards the panel publishes', async () => {
     const strip = await openStrip([card(CLAUDE, 60), card('codex', 20)]);
