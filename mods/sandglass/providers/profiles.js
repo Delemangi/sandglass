@@ -68,15 +68,20 @@ const dropLost = async (ctx, { base, found, ids, markers }) => {
   const lost = (ctx.folders.get(base) ?? []).filter(
     (name) => !found.includes(name) && !ids.has(idFor(base, name)),
   );
-  ctx.folders.set(base, found);
-  await Promise.all(
+  const unsure = await Promise.all(
     lost.map(async (name) => {
       const files = await Promise.all(
         markers.map((marker) => ctx.readLogin(ctx.inHome(name, marker))),
       );
-      if (files.every(({ gone }) => gone)) ctx.drop(idFor(base, name));
+      if (files.some(({ gone }) => !gone)) {
+        ctx.unread(idFor(base, name));
+        return name;
+      }
+      ctx.drop(idFor(base, name));
+      return null;
     }),
   );
+  ctx.folders.set(base, [...found, ...unsure.filter(Boolean)]);
 };
 
 // Every profile to read: the default folder, siblings with a login, and the

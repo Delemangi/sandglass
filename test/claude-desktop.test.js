@@ -73,6 +73,18 @@ describe('Claude desktop app', () => {
     assert.ok(asked.every((arg) => !arg.endsWith('claude-desktop-usage.js')));
   });
 
+  test('nor while the login file of that profile is being written', async () => {
+    const host = fakeHost({
+      commands: helper({ profile, usage: { status: 200, usage: claudeUsage } }),
+      files: {
+        ...desktopConfig('same'),
+        '.claude.json': { oauthAccount: { accountUuid: 'same' } },
+        '.claude/.credentials.json': '{"claude',
+      },
+    });
+    assert.equal(await desktop(host), undefined);
+  });
+
   test('it shows without a Claude Code login or Claude Code itself', async () => {
     const commands = helper({
       profile,

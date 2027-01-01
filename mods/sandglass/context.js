@@ -341,7 +341,6 @@ export const createContext = (host) => {
     drop: () => null,
     // The same for a card in WSL whose login is a copy of one already read.
     dropCopy: () => null,
-
     expand,
 
     failed: (provider, error, signIn) => {
@@ -375,6 +374,7 @@ export const createContext = (host) => {
       if (body === null) throw new Error('not JSON');
       return body;
     },
+
     guest,
     helper: (name) => local(joinPath(host.appHome(), MOD_DIR, name)),
     // In place of asking for a card the settings hide: a card to stand for it,
@@ -388,7 +388,6 @@ export const createContext = (host) => {
         : null;
     },
     inHome,
-
     isCooling: (id) => coolingUntil(id) !== null,
 
     isWindows,
@@ -412,11 +411,11 @@ export const createContext = (host) => {
         return new Set();
       }
     },
+
     noPlan,
     now,
     platform: () => host.platform(),
     rateLimited,
-
     recall: (key) => host.recall?.(key) ?? null,
 
     // An answer `remember` still keeps, or null.
@@ -476,6 +475,10 @@ export const createContext = (host) => {
     unavailable,
 
     unclear,
+
+    // Tells that a card's login couldn't be read this time, so the card stays
+    // a while, also one without readings.
+    unread: () => null,
     waiting,
     // A helper's path for a program of Windows'.
     windowsHelper: (name) => joinPath(host.appHome(), MOD_DIR, name),

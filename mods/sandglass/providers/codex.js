@@ -63,6 +63,7 @@ const collectProfile = async (ctx, profile, label) => {
   if (!tokens?.access_token) {
     // Signed out, rather than a file that couldn't be read this time.
     if (gone || auth) ctx.drop(card.id);
+    else ctx.unread(card.id);
     return null;
   }
   // A login already read elsewhere this refresh (a copy in WSL) is asked once.

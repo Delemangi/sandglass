@@ -76,7 +76,18 @@ const keptWindows = (old, card, now) => {
 const staleMessage = (message) =>
   message ? `${message} · last known` : 'Showing last known values';
 
-export const mergeProviders = (previous, list, { now, slow }) => {
+// A card whose login can't be read stays as it is this long, also one that only
+// says what is wrong; null after that.
+const asUnread = (old, now) => {
+  const unreadSince = old.unreadSince ?? now;
+  return now - unreadSince < KEEP_MISSING_MS ? { ...old, unreadSince } : null;
+};
+
+export const mergeProviders = (
+  previous,
+  list,
+  { now, slow, unread = new Set() },
+) => {
   const before = new Map(previous.map((p) => [p.id, p]));
   const merged = list.map((p) => {
     const old = before.get(p.id);
@@ -88,6 +99,8 @@ export const mergeProviders = (previous, list, { now, slow }) => {
           // An expired login's Refresh link shows with the last values too.
           renew: p.renew ?? null,
           stale: true,
+          // It was read, so the wait starts anew next time.
+          ...(old.unreadSince && { unreadSince: null }),
           windows,
         }
       : p;
@@ -96,11 +109,14 @@ export const mergeProviders = (previous, list, { now, slow }) => {
   const read = new Set(list.map((p) => p.id));
   for (const old of previous) {
     if (read.has(old.id)) continue;
+    const waiting = unread.has(old.id) ? asUnread(old, now) : null;
     if (!slow && SLOW_PROVIDERS.has(old.id)) {
       merged.push(old);
-    } else if (isKept(old, now)) {
+    } else if (waiting && !hasReadings(old)) {
+      merged.push(waiting);
+    } else if (waiting || isKept(old, now)) {
       merged.push({
-        ...old,
+        ...(waiting ?? old),
         message: 'Not read this time; showing last known values',
         stale: true,
       });
