@@ -47,7 +47,7 @@ const labelFor = (profile) => {
 };
 
 const collectProfile = async (ctx, profile, label) => {
-  const auth = await ctx.readJson(`${profile.dir}/auth.json`);
+  const { gone, json: auth } = await ctx.readLogin(`${profile.dir}/auth.json`);
   const tokens = auth?.tokens;
   const card = {
     ...provider,
@@ -60,8 +60,12 @@ const collectProfile = async (ctx, profile, label) => {
     ...(label && profile.label && { labelled: true }),
     profile: baseName(profile.dir),
   };
+  if (!tokens?.access_token) {
+    // Signed out, rather than a file that couldn't be read this time.
+    if (gone || auth) ctx.drop(card.id);
+    return null;
+  }
   // A login already read elsewhere this refresh (a copy in WSL) is asked once.
-  if (!tokens?.access_token) return null;
   if (!ctx.claim(tokens.access_token)) {
     ctx.dropCopy(card.id);
     return null;

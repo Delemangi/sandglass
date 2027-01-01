@@ -289,6 +289,8 @@ describe('an outage', () => {
   const TITLE = 'Elevated errors for multiple models';
   const openWithOutage = async () => {
     herdr.checking = false;
+    // A login that can't be read now, so its card stays.
+    herdr.files['/home/me/.claude/.credentials.json'] = '{';
     herdr.shared['sandglass.prefs'] = { order: [CLAUDE, 'claude-2', 'codex'] };
     herdr.pages['https://status.claude.com/api/v2/summary.json'] = {
       components: [{ name: 'Claude Code', status: 'major_outage' }],

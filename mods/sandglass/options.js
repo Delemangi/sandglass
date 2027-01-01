@@ -74,10 +74,13 @@ const byName = (a, b) => {
 // every card of that provider; with this it is hidden alone ("claude:main").
 const ALONE = ':main';
 
+// Names one card for isCardHidden, and no other.
+export const onlyCard = (id) => `${id}${ALONE}`;
+
 // Whether `hide` names a card: its id, its program, or it alone.
 export const isCardHidden = (card, hide) => {
   const hidden = new Set(hide);
-  return [card.id, card.program, `${card.id}${ALONE}`].some((id) =>
+  return [card.id, card.program, onlyCard(card.id)].some((id) =>
     hidden.has(id),
   );
 };

@@ -543,6 +543,9 @@ test('a copy that matches again goes at once', async () => {
   assert.deepEqual(hidden, ['claude-wsl-ubuntu']);
 });
 
+// The fake helper lists ".claude" for Codex too.
+const isReal = (id) => !id.startsWith('codex-claude');
+
 test('a login copied from Windows takes its WSL card away at once', async () => {
   const codex = { tokens: { access_token: 'same' } };
   const host = wslHost({
@@ -560,7 +563,7 @@ test('a login copied from Windows takes its WSL card away at once', async () => 
   const { hidden } = await createCollectors(host).collectAll({
     only: new Set(['claude', 'codex']),
   });
-  assert.deepEqual(hidden.toSorted(), [
+  assert.deepEqual(hidden.filter((id) => isReal(id)).toSorted(), [
     'claude-wsl-ubuntu',
     'codex-wsl-ubuntu',
   ]);

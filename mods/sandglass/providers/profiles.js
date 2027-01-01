@@ -61,6 +61,25 @@ export const forgetProfiles = (ctx) => {
 // or null for this one.
 const machineOf = (dir) => parseWslPath(dir)?.distro.toLowerCase() ?? null;
 
+// Folders found before that have lost their login, or are gone: their cards go
+// at once. Each is looked at again, as a failed search finds nothing either.
+const dropLost = async (ctx, { base, found, markers, profiles }) => {
+  const lost = (ctx.folders.get(base) ?? []).filter(
+    (name) =>
+      !found.includes(name) &&
+      profiles.every((p) => p.dir !== ctx.inHome(name)),
+  );
+  ctx.folders.set(base, found);
+  await Promise.all(
+    lost.map(async (name) => {
+      const files = await Promise.all(
+        markers.map((marker) => ctx.readLogin(ctx.inHome(name, marker))),
+      );
+      if (files.every(({ gone }) => gone)) ctx.drop(idFor(base, name));
+    }),
+  );
+};
+
 // Every profile to read: the default folder, siblings with a login, and the
 // settings' folders (which can also label a found one). Each has `dir`, `id`
 // and, from the settings, `label`; the default one has `isDefault`. A folder
@@ -85,6 +104,8 @@ export const findProfiles = async (ctx, { base, extra, folder, markers }) => {
     if (known) known.label = label;
     else profiles.push({ dir: path, label });
   }
+
+  await dropLost(ctx, { base, found, markers, profiles });
 
   const used = new Set();
   return profiles.map((profile) => {
