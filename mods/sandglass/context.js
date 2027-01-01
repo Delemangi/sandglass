@@ -286,11 +286,9 @@ export const createContext = (host) => {
   const local = (path) => (guest() ? toLinuxPath(path, guest()) : path);
   // A folder from the settings: "~/..." is under the home folder.
   const expand = (dir) => {
-    const path = dir.replaceAll('\\', '/');
+    const path = trimSlashes(dir.replaceAll('\\', '/'));
     if (path === '~') return inHome();
-    return path.startsWith('~/')
-      ? inHome(path.slice(2))
-      : local(trimSlashes(path));
+    return path.startsWith('~/') ? inHome(path.slice(2)) : local(path);
   };
 
   const readText = async (file) => {

@@ -379,6 +379,19 @@ describe('Claude profiles', () => {
     assert.ok(hidden.includes('claude-2'));
   });
 
+  test('a folder in the settings can end in a slash', async () => {
+    for (const dir of ['~/.claude-2/', '~\\.claude-2\\']) {
+      const host = profileHost();
+      host.settings = () => ({ claude: [{ dir, label: 'Work' }] });
+      const cards = await createCollectors(host).collectClaude();
+      const names = cards.map((c) => [c.id, c.account]);
+      assert.deepEqual(names, [
+        ['claude', 'Personal'],
+        ['claude-2', 'Work'],
+      ]);
+    }
+  });
+
   test('seats on one team are told apart by display name', async () => {
     const host = profileHost({
       files: {
