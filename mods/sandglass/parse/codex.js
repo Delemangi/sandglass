@@ -121,23 +121,25 @@ const SPEND_UNITS = {
 
 // The person's own monthly spending limit, which a workspace can set. Once it
 // is reached Codex stops, whatever the other limits have left. Null when there
-// is none, or it is in a unit not known here.
+// is none; one in a unit not known here shows only once it is reached.
 const spendWindow = (body) => {
   const own = body?.spend_control?.individual_limit;
   const describe = SPEND_UNITS[own?.unit ?? 'credit'];
   const limit = Number(own?.limit);
   const used = Number(own?.used);
-  if (!describe || !positive(limit) || !Number.isFinite(used)) return null;
+  const isReached = isSpendReached(body);
+  const isKnown = describe && positive(limit) && Number.isFinite(used);
+  if (!isKnown && !isReached) return null;
   const left = Math.max(0, limit - used);
   // Until Codex says it is reached, a last bit is left.
   const share = Math.max((left / limit) * 100, 0.1);
   return makeWindow({
-    durationSec: monthLength(own.reset_at),
+    durationSec: monthLength(own?.reset_at),
     id: 'codex:spend',
     label: 'Spending limit',
-    note: describe(left, limit),
-    remaining: isSpendReached(body) ? 0 : share,
-    resetsAt: own.reset_at,
+    note: isKnown ? describe(left, limit) : null,
+    remaining: isReached ? 0 : share,
+    resetsAt: own?.reset_at,
     short: 'Spend',
   });
 };

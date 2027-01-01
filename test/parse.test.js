@@ -696,7 +696,11 @@ test("Codex shows the spending limit a workspace set, and that it's reached", ()
   ]) {
     assert.deepEqual(cardOf(none).windows, []);
   }
-  assert.equal(cardOf(null, { reached: true }).note, 'Spending limit reached');
+  // Reached without saying which limit: still used up.
+  const unnamed = cardOf(null, { reached: true });
+  assert.equal(unnamed.note, 'Spending limit reached');
+  assert.equal(unnamed.windows[0].remaining, 0);
+  assert.equal(unnamed.windows[0].note, null);
 });
 
 const groupOf = (description) =>
