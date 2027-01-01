@@ -1,6 +1,6 @@
 import { createContext, forRefresh } from '../context.js';
 import { isCardHidden } from '../options.js';
-import { parseJsonReply } from '../parse.js';
+import { parseJsonReply } from '../parse/common.js';
 import {
   isDuplicate,
   NOT_FOUND,

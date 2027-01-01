@@ -1,4 +1,4 @@
-import { codexResetCount, parseCodex } from '../parse.js';
+import { codexResetCount, parseCodex } from '../parse/codex.js';
 import { baseName, findProfiles } from './profiles.js';
 import { USER_AGENT } from './shared.js';
 

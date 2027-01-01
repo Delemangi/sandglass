@@ -1,5 +1,5 @@
 // How often the providers are asked.
-export const POLL_MS = 5 * 60 * 1_000;
+const POLL_MS = 5 * 60 * 1_000;
 
 // Whether it is time to read again, by when the last read began.
 export const isReadDue = (at, now) => now - at >= POLL_MS || at > now;
@@ -127,7 +127,7 @@ export const isStale = (at, now) => at > 0 && now - at > STALE_AFTER_MS;
 
 // A reading older than this is old even on a card not marked stale. Above the
 // 5-minute poll plus Antigravity's 10-minute slow reads.
-export const OLD_AFTER_MS = 20 * 60 * 1_000;
+const OLD_AFTER_MS = 20 * 60 * 1_000;
 
 // Whether a card's numbers are too old to say how fast its limits are used.
 export const isOldReading = (card, now) =>

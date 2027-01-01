@@ -1,5 +1,6 @@
 import { isAuthError } from '../context.js';
-import { parseCopilot, parseJsonReply } from '../parse.js';
+import { parseJsonReply } from '../parse/common.js';
+import { parseCopilot } from '../parse/copilot.js';
 import { sha256Hex } from '../sha256.js';
 import {
   cliConfig,

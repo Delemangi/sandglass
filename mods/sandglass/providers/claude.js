@@ -1,6 +1,7 @@
 import { isAuthError, KEYCHAIN_NO_ITEM } from '../context.js';
 import { loginPlan } from '../desktop-login.js';
-import { epochMs, parseClaude, parseJsonReply } from '../parse.js';
+import { parseClaude } from '../parse/claude.js';
+import { epochMs, parseJsonReply } from '../parse/common.js';
 import { sha256Hex } from '../sha256.js';
 import { baseName, findProfiles } from './profiles.js';
 import {
@@ -54,7 +55,7 @@ const claudeProfiles = async (ctx) => {
 // macOS Claude Code keeps each login in Keychain: the default profile as
 // "Claude Code-credentials", another as "Claude Code-credentials-" plus the
 // first 8 hex digits of its folder's SHA-256.
-export const keychainService = (profile) =>
+const keychainService = (profile) =>
   profile.isDefault
     ? 'Claude Code-credentials'
     : `Claude Code-credentials-${sha256Hex(profile.dir).slice(0, 8)}`;
@@ -165,7 +166,7 @@ const renewable = (card, profile) => ({
   renew: { dir: profile.isDefault ? '' : profile.dir },
 });
 
-export const claudeCommands = (ctx) =>
+const claudeCommands = (ctx) =>
   ctx.isWindows()
     ? ['claude', ctx.inHome('.local/bin/claude.exe')]
     : [
@@ -391,7 +392,7 @@ const desktopLimited = (ctx, card) =>
     ? ctx.waiting(card, NOT_SHARED)
     : ctx.rateLimited(card);
 
-export const usesDesktopAccount = (documents, accountUuid) =>
+const usesDesktopAccount = (documents, accountUuid) =>
   documents.some((d) => d?.oauthAccount?.accountUuid === accountUuid);
 
 const collectDesktop = async (ctx, documents) => {

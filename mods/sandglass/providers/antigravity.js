@@ -3,8 +3,8 @@ import {
   antigravityPaysOn,
   antigravityTier,
   parseAntigravity,
-  parseJsonReply,
-} from '../parse.js';
+} from '../parse/antigravity.js';
+import { parseJsonReply } from '../parse/common.js';
 import { agyCommands, runHelper, runHidden } from './shared.js';
 
 export const provider = {

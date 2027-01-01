@@ -149,8 +149,8 @@ chip, pace-marked remaining bars and reset countdowns.
   values, names and fit), `providers/` (one file per CLI; `index.js` runs them, `profiles.js` finds
   Claude and Codex profile folders, `copilot-logins.js` finds Copilot's
   logins, `shared.js` holds what they share),
-  `context.js` (machine access, 429 cooldowns), `parse.js` (pure response
-  parsers), `format.js` (countdowns and stamps), `layout.js` (names the mod's
+  `context.js` (machine access, 429 cooldowns), `parse/` (pure response
+  parsers, one file per provider; `common.js` holds what they share), `format.js` (countdowns and stamps), `layout.js` (names the mod's
   block, or adds it to a layout without one), `opencode-usage.js` (Node
   SQLite helper), `claude-document.js` (a `.claude.json` over Herdr's 1 MiB
   read limit), `find-profiles.js` (lists `~/.claude-*` profiles),
@@ -254,7 +254,7 @@ chip, pace-marked remaining bars and reset countdowns.
 - The tier lookup calls `daily-cloudcode-pa.googleapis.com`, the host `agy`
   itself uses, and sends `agy --version` in its User-Agent (1.5.20 when that
   fails).
-- The tier helpers print the raw tier id and name; `parse.js` maps them to
+- The tier helpers print the raw tier id and name; `parse/antigravity.js` maps them to
   Free/Standard/Pro/Ultra, so add new tiers there.
 - `mod.json` asks for `"place": "right"` and `"size": 300`, which Herdr
   applies once, on a personal layout. Shipped layouts do not dock mods.

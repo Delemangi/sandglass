@@ -5,17 +5,18 @@ import {
   antigravityCredits,
   antigravityPaysOn,
   antigravityTier,
-  epochMs,
   parseAntigravity,
-  parseClaude,
-  parseCodex,
-  parseCopilot,
-  parseCursor,
+} from '../mods/sandglass/parse/antigravity.js';
+import { parseClaude, seatPlan } from '../mods/sandglass/parse/claude.js';
+import { parseCodex } from '../mods/sandglass/parse/codex.js';
+import {
+  epochMs,
   parseJsonReply,
-  parseOpenCode,
   prettyPlan,
-  seatPlan,
-} from '../mods/sandglass/parse.js';
+} from '../mods/sandglass/parse/common.js';
+import { parseCopilot } from '../mods/sandglass/parse/copilot.js';
+import { parseCursor } from '../mods/sandglass/parse/cursor.js';
+import { parseOpenCode } from '../mods/sandglass/parse/opencode.js';
 import { isSpent } from '../mods/sandglass/state.js';
 
 test('epochMs accepts ISO, epoch seconds and epoch milliseconds', () => {

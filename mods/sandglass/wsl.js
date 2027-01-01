@@ -18,7 +18,7 @@ export const parseWslPath = (value = '') => {
   return { distro: match.groups.distro, path: rest || '/' };
 };
 
-export const isWslPath = (value) => parseWslPath(value) !== null;
+const isWslPath = (value) => parseWslPath(value) !== null;
 
 // The distribution's own path for a Windows-side one: its own files lose the
 // `//wsl.localhost/<distro>` prefix and drives become `/mnt/<drive>`. Other
@@ -52,7 +52,7 @@ export const distroSlug = (distro) => {
 // PATH, where a `claude` or `node` would run the Windows copy. A program
 // that isn't found exits 127 with NOT_FOUND on stderr.
 export const NOT_FOUND = 'sandglass: not found';
-export const WSL_SCRIPT = [
+const WSL_SCRIPT = [
   '[ -f "$HOME/.profile" ] && . "$HOME/.profile" >/dev/null 2>&1',
   'PATH="$HOME/.local/bin:$HOME/.bun/bin:$HOME/.npm-global/bin:$PATH"',
   '[ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1',

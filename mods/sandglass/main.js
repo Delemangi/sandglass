@@ -72,7 +72,7 @@ import {
   stripCards,
   stripMaxPx,
 } from './strip.js';
-import { soonestRunOut, stripChip } from './widgets.js';
+import { headerButton, soonestRunOut, stripChip } from './widgets.js';
 
 const CACHE_KEY = 'sandglass.cache.v1';
 // How often each copy of the panel checks whether a read is due, so one that
@@ -424,40 +424,23 @@ export default class AgentUsage extends View {
           .child(headerLabel(count, now)),
       )
       .child(
-        div()
-          .id('usage-settings')
-          .size(22)
-          .flex_none()
-          .flex()
-          .items_center()
-          .justify_center()
-          .rounded(5)
-          .text_color(t.dim)
-          .hover((s) => s.bg(t.hover).text_color(t.foreground))
-          .tooltip('Settings')
-          .on_click(() => openSettings())
-          .child(svg(SETTINGS_ICON).size(13)),
+        headerButton(t, {
+          id: 'usage-settings',
+          onClick: () => openSettings(),
+          picture: svg(SETTINGS_ICON).size(13),
+          tooltip: 'Settings',
+        }),
       )
       .child(
-        div()
-          .id('usage-refresh')
-          .size(22)
-          .flex_none()
-          .flex()
-          .items_center()
-          .justify_center()
-          .rounded(5)
-          .text_color(t.dim)
-          .hover((s) => s.bg(t.hover).text_color(t.foreground))
-          .tooltip('Refresh usage')
-          .on_click((_event, later) =>
+        headerButton(t, {
+          id: 'usage-refresh',
+          onClick: (_event, later) =>
             this.refresh(later, { manual: true, retryRefused: true }),
-          )
-          .child(
-            reader.loading
-              ? svg(SPINNER_ICON).size(13).spin(900)
-              : svg(REFRESH_ICON).size(13),
-          ),
+          picture: reader.loading
+            ? svg(SPINNER_ICON).size(13).spin(900)
+            : svg(REFRESH_ICON).size(13),
+          tooltip: 'Refresh usage',
+        }),
       )
       .when(Boolean(hide), (el) => el.child(hide));
   }
@@ -489,26 +472,17 @@ export default class AgentUsage extends View {
   // back), or closes the dialog.
   hideButton(t, blockId) {
     if (!blockId && !this.overlay) return null;
-    return div()
-      .id('usage-hide')
-      .size(22)
-      .flex_none()
-      .flex()
-      .items_center()
-      .justify_center()
-      .rounded(5)
-      .text_color(t.dim)
-      .hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .tooltip(
-        this.overlay
-          ? 'Close'
-          : 'Hide the panel (bring it back with "Toggle Sandglass")',
-      )
-      .on_click(() => {
+    return headerButton(t, {
+      id: 'usage-hide',
+      onClick: () => {
         if (this.overlay) closeOverlay(this.overlay);
         else run('layout.hide', { id: blockId });
-      })
-      .child(svg(this.overlay ? CLOSE_ICON : HIDE_ICON).size(13));
+      },
+      picture: svg(this.overlay ? CLOSE_ICON : HIDE_ICON).size(13),
+      tooltip: this.overlay
+        ? 'Close'
+        : 'Hide the panel (bring it back with "Toggle Sandglass")',
+    });
   }
 
   init(props, cx) {

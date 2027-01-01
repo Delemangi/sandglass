@@ -1,7 +1,7 @@
 // Several logins for one CLI live in sibling config folders: `~/.claude`,
 // `~/.claude-2`, `~/.codex-work`. This finds them (plus folders from the
 // settings) and gives each a stable card id.
-import { parseJsonReply } from '../parse.js';
+import { parseJsonReply } from '../parse/common.js';
 import { parseWslPath } from '../wsl.js';
 import { runHelper } from './shared.js';
 

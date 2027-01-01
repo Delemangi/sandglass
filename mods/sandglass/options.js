@@ -38,7 +38,7 @@ export const isFixed = (props, key) => typeof props?.[key] === 'boolean';
 export const stripShow = (shown, prefs) =>
   shown === 'weekly' || shown === 'lowest' ? shown : prefs.show;
 
-export const cardName = (card) =>
+const cardName = (card) =>
   card.account ? `${card.name} · ${card.account}` : card.name;
 
 const byName = (a, b) => {
