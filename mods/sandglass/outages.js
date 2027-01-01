@@ -9,6 +9,7 @@ import { stamp } from './format.js';
 // GitHub Actions shows nothing. OpenCode and Antigravity have no such page.
 const PAGES = {
   claude: {
+    api: 'https://status.claude.com/api/v2',
     parts: new Map([
       ['Claude API (api.anthropic.com)', 'Claude API'],
       ['Claude Code', 'Claude Code'],
@@ -16,6 +17,7 @@ const PAGES = {
     url: 'https://status.claude.com',
   },
   codex: {
+    api: 'https://status.openai.com/api/v2',
     // Its incidents don't say which parts they are about.
     namesNoParts: true,
     parts: new Map([
@@ -25,6 +27,7 @@ const PAGES = {
     url: 'https://status.openai.com',
   },
   copilot: {
+    api: 'https://www.githubstatus.com/api/v2',
     parts: new Map([
       ['Copilot', 'Copilot'],
       ['Copilot AI Model Providers', 'Copilot models'],
@@ -32,6 +35,8 @@ const PAGES = {
     url: 'https://www.githubstatus.com',
   },
   cursor: {
+    // Where status.cursor.com redirects to: Herdr's fetch follows no redirect.
+    api: 'https://status.x.ai/api/compat',
     parts: new Map([
       ['Grok Build: Terminal UI', 'Cursor CLI'],
       ['IDE', 'Cursor'],
@@ -146,49 +151,55 @@ export const withOutages = (cards, outageOf) => {
 };
 
 // An outage's words for a tooltip, a line each.
-export const outageLines = ({ more, since, title }) =>
-  [
-    title,
-    since && `Since ${stamp(since)}`,
-    more > 0 && `${more} more on the status page`,
-  ].filter(Boolean);
+export const outageLines = (outage) =>
+  outage
+    ? [
+        outage.title,
+        outage.since && `Since ${stamp(outage.since)}`,
+        outage.more > 0 && `${outage.more} more on the status page`,
+      ].filter(Boolean)
+    : [];
+
+// An outage read a while ago says nothing of now: null then. The strip asks
+// too, as it may go on without a panel that reads.
+export const currentOutage = (outage, now) =>
+  outage && now - outage.readAt < KEEP_MS ? outage : null;
 
 // The pages' answers, shared by every copy of the panel.
 export class Outages {
   constructor({ fetch, now }) {
     this.fetch = fetch;
     this.now = now;
-    // By program: { answered, askedAt, outage, readAt }.
+    // By program: { answered, askedAt, outage, told }.
     this.known = new Map();
     // Counts every change to what is shown.
     this.version = 0;
   }
 
   async ask(program) {
-    const { url } = PAGES[program];
+    const { api } = PAGES[program];
     const entry = {
       ...this.known.get(program),
       answered: false,
       askedAt: this.now(),
     };
     this.known.set(program, entry);
-    const before = JSON.stringify(this.of(program));
     try {
-      const summary = await this.json(`${url}/api/v2/summary.json`);
+      const summary = await this.json(`${api}/summary.json`);
       if (!Array.isArray(summary?.components))
         throw new TypeError('not a status');
       const isListed = Array.isArray(summary.incidents);
-      const isFine =
-        summary.status?.indicator === 'none' &&
-        troubledParts(PAGES[program], summary).length === 0;
-      const incidents = isListed || isFine ? null : await this.incidents(url);
-      entry.outage = outageFrom(program, summary, incidents);
-      entry.readAt = this.now();
+      const incidents = isListed ? null : await this.incidents(api);
+      const outage = outageFrom(program, summary, incidents);
+      entry.outage = outage && { ...outage, readAt: this.now() };
     } catch {
       // Not reached: what it said last stays a while (KEEP_MS).
     }
     entry.answered = true;
-    if (JSON.stringify(this.of(program)) !== before) this.version += 1;
+    // Against what was told last, so one that grew too old counts as well.
+    const told = outageLines(this.of(program)).join('\n');
+    if (told !== (entry.told ?? '')) this.version += 1;
+    entry.told = told;
   }
 
   // The programs among `programs` whose page is to be asked now.
@@ -203,9 +214,9 @@ export class Outages {
   }
 
   // The page's own list of incidents, or null: the outage then goes by its part.
-  async incidents(url) {
+  async incidents(api) {
     try {
-      return await this.json(`${url}/api/v2/incidents.json`);
+      return await this.json(`${api}/incidents.json`);
     } catch {
       return null;
     }
@@ -221,10 +232,7 @@ export class Outages {
 
   // What is wrong with a program now, or null.
   of(program) {
-    const entry = this.known.get(program);
-    return entry?.outage && this.now() - entry.readAt < KEEP_MS
-      ? entry.outage
-      : null;
+    return currentOutage(this.known.get(program)?.outage, this.now());
   }
 
   async read(programs) {

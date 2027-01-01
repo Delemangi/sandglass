@@ -101,7 +101,7 @@ export const soonestRunOut = (entry, now) => {
 const chipTip = ({ alert, entry, outage, shown, stale }, now) => {
   const head = [
     [entry.name, entry.account].filter(Boolean).join(' · '),
-    ...(outage ? outageLines(outage) : []),
+    ...outageLines(outage),
   ].join('\n');
   if (alert) return `${head}\n${alert}`;
   const read = entry.updatedAt ? `, read ${ago(entry.updatedAt, now)}` : '';

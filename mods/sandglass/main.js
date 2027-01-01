@@ -46,7 +46,7 @@ import { ago, stamp } from './format.js';
 import { wantsLaunch } from './launch.js';
 import { copyName, isShipped, stripShowProp } from './layout.js';
 import { applyPrefs, isCardHidden, stripShow } from './options.js';
-import { Outages, statusUrlOf, withOutages } from './outages.js';
+import { currentOutage, Outages, statusUrlOf, withOutages } from './outages.js';
 import { prefs, setPrefs } from './prefs.js';
 import {
   createCollectors,
@@ -784,9 +784,10 @@ export default class AgentUsage extends View {
               this.fit(size.width / zoomOf() + STRIP_PADDING),
             )
             .children(
-              withOutages(chips, ({ entry }) => entry.outage ?? null).map(
-                ({ card: chip, outage }) =>
-                  stripChip({ ...chip, outage }, t, now),
+              withOutages(chips, ({ entry }) =>
+                currentOutage(entry.outage, now),
+              ).map(({ card: chip, outage }) =>
+                stripChip({ ...chip, outage }, t, now),
               ),
             ),
         ),

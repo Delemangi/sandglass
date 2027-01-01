@@ -163,6 +163,10 @@ describe('asking the pages', () => {
     assert.equal(outages.of('claude').title, TITLE);
     clock.now += 10 * MINUTE;
     assert.equal(outages.of('claude'), null);
+    // The next try tells the panel that it is gone.
+    const before = outages.version;
+    await outages.read(['claude']);
+    assert.equal(outages.version, before + 1);
   });
 
   test('the end of an outage counts as a change', async () => {
@@ -175,21 +179,18 @@ describe('asking the pages', () => {
     assert.equal(outages.version, before + 1);
   });
 
-  test("OpenAI's incidents only while its page reports any", async () => {
-    const { asked, host, outages } = setUp({
+  test("OpenAI's own list of incidents, which its summary lacks", async () => {
+    const { asked, outages } = setUp({
       components: [part('CLI')],
       status: { indicator: 'none' },
     });
     await outages.read(['codex']);
-    assert.equal(asked.length, 1);
-    host.reply = {
-      components: [part('CLI')],
-      status: { indicator: 'minor' },
-    };
-    await outages.read(['codex']);
-    assert.equal(
-      asked.at(-1)[0],
-      'https://status.openai.com/api/v2/incidents.json',
+    assert.deepEqual(
+      asked.map(([url]) => url),
+      [
+        'https://status.openai.com/api/v2/summary.json',
+        'https://status.openai.com/api/v2/incidents.json',
+      ],
     );
   });
 });

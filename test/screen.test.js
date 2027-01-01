@@ -230,6 +230,16 @@ describe('an outage', () => {
     assert.deepEqual(told, [`${CHIP}claude`]);
   });
 
+  test('leaves the strip once too old, with no panel to read', async () => {
+    const { open } = await openWithOutage();
+    const [first] = herdr.shared[STRIP];
+    first.outage.readAt -= 15 * 60_000;
+    const drawn = open({ button: true }).render();
+    assert.ok(
+      !find(drawn, `${CHIP}claude`).calls.get('tooltip').includes(TITLE),
+    );
+  });
+
   test('is in the tooltip of a narrow panel', async () => {
     const { panel } = await openWithOutage();
     panel.width = 200;

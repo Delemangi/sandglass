@@ -528,7 +528,7 @@ export const compactRow = (provider, view) => {
     ...(provider.extras ?? []).map((row) => `${row.label}: ${row.value}`),
     provider.message ?? noteText(provider, now),
     provider.stale ? `read ${ago(provider.updatedAt, now)}` : null,
-    ...(outage ? outageLines(outage) : []),
+    ...outageLines(outage),
   ]
     .filter(Boolean)
     .join(' · ');
