@@ -184,6 +184,13 @@ describe('the panel', () => {
     input.send('submit', later);
     assert.equal(find(page.render(), 'sandglass-name-box'), null);
 
+    // Another card's label gives way to a name.
+    click(page.render(), SECOND_NAME);
+    input.type('Ana', later);
+    assert.deepEqual(labels(), [CLAUDE, 'Ana']);
+    input.type(OWN_NAME, later);
+    input.send('submit', later);
+
     // An empty name gives the account back.
     click(page.render(), SECOND_NAME);
     assert.equal(input.value(), OWN_NAME);

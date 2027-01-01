@@ -62,13 +62,11 @@ const accountWord = (card) => {
   );
 };
 
-// The person's own name; "WSL" for a card read inside WSL, beside its Windows
-// ones.
-const ownFirst = (card) =>
-  ownLabel(card) ?? (card.wsl ? 'WSL' : chipLabel(card));
+// "WSL" for a card read inside WSL, beside its Windows ones.
+const wslFirst = (card) => (card.wsl ? 'WSL' : chipLabel(card));
 
-// Each card's name on the strip, by id; none for a provider with one card.
-const NAMERS = [ownFirst, chipLabel, accountWord, (p) => p.id];
+// Each card's name on the strip, by id, the person's own before any other; none for a provider with one card.
+const NAMERS = [ownLabel, wslFirst, chipLabel, accountWord, (p) => p.id];
 
 const labelsFor = (providers) => {
   const labels = new Map();
