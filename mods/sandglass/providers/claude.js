@@ -3,6 +3,7 @@ import { loginPlan } from '../desktop-login.js';
 import { parseClaude } from '../parse/claude.js';
 import { epochMs, parseJsonReply } from '../parse/common.js';
 import { sha256Hex } from '../sha256.js';
+import { linuxOnlyArgs } from '../wsl.js';
 import { baseName, findProfiles } from './profiles.js';
 import {
   nodeCommands,
@@ -225,11 +226,12 @@ export const renewLogin = async (ctx, dir) => {
   const assign = dir ? [`CLAUDE_CONFIG_DIR=${dir}`] : [];
   if (ctx.isWindows()) return renewOnWindows(ctx, assign, options);
   for (const command of claudeCommands(ctx)) {
-    const result = await ctx.run(
-      '/usr/bin/env',
-      [...assign, command, ...RENEW_ARGS],
-      options,
-    );
+    const argv = ['/usr/bin/env', ...assign, command, ...RENEW_ARGS];
+    // A distribution's PATH ends with Windows', whose `claude` is another one.
+    const [program, ...args] = ctx.guest()
+      ? ['bash', ...linuxOnlyArgs(argv)]
+      : argv;
+    const result = await ctx.run(program, args, options);
     if (!result) return false;
     if (result.code !== NOT_FOUND) return result.code === 0;
   }

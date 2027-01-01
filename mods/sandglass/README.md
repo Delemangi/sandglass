@@ -309,6 +309,14 @@ gets cards ending in `-wsl-<distro>-<user>`, whose programs and ctrl-click run
 as that user. Listing the distributions needs
 Node.js on Windows.
 
+When Herdr itself works in a distribution (Settings › Machines, "This
+computer"), that distribution is the machine Sandglass reads, as on Linux: its
+logins get plain cards (`claude`, not `claude-wsl-ubuntu`), and Refresh and
+ctrl-click run there. Windows' own logins and other distributions aren't read,
+but for Claude Code and Codex folders in the props, which can be Windows ones
+(`"claude": [{ "dir": "C:/Users/me/.claude", "label": "Windows" }]`). The Node
+helpers run with the distribution's Node, or Windows' when it has none.
+
 ### Outages
 
 While a provider's public status page reports a problem with what its agent

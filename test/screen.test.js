@@ -44,6 +44,7 @@ const card = (id, remaining) => ({
   ],
 });
 
+const CACHE_KEY = 'sandglass.cache.v1';
 const SECOND_NAME = 'sandglass-name-claude-2';
 const OWN_NAME = 'Abroad and busy';
 const labels = () => herdr.shared['sandglass.strip'].map(({ label }) => label);
@@ -51,7 +52,7 @@ const labels = () => herdr.shared['sandglass.strip'].map(({ label }) => label);
 // The panel, docked, with these cards from the last read.
 const openPanel = async (cards) => {
   localStorage.setItem(
-    'sandglass.cache.v1',
+    herdr.wsl ? `${CACHE_KEY}:${herdr.wsl}` : CACHE_KEY,
     JSON.stringify({ at: Date.now(), providers: cards }),
   );
   herdr.layout = { children: [BLOCK], type: 'row' };
@@ -137,6 +138,34 @@ describe('the panel', () => {
       ['open', CLAUDE_URL],
       ['explorer', CLAUDE_URL],
     ]);
+  });
+
+  test('with Herdr in a WSL distribution, it is Linux but for the browser', async () => {
+    const own = `${CARD}claude`;
+    herdr.platform = 'windows';
+    herdr.wsl = 'Ubuntu';
+    herdr.agents = [{ installed: true, key: CLAUDE, run: ['claude'] }];
+    const { open, panel } = await openPanel([
+      { ...card(CLAUDE, 60), configDir: '/home/me/.claude-2' },
+    ]);
+    click(panel.render(), own);
+    assert.deepEqual(herdr.execs, [['explorer.exe', CLAUDE_URL]]);
+    click(panel.render(), own, { modifiers: { control: true } });
+    await setImmediate();
+    assert.deepEqual(herdr.ran.at(-1)[1].argv, [
+      '/usr/bin/env',
+      'CLAUDE_CONFIG_DIR=/home/me/.claude-2',
+      'claude',
+    ]);
+    const texts = textOf(open({ overlay: 'o1', page: 'settings' }).render());
+    assert.equal(texts.includes('WSL'), false);
+  });
+
+  test("with Herdr in a WSL distribution, Windows' last read isn't shown", async () => {
+    await openPanel([card(CLAUDE, 60)]);
+    herdr.wsl = 'Ubuntu';
+    const open = await start();
+    assert.deepEqual(idsOf(open().render(), CARD), []);
   });
 
   test('a ctrl-click or cmd-click opens the agent in a new tab', async () => {

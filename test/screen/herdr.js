@@ -20,6 +20,7 @@ export const reset = () => {
     spaces: [],
     terminals: [],
     waiting: [],
+    wsl: null,
     zoom: 1,
   });
 };
@@ -54,7 +55,10 @@ export const readTextFile = (file) =>
 export const run = (name, args) => {
   herdr.ran.push([name, args]);
 };
-export const settings = () => ({ zoom: herdr.zoom });
+export const settings = () => ({
+  zoom: herdr.zoom,
+  ...(herdr.wsl && { wsl: herdr.wsl }),
+});
 export const shared = (key) => herdr.shared[key];
 export const setShared = (key, value) => {
   herdr.shared[key] = value;

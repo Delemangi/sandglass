@@ -37,6 +37,19 @@ export const toLinuxPath = (value, distro) => {
   return `/mnt/${drive.groups.drive.toLowerCase()}${rest}`;
 };
 
+// The other way: a distribution's path as Windows sees it.
+const MOUNTED_PATH = /^\/mnt\/(?<drive>[a-z])(?<rest>\/.*)?$/u;
+export const toWindowsPath = (value, distro) => {
+  const text = String(value);
+  const mounted = MOUNTED_PATH.exec(text);
+  if (mounted) {
+    return `${mounted.groups.drive.toUpperCase()}:${mounted.groups.rest ?? '/'}`;
+  }
+  return text.startsWith('/') && !text.startsWith('//')
+    ? `//wsl.localhost/${distro}${text}`
+    : text;
+};
+
 // "Ubuntu-24.04" → "ubuntu-24-04", for card ids.
 export const distroSlug = (distro) => {
   const words = String(distro)
@@ -62,6 +75,10 @@ const WSL_SCRIPT = [
   `[ -n "$p" ] || { echo '${NOT_FOUND}' >&2; exit 127; }`,
   'exec "$p" "$@"',
 ].join('; ');
+
+// `bash`'s arguments to run `argv` so, where Herdr itself works in the
+// distribution.
+export const linuxOnlyArgs = (argv) => ['-c', WSL_SCRIPT, ...argv];
 
 const ASSIGNMENT = /^(?<name>[A-Z_][\dA-Z_]*)=(?<value>.*)$/su;
 

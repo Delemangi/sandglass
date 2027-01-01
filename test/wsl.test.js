@@ -8,6 +8,7 @@ import {
   NOT_FOUND,
   parseWslPath,
   toLinuxPath,
+  toWindowsPath,
   wslArgs,
   wslCard,
   wslPlaces,
@@ -33,6 +34,17 @@ test('parseWslPath reads both spellings and back slashes', () => {
   });
   assert.equal(parseWslPath('C:/Users/me'), null);
   assert.equal(parseWslPath('//server/share'), null);
+});
+
+test('toWindowsPath maps the distribution and its drives back', () => {
+  for (const [path, windows] of [
+    ['/home/me/.claude', `${UBUNTU}/.claude`],
+    ['/mnt/d/x', 'D:/x'],
+    ['.claude', '.claude'],
+    [UBUNTU, UBUNTU],
+  ]) {
+    assert.equal(toWindowsPath(path, 'Ubuntu'), windows);
+  }
 });
 
 test('toLinuxPath maps the distribution and drives, and keeps other text', () => {
@@ -360,4 +372,108 @@ test('isDuplicate knows a card without limits by its name and note', () => {
   assert.ok(isDuplicate(card, [card]));
   assert.ok(!isDuplicate(card, [{ ...card, account: 'you' }]));
   assert.ok(!isDuplicate({ ...card, note: null }, [{ ...card, note: null }]));
+});
+
+const NODE_ANSWER = {
+  code: 0,
+  stdout: JSON.stringify({ profiles: ['.claude', '.claude-2'] }),
+};
+const SECOND_LOGIN = {
+  claudeAiOauth: { ...LOGIN.claudeAiOauth, accessToken: 'second' },
+};
+const guestHost = ({ commands, settings }) => ({
+  ...fakeHost({
+    agents: [{ installed: true, key: 'claude' }],
+    commands,
+    files: {
+      '/home/me/.claude-2/.credentials.json': SECOND_LOGIN,
+      '/home/me/.claude/.credentials.json': LOGIN,
+    },
+    guest: UBUNTU.split('/', 4)[3],
+    platform: 'linux',
+    replies: { [CLAUDE_URL]: json(200, claudeUsage) },
+  }),
+  appHome: () => String.raw`C:\Users\me\.config\herdr-app`,
+  home: () => '/home/me',
+  settings: () => settings,
+});
+const HELPER = 'Users/me/.config/herdr-app/mods/sandglass/find-profiles.js';
+const helperCalls = (host) =>
+  host.calls.exec.filter((call) =>
+    call.some((part) => part.endsWith('find-profiles.js')),
+  );
+
+const WINDOWS_ONLY = /find-wsl\.js$|^powershell$/u;
+
+describe('with Herdr itself in a distribution', () => {
+  test('its own Node runs the helpers, by their path there', async () => {
+    const host = guestHost({ commands: { node: NODE_ANSWER } });
+    await createCollectors(host).collectClaude();
+    assert.deepEqual(
+      helperCalls(host).map((call) => call.slice(0, 3)),
+      [['node', `/mnt/c/${HELPER}`, '.claude']],
+    );
+  });
+
+  test("Windows' Node does when it has none, or one that fails", async () => {
+    for (const node of [undefined, { code: 2, stdout: '' }]) {
+      const host = guestHost({ commands: { node, 'node.exe': NODE_ANSWER } });
+      await createCollectors(host).collectClaude();
+      const call = helperCalls(host).at(-1).slice(0, 5);
+      assert.deepEqual(
+        call.map((part) => part.replaceAll('\\', '/')),
+        ['node.exe', `C:/${HELPER}`, '--home', UBUNTU, '.claude'],
+      );
+    }
+  });
+
+  test("gives Windows' Node a big .claude.json by its Windows path", async () => {
+    const host = guestHost({ commands: { 'node.exe': NODE_ANSWER } });
+    await createCollectors(host).collectClaude();
+    const files = host.calls.exec
+      .filter((call) => call[1]?.endsWith('claude-document.js'))
+      .filter(([command]) => command === 'node.exe')
+      .map((call) => call.at(-1));
+    assert.ok(files.includes(`${UBUNTU}/.claude.json`));
+  });
+
+  test("Refresh never runs Windows' claude", async () => {
+    const host = guestHost({
+      commands: { bash: { code: 0, stdout: 'OK' } },
+    });
+    const dir = '/home/me/.claude-2';
+    assert.equal(await createCollectors(host).renewClaude({ dir }), true);
+    const [bash, , script, ...argv] = host.calls.exec.at(-1);
+    assert.equal(bash, 'bash');
+    assert.ok(script.includes("grep -v '^/mnt/'"));
+    assert.deepEqual(argv.slice(0, 3), [
+      '/usr/bin/env',
+      `CLAUDE_CONFIG_DIR=${dir}`,
+      'claude',
+    ]);
+  });
+
+  test('reads no distribution as another machine, and folders of both', async () => {
+    const host = guestHost({
+      commands: { node: NODE_ANSWER },
+      settings: {
+        claude: [
+          { dir: 'C:/Users/me/.claude-win', label: 'Win' },
+          { dir: `${UBUNTU}/.claude-2`, label: 'Two' },
+        ],
+      },
+    });
+    const read = [];
+    const { readTextFile } = host;
+    host.readTextFile = (file) => {
+      read.push(file);
+      return readTextFile(file);
+    };
+    const { providers } = await createCollectors(host).collectAll();
+    assert.ok(providers.some(({ account }) => account === 'Two'));
+    assert.ok(read.includes('/mnt/c/Users/me/.claude-win/.credentials.json'));
+    assert.ok(read.includes('/home/me/.claude-2/.credentials.json'));
+    assert.ok(read.every((file) => !file.startsWith('//wsl')));
+    assert.ok(host.calls.exec.flat().every((part) => !WINDOWS_ONLY.test(part)));
+  });
 });

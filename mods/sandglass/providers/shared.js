@@ -1,4 +1,5 @@
 import { isAuthError } from '../context.js';
+import { toWindowsPath } from '../wsl.js';
 
 export const USER_AGENT = 'herdr-sandglass/1';
 
@@ -28,14 +29,46 @@ export const nodeCommands = (ctx) =>
         '/usr/bin/node',
       ];
 
+// Windows' Node, as a distribution starts it.
+const WINDOWS_NODE = ['node.exe', '/mnt/c/Program Files/nodejs/node.exe'];
+
+// Herdr itself works in a distribution: its own Node runs the helper, and
+// Windows' one does, as for any distribution, when it has none or an old one
+// (which can't read OpenCode's database, and says there is no login).
+const runInGuest = async (ctx, [name, ...args], options) => {
+  const own = await ctx.runFirst(
+    nodeCommands(ctx),
+    [ctx.helper(name), ...args],
+    options,
+  );
+  if (own?.code === 0) return own;
+  const [home, ...rest] = [ctx.inHome(), ...args].map((arg) =>
+    toWindowsPath(arg, ctx.guest()),
+  );
+  const windows = await ctx.runFirst(
+    WINDOWS_NODE,
+    [ctx.windowsHelper(name), '--home', home, ...rest],
+    options,
+  );
+  return windows ?? own;
+};
+
 // Runs one of the mod's Node helpers. For a WSL distribution it runs on
 // Windows with `--home` set to the distribution's home folder, so the
 // distribution needs no Node of its own.
 // `call` is the helper's file name, then its arguments.
-export const runHelper = (ctx, [name, ...args], options = {}) =>
-  ctx.wsl
-    ? runHelper(ctx.wsl.host, [name, '--home', ctx.wsl.home, ...args], options)
+export const runHelper = (ctx, [name, ...args], options = {}) => {
+  if (ctx.wsl) {
+    return runHelper(
+      ctx.wsl.host,
+      [name, '--home', ctx.wsl.home, ...args],
+      options,
+    );
+  }
+  return ctx.guest()
+    ? runInGuest(ctx, [name, ...args], options)
     : ctx.runFirst(nodeCommands(ctx), [ctx.helper(name), ...args], options);
+};
 
 // run-hidden.js exits with this when the program cannot start.
 const NOT_STARTED = 127;
