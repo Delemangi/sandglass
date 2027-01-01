@@ -86,6 +86,34 @@ export const readSettings = (props) => ({
 
 export { isAuthError };
 
+// Files read through Herdr, which answers null for a missing one and throws for
+// one it can't read.
+const createFiles = (host) => {
+  const readText = async (file) => {
+    try {
+      return await host.readTextFile(file);
+    } catch {
+      return null;
+    }
+  };
+  return {
+    readJson: async (file) => {
+      const text = await readText(file);
+      return text ? parseJson(text) : null;
+    },
+    // A login file's JSON, and whether there is surely no such file.
+    readLogin: async (file) => {
+      try {
+        const text = await host.readTextFile(file);
+        return { gone: text === null, json: text ? parseJson(text) : null };
+      } catch {
+        return { gone: false, json: null };
+      }
+    },
+    readText,
+  };
+};
+
 // The macOS Keychain or Linux keyring, which may ask the person before it hands
 // over a login. An item they refused is left alone for an hour, or until the
 // panel's refresh button.
@@ -291,14 +319,6 @@ export const createContext = (host) => {
     return path.startsWith('~/') ? inHome(path.slice(2)) : local(path);
   };
 
-  const readText = async (file) => {
-    try {
-      return await host.readTextFile(file);
-    } catch {
-      return null;
-    }
-  };
-
   const run = async (command, args, options) => {
     try {
       return await host.exec(command, args, options);
@@ -308,6 +328,7 @@ export const createContext = (host) => {
   };
 
   return {
+    ...createFiles(host),
     ...createStore({ host, now, run }),
 
     // Outside a refresh every token is free; see forRefresh.
@@ -335,6 +356,9 @@ export const createContext = (host) => {
         offline: !error?.status,
       };
     },
+
+    // The login folders found last, by CLI (profiles.js).
+    folders: new Map(),
 
     // Drops an answer kept by `remember`.
     forget: (key) => remembered.delete(key),
@@ -392,13 +416,6 @@ export const createContext = (host) => {
     now,
     platform: () => host.platform(),
     rateLimited,
-
-    readJson: async (file) => {
-      const text = await readText(file);
-      return text ? parseJson(text) : null;
-    },
-
-    readText,
 
     recall: (key) => host.recall?.(key) ?? null,
 

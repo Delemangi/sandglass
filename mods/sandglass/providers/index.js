@@ -1,5 +1,5 @@
 import { createContext, forRefresh } from '../context.js';
-import { isCardHidden } from '../options.js';
+import { isCardHidden, onlyCard } from '../options.js';
 import { parseJsonReply } from '../parse/common.js';
 import {
   isDuplicate,
@@ -133,6 +133,7 @@ export const createCollectors = (host) => {
         const cards = await settleCards(() =>
           collect({
             ...forRefresh(wslContext(place), seen),
+            drop: (id) => copies.add(id),
             dropCopy: (id) => copies.add(id),
           }),
         );
@@ -174,11 +175,14 @@ export const createCollectors = (host) => {
         const parts = await settle(job);
         if (parts) onLate(parts);
       };
-      // Cards of an account another card shows; a reading kept from before the
-      // other came goes at once.
+      // Cards whose login is gone, or of an account another card shows; a reading
+      // kept from before goes at once.
       const twice = [];
+      // The first login's card has its program's id, which alone would take every
+      // card of the program.
       const drop = (id) => {
-        twice.push(id);
+        const isFirst = ALL.some(({ provider }) => provider.program === id);
+        twice.push(isFirst ? onlyCard(id) : id);
       };
       const own = forRefresh(
         { ...ctx, drop },

@@ -116,7 +116,8 @@ chip, pace-marked remaining bars and reset countdowns.
 - A provider whose CLI Herdr reports as not installed (`knownAgents()`) is
   not asked on Windows and its Windows cards go at once, unless the props
   list profile folders for it. One with no local login
-  is omitted; an expired login stays visible with a sign-in notice.
+  is omitted; an expired login stays visible with a sign-in notice. The card of a
+  Codex or Claude Code login that is signed out or moved goes at the next refresh.
 - WSL (`wsl.js`, Windows only, unless `props.wsl` is false): `find-wsl.js`
   lists the homes of running distributions (`wsl.exe --list --running`, never
   starting one; Docker's and Podman's skipped), asked fresh every refresh; a

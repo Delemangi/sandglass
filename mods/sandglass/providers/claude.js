@@ -64,8 +64,10 @@ const keychainService = (profile) =>
 // Claude Code keeps the OAuth login; the usage endpoint is the same one its
 // /usage command uses. Never refresh or rewrite the rotating credentials.
 const fileOauth = async (ctx, profile) => {
-  const file = await ctx.readJson(`${profile.dir}/.credentials.json`);
-  return file?.claudeAiOauth ?? null;
+  const { gone, json } = await ctx.readLogin(
+    `${profile.dir}/.credentials.json`,
+  );
+  return { oauth: json?.claudeAiOauth ?? null, unread: !gone && !json };
 };
 
 const usable = (oauth) => (oauth?.accessToken ? oauth : null);
@@ -80,11 +82,10 @@ const keychainOauth = async (ctx, profile) => {
     ['find-generic-password', '-s', keychainService(profile), '-w'],
     { timeout: 10_000 },
   );
-  const oauth =
-    result?.code === 0 ? parseJsonReply(result.stdout)?.claudeAiOauth : null;
+  const reply = result?.code === 0 ? parseJsonReply(result.stdout) : null;
   return {
-    oauth: oauth ?? null,
-    unread: result?.code !== 0 && result?.code !== KEYCHAIN_NO_ITEM,
+    oauth: reply?.claudeAiOauth ?? null,
+    unread: reply === null && result?.code !== KEYCHAIN_NO_ITEM,
   };
 };
 
@@ -94,7 +95,7 @@ const lastsUntil = (oauth) => epochMs(oauth.expiresAt) ?? 0;
 // other way round), so the one that lasts longer is used. `emptied`: the login
 // Claude Code emptied, when there is no other.
 const claudeOauth = async (ctx, profile) => {
-  const file = await fileOauth(ctx, profile);
+  const { oauth: file, unread: isFileUnread } = await fileOauth(ctx, profile);
   const { oauth: stored, unread } =
     ctx.platform() === 'macos'
       ? await keychainOauth(ctx, profile)
@@ -106,7 +107,9 @@ const claudeOauth = async (ctx, profile) => {
     .filter((one) => usable(one))
     .toSorted((a, b) => lastsUntil(b) - lastsUntil(a));
   const emptied = oauth || unread ? null : both.find((one) => isEmptied(one));
-  return { emptied: emptied ?? null, oauth, unread };
+  // Surely signed out, rather than a login that couldn't be read this time.
+  const isGone = !oauth && !emptied && !unread && !isFileUnread;
+  return { emptied: emptied ?? null, isGone, oauth, unread };
 };
 
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
@@ -293,6 +296,16 @@ const notAsked = (ctx, card, oauth) => {
   return ctx.isCooling(card.id) ? ctx.rateLimited(card) : null;
 };
 
+// Without a login the default profile may still have Claude Code's own numbers.
+const ownNumbers = (ctx, card, document) =>
+  card.configDir ? null : claudeCache(ctx, card, { document, plan: null });
+
+const withoutLogin = (ctx, card, document) => {
+  const cached = ownNumbers(ctx, card, document);
+  if (!cached) ctx.drop(card.id);
+  return cached;
+};
+
 // `login` is claudeOauth's answer.
 const collectProfile = async (ctx, profile, { account, document, login }) => {
   const { oauth } = login;
@@ -302,13 +315,10 @@ const collectProfile = async (ctx, profile, { account, document, login }) => {
     return null;
   }
   const card = profileCard(profile, { account, document });
+  if (login.isGone) return withoutLogin(ctx, card, document);
   const unasked = notAsked(ctx, card, oauth);
   if (unasked) return unasked;
-  if (!oauth?.accessToken) {
-    return profile.isDefault
-      ? claudeCache(ctx, card, { document, plan: null })
-      : null;
-  }
+  if (!oauth?.accessToken) return ownNumbers(ctx, card, document);
 
   const plan = loginPlan(oauth);
   const expiresAt = epochMs(oauth.expiresAt);

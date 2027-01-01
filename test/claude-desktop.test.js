@@ -275,7 +275,10 @@ test('an account shown from WSL gets no desktop card', async () => {
     }).collectAll({
       only: new Set(['claude']),
     });
-    return { hidden, ids: providers.map((p) => p.id) };
+    return {
+      hidden: hidden.filter((id) => id === DESKTOP_ID),
+      ids: providers.map((p) => p.id),
+    };
   };
   // Hidden, so a desktop card from before WSL ran goes at once too.
   assert.deepEqual(await read('U1'), {
