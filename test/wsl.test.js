@@ -565,3 +565,42 @@ test('a login copied from Windows takes its WSL card away at once', async () => 
     'codex-wsl-ubuntu',
   ]);
 });
+
+test("a copied login leaves its account's other login in WSL its card", async () => {
+  const files = {
+    [`${UBUNTU}/.config/github-copilot/apps.json`]: {
+      'github.com:a': { oauth_token: 'copied', user: 'alice' },
+      'github.com:b': { oauth_token: 'own', user: 'alice' },
+    },
+  };
+  const host = wslHost({
+    agents: [{ installed: true, key: 'copilot' }],
+    files,
+  });
+  let isLimited = false;
+  host.fetch = (_url, { headers }) =>
+    Promise.resolve(
+      json(isLimited && headers.Authorization.endsWith('copied') ? 429 : 200, {
+        copilot_plan: 'individual',
+        login: 'alice',
+        quota_snapshots: { chat: { percent_remaining: 50 } },
+      }),
+    );
+  const { collectAll } = createCollectors(host);
+  const read = () => collectAll({ only: new Set(['copilot']) });
+  const before = await read();
+  assert.deepEqual(
+    before.providers.map((p) => p.id),
+    ['copilot-wsl-ubuntu'],
+  );
+  files['AppData/Local/github-copilot/apps.json'] = {
+    'github.com:a': { oauth_token: 'copied', user: 'alice' },
+  };
+  isLimited = true;
+  const { hidden, providers } = await read();
+  assert.deepEqual(
+    providers.map((p) => p.id),
+    ['copilot', 'copilot-wsl-ubuntu'],
+  );
+  assert.deepEqual(hidden, []);
+});

@@ -63,6 +63,8 @@ const memoryOf = (ctx) => {
       // The card last shown for the main account, else the first one:
       // problems with no account of their own go on it.
       main: null,
+      // Tokens GitHub answered without saying whose they are.
+      nameless: new Set(),
       owners: new Map(),
       primary: null,
       refusal: null,
@@ -197,6 +199,7 @@ const askLogin = async (ctx, memory, { hash, name = null, token }) => {
     memory.incomplete = true;
     if (!isRetryableTokenError(error)) memory.unreached = error;
     if (error?.status === 429) ctx.cool(provider.id);
+    if (isRetryableTokenError(error)) memory.nameless.add(hash);
     if (isAuthError(error)) {
       memory.refusedUntil.set(hash, ctx.now() + REFUSED_MS);
       memory.refusal = error;
@@ -398,7 +401,11 @@ const ownerOf = (memory, { name, token }) =>
 // without a name could be that of any account shown before.
 const presentOwners = (memory, { config, logins, users }) => {
   const owners = logins.map((login) => ownerOf(memory, login));
-  if (!owners.includes(null)) memory.restored.clear();
+  const isUnsure = logins.some(
+    (login, at) =>
+      owners[at] === null && !memory.nameless.has(sha256Hex(login.token)),
+  );
+  if (!isUnsure) memory.restored.clear();
   return new Set(
     [
       ...users,

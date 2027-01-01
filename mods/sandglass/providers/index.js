@@ -129,12 +129,16 @@ export const createCollectors = (host) => {
   ) => {
     const lists = await Promise.all(
       places.map(async (place) => {
+        const copies = new Set();
         const cards = await settleCards(() =>
           collect({
             ...forRefresh(wslContext(place), seen),
-            dropCopy: (id) => drop(wslCardId(id, place.key)),
+            dropCopy: (id) => copies.add(id),
           }),
         );
+        // Another login of the same account may still give it a card.
+        for (const { id } of cards) copies.delete(id);
+        for (const id of copies) drop(wslCardId(id, place.key));
         return cards.flatMap((card) => {
           if (!isDuplicate(card, windowsCards)) return [wslCard(card, place)];
           drop(wslCardId(card.id, place.key));

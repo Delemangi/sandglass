@@ -202,6 +202,25 @@ describe('Copilot accounts', () => {
     ]);
   });
 
+  test('a login GitHub gives no name for does not keep old accounts', async () => {
+    const kept = new Map();
+    const status = { nobody: 403 };
+    const nobody = { 'github.com:n': login('nobody') };
+    await ids(
+      github({
+        files: { [APPS]: { ...files[APPS], ...nobody } },
+        kept,
+        status,
+      }),
+    );
+    const later = { [APPS]: { 'github.com:a': login('alice'), ...nobody } };
+    await ids(github({ files: later, kept, status }));
+    status.alice = 429;
+    assert.deepEqual(await ids(github({ files: later, kept, status })), [
+      'alice: copilot',
+    ]);
+  });
+
   test('a limit right after changing accounts still shows a card', async () => {
     const kept = new Map();
     await ids(
