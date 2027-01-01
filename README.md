@@ -43,8 +43,8 @@ and removes ones the mod no longer ships. Herdr picks up the new files; if the
 panel still shows the old version, reopen it or restart Herdr.
 
 The script honors `$HERDR_APP_HOME`. Run in WSL, it installs into the
-folder of Herdr on Windows, unless that
-distribution has a Linux Herdr of its own. To dock the panel as a right rail, see
+folder of Herdr on Windows when that works in the distribution (its WSL mode),
+or when no Linux Herdr is used there. To dock the panel as a right rail, see
 [the mod's README](mods/sandglass/README.md#install), which also covers where
 each number comes from, platform support and caveats.
 
