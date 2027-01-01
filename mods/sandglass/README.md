@@ -287,6 +287,9 @@ same login seen on Windows and in WSL shows once. Refresh on an expired WSL
 Claude login runs Claude Code inside the distribution, and ctrl-click opens
 the agent there.
 
+An OpenCode login changed inside WSL may show only after OpenCode closes
+there: until then it can be in a log that can't be read from Windows.
+
 A stopped distribution is never started: its cards keep their last reading,
 marked stale, for up to 30 minutes, like any provider that wasn't read.
 Folders in the props (`"claude": [{ "dir":

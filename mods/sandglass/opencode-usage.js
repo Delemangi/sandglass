@@ -66,12 +66,24 @@ const tokenFromValue = (raw) => {
   addToken(value.metadata?.key);
 };
 
+// Windows can't lock a file in a WSL distribution, so SQLite refuses to read it
+// ("database is locked") unless told that it won't change. It then takes no
+// lock and skips the write-ahead log: a new login shows once OpenCode has moved
+// it into the database, at the latest when it closes.
+const unlocked = (file) => {
+  const name = file.split(path.sep).map(encodeURIComponent).join('/');
+  return `file://${name.startsWith('/') ? '' : '/'}${name}?immutable=1`;
+};
+
 const readDatabase = (file) => {
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- Paths are OpenCode's own data locations.
   if (!DatabaseSync || !fs.existsSync(file)) return;
   let db;
   try {
-    db = new DatabaseSync(file, { readOnly: true, timeout: 3_000 });
+    db = new DatabaseSync(homeArg ? unlocked(file) : file, {
+      readOnly: true,
+      timeout: 3_000,
+    });
     const rows = db
       .prepare(
         'select integration_id, value from credential ' +
