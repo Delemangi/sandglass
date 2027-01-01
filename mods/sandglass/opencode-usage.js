@@ -68,8 +68,8 @@ const tokenFromValue = (raw) => {
 
 // Windows can't lock a file in a WSL distribution, so SQLite refuses to read it
 // ("database is locked") unless told that it won't change. It then takes no
-// lock and skips the write-ahead log: a login saved a moment ago shows once
-// OpenCode has moved it into the database.
+// lock and skips the write-ahead log: a new login shows once OpenCode has moved
+// it into the database, at the latest when it closes.
 const unlocked = (file) => {
   const name = file.split(path.sep).map(encodeURIComponent).join('/');
   return `file://${name.startsWith('/') ? '' : '/'}${name}?immutable=1`;
