@@ -92,13 +92,11 @@ export const launchCommand = (
   const table = props?.launch ?? {};
   const profile =
     typeof provider.profile === 'string' ? provider.profile : null;
-  const own = [
-    profile && `${provider.program}:${profile}`,
-    provider.wsl && `${provider.program}:wsl`,
-  ]
-    .filter(Boolean)
-    .map((key) => table[key])
-    .find((entry) => isArgv(entry));
+  // A folder's command is for the folder on this computer, not for one of the
+  // same name in WSL.
+  const name = provider.wsl ? 'wsl' : profile;
+  const entry = name && table[`${provider.program}:${name}`];
+  const own = isArgv(entry) ? entry : null;
   const argv =
     own ?? defaultArgv(provider, { agents, cwd, envHelper, platform, table });
   if (!argv) return null;

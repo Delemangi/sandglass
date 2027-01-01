@@ -234,6 +234,12 @@ test('launchCommand runs a WSL card inside its distribution', () => {
     launchCommand(codex, { agents, platform: 'windows', props }).argv,
     ['my-codex'],
   );
+  // A folder's command is for the one on Windows.
+  const both = { launch: { 'codex:.codex-2': ['win'], ...props.launch } };
+  assert.deepEqual(
+    launchCommand(codex, { agents, platform: 'windows', props: both }).argv,
+    ['my-codex'],
+  );
 });
 
 test('moved puts a card where another one is', () => {

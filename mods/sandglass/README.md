@@ -125,6 +125,9 @@ props can replace any card's command (`{cwd}` becomes the folder):
 }
 ```
 
+A command for a folder is for that folder on this computer; cards in WSL take
+the `:wsl` one.
+
 Drag a card onto another to reorder them: the held card follows the pointer,
 the others make room, and the order is kept for every copy of the panel and
 the status-bar strip. New cards go after by name, and cards that need
