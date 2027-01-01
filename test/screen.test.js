@@ -188,18 +188,6 @@ const opacityIn = (copy) =>
   find(copy.render(), `${CARD}claude`).calls.get('opacity') ?? null;
 
 describe('a copy of the panel', () => {
-  test('open as a pane leaves the docked one its settings', async () => {
-    herdr.checking = false;
-    const { open } = await openPanel([card(CLAUDE, 60), card('codex', 20)]);
-    const docked = open({ hide: ['codex'] });
-    assert.deepEqual(idsOf(docked.render(), CARD), [`${CARD}claude`]);
-    const pane = open({ pane: 'p9' });
-    assert.deepEqual(idsOf(docked.render(), CARD), [`${CARD}claude`]);
-    herdr.ran = [];
-    click(pane.render(), 'usage-hide');
-    assert.deepEqual(herdr.ran, [['pane.close', { pane: 'p9' }]]);
-  });
-
   test('opened while no terminal has the focus dims as the others', async () => {
     herdr.shared['sandglass.prefs'] = { focus: true };
     herdr.terminals = [

@@ -486,10 +486,9 @@ export default class AgentUsage extends View {
   }
 
   // Hides the docked panel (the shortcut or "Toggle Sandglass" brings it
-  // back), or closes the dialog or pane.
+  // back), or closes the dialog.
   hideButton(t, blockId) {
-    const isOwn = Boolean(this.overlay || this.pane);
-    if (!blockId && !isOwn) return null;
+    if (!blockId && !this.overlay) return null;
     return div()
       .id('usage-hide')
       .size(22)
@@ -501,16 +500,15 @@ export default class AgentUsage extends View {
       .text_color(t.dim)
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .tooltip(
-        isOwn
+        this.overlay
           ? 'Close'
           : 'Hide the panel (bring it back with "Toggle Sandglass")',
       )
       .on_click(() => {
         if (this.overlay) closeOverlay(this.overlay);
-        else if (this.pane) run('pane.close', { pane: this.pane });
         else run('layout.hide', { id: blockId });
       })
-      .child(svg(isOwn ? CLOSE_ICON : HIDE_ICON).size(13));
+      .child(svg(this.overlay ? CLOSE_ICON : HIDE_ICON).size(13));
   }
 
   init(props, cx) {
@@ -537,10 +535,8 @@ export default class AgentUsage extends View {
       loadCache();
       return;
     }
-    // Set when it is open as a pane (`pane.split`).
-    this.pane = typeof given?.pane === 'string' ? given.pane : null;
     // Copies share this module, so only the docked panel's props are settings.
-    if (given && typeof given === 'object' && !this.overlay && !this.pane) {
+    if (given && typeof given === 'object' && !this.overlay) {
       block.props = given;
     }
     this.width = 300;
